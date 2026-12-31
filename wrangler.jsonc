@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "cinematic-studio",
+  "compatibility_date": "2026-12-31",
+  // Sign-in is not set here: Cloudflare Access covers every address in the
+  // account. Never publish to an account where that is off.
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./dist"
+  }
+}
