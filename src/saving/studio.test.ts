@@ -12,6 +12,8 @@ class FakeService implements Service {
   trouble: Trouble | undefined;
   /** The next save arrives, but the connection drops before the answer does. */
   loseAnswer = false;
+  /** The answer to the next save arrives only when this is done. */
+  slowAnswer: Promise<void> | undefined;
   /** Runs while a save is on its way. */
   during: (() => void) | undefined;
 
@@ -40,6 +42,9 @@ class FakeService implements Service {
     if (current && keepReplaced) this.kept.push(current.data.name);
     const stored = { id, rev: baseRev + 1, saveId, data, changedAt: Date.now() };
     this.stored.set(id, stored);
+    const slowAnswer = this.slowAnswer;
+    this.slowAnswer = undefined;
+    await slowAnswer;
     if (this.loseAnswer) {
       this.loseAnswer = false;
       this.trouble = 'offline';
@@ -305,6 +310,53 @@ describe('two windows on one device', () => {
     await studio.sync();
     expect(find(id)).toMatchObject({ state: 'saved', data: { name: 'Three' } });
     expect(storedName(id)).toBe('Three');
+  });
+});
+
+describe('two windows that do not wait for each other', () => {
+  it('goes on from its own newer change, not from the other window’s', async () => {
+    const id = studio.create('One', '');
+    await studio.sync();
+    const second = open(storage);
+    await second.sync();
+    service.during = () => {
+      const change = new Outbox(storage).get(id)!;
+      queueMicrotask(() => studio.finishedElsewhere(change));
+    };
+    rename(id, 'Two', second);
+    await second.sync();
+    studio.refresh();
+    // The connection drops right after the save, before the list can be fetched.
+    service.list = async () => {
+      throw new ServiceError('offline');
+    };
+    rename(id, 'Three');
+    await studio.sync();
+    expect(storedName(id)).toBe('Three');
+    expect(find(id)).toMatchObject({ state: 'saved', data: { name: 'Three' } });
+  });
+
+  it('does not take a late answer for an answer to a newer change', async () => {
+    const id = studio.create('One', '');
+    await studio.sync();
+    const second = open(storage);
+    await second.sync();
+    let arrive = () => {};
+    service.slowAnswer = new Promise((resolve) => (arrive = resolve));
+    rename(id, 'Two');
+    const late = studio.sync();
+    await second.sync();
+    rename(id, 'Three', second);
+    await second.sync();
+    service.trouble = 'failed';
+    rename(id, 'Two', second);
+    await second.sync();
+    service.trouble = undefined;
+    arrive();
+    await late;
+    await second.sync();
+    expect(storedName(id)).toBe('Two');
+    expect(find(id, second)).toMatchObject({ state: 'saved', data: { name: 'Two' } });
   });
 });
 

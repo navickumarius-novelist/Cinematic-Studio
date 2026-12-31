@@ -213,6 +213,8 @@ export class Studio {
       // More may have been changed while the answer was on its way.
       const latest = this.outbox.get(id);
       if (!latest) return;
+      // Another window got further meanwhile: this answer is not about what waits now.
+      if (latest.baseRev !== baseRev) continue;
       if (result.kind === 'missing') {
         this.stored.delete(id);
         this.outbox.put({ ...latest, baseRev: 0, sent: [] });
@@ -222,6 +224,7 @@ export class Studio {
       const own = result.kind === 'saved' || latest.sent.includes(stored.saveId);
       if (own || sameContent(stored.data, latest.data)) {
         this.stored.set(id, stored);
+        this.settling.delete(id);
         if (sameContent(stored.data, latest.data)) {
           this.outbox.remove(id);
           this.refresh();
