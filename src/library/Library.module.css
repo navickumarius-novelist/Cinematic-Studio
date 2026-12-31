@@ -50,6 +50,14 @@
   color: var(--paper);
 }
 
+.fullScreen {
+  width: var(--touch);
+  height: var(--touch);
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
 .notice {
   margin: 0;
   padding: 10px var(--gutter);
@@ -233,13 +241,6 @@
     color: var(--ink);
     font-size: var(--text-logo);
     font-weight: 600;
-  }
-
-  .fullScreen {
-    width: var(--touch);
-    height: var(--touch);
-    display: grid;
-    place-items: center;
   }
 
   .header .new {

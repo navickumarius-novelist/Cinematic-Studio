@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { cinematicAddress } from '../lib/address';
 import { canFillScreen, toggleFullScreen, useStudioFillsScreen } from '../lib/fullScreen';
 import { formatChanged, formatClock } from '../lib/time';
-import { usePhone } from '../lib/usePhone';
+import { usePhone, useTouch } from '../lib/usePhone';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { SaveStatus } from '../parts/SaveStatus';
@@ -29,6 +29,7 @@ interface Open {
 export function Library() {
   const snapshot = useStudio();
   const phone = usePhone();
+  const touch = useTouch();
   const [chosen, setChosen] = useState<View>(() =>
     localStorage.getItem(VIEW) === 'list' ? 'list' : 'covers',
   );
@@ -75,7 +76,7 @@ export function Library() {
               <ViewButton view="list" label="List" chosen={view} onChoose={show} />
             </div>
           )}
-          {phone && canFillScreen() && <FullScreenButton />}
+          {touch && canFillScreen() && <FullScreenButton />}
           <Button main className={css.new} onClick={() => setOpen({ window: 'new' })}>
             <Icon name="plus" />
             {phone ? 'New' : 'New cinematic'}

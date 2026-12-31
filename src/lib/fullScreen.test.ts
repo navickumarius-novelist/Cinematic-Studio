@@ -20,6 +20,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it('stays as it is when the browser refuses', async () => {
+  const refusing = { requestFullscreen: () => Promise.reject(new TypeError('No')) };
+  toggleFullScreen(refusing as unknown as Element);
+  await Promise.resolve();
+  expect(document.fullscreenElement).toBeNull();
+});
+
 it('opens the picture from a studio that is full screen, and returns to it', () => {
   const studio = element();
   const picture = element();
