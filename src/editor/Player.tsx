@@ -71,9 +71,11 @@ export function Player({ cinematic, playback }: { cinematic: Cinematic; playback
               >
                 <Icon name={subtitlesOn ? 'subtitles' : 'subtitlesOff'} size={16} />
               </button>
-              <button type="button" aria-label="Full screen" onClick={toggleFullScreen}>
-                <Icon name="fullScreen" size={16} />
-              </button>
+              {document.fullscreenEnabled && (
+                <button type="button" aria-label="Full screen" onClick={toggleFullScreen}>
+                  <Icon name="fullScreen" size={16} />
+                </button>
+              )}
             </div>
           </div>
         </div>

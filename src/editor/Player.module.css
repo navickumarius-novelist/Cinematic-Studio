@@ -32,7 +32,7 @@
   position: absolute;
   inset: auto 0 0;
   height: 120px;
-  background: linear-gradient(to top, rgb(0 0 0 / 0.78), transparent);
+  background: linear-gradient(to top, var(--picture-shade), transparent);
 }
 
 .subtitle {
@@ -43,7 +43,7 @@
   font-size: var(--text-subtitle);
   font-weight: 600;
   text-align: center;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+  text-shadow: 0 1px 3px var(--picture-shade);
 }
 
 .controls {
@@ -59,12 +59,13 @@
   gap: 3px;
   cursor: pointer;
   touch-action: none;
+  user-select: none;
 }
 
 .segment {
   height: 3px;
   flex-basis: 0;
-  background: rgb(255 255 255 / 0.35);
+  background: var(--on-picture-faint);
 }
 
 .played {
@@ -99,7 +100,7 @@
 
 .time {
   flex: none;
-  color: rgb(255 255 255 / 0.75);
+  color: var(--on-picture-quiet);
   font-variant-numeric: tabular-nums;
 }
 
@@ -109,7 +110,7 @@
 }
 
 .quiet {
-  opacity: 0.75;
+  color: var(--on-picture-quiet);
 }
 
 .chapter {

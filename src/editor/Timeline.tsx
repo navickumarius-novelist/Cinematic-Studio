@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, memo, useLayoutEffect, useRef, useState } from 'react';
 
 import { type Cinematic, type Span, lastStarted } from '../data/cinematic';
 import { DEFAULT_SCALE, rulerStep, zoomBy } from '../lib/scale';
@@ -21,11 +21,13 @@ export function Timeline({ cinematic, playback }: { cinematic: Cinematic; playba
   const [scale, setScale] = useState(DEFAULT_SCALE);
   const view = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
+  /** The newest zoom, which several quick wheel movements can change before the next redraw. */
+  const nextScale = useRef(scale);
   /** The moment under the pointer, kept in place while zooming. */
   const anchor = useRef<{ time: number; x: number } | null>(null);
 
   // React's own wheel handler cannot stop the page from scrolling, so this one is attached by hand.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = view.current;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
@@ -33,8 +35,11 @@ export function Timeline({ cinematic, playback }: { cinematic: Cinematic; playba
       if (sideways) return;
       event.preventDefault();
       const x = event.clientX - element.getBoundingClientRect().left;
+      // Until the redraw the view still shows `scale`, so the moment is worked out from that.
       anchor.current = { time: (element.scrollLeft + x) / scale, x };
-      setScale(zoomBy(scale, event.deltaY * (event.deltaMode === 1 ? WHEEL_LINE : 1)));
+      const pixels = event.deltaY * (event.deltaMode === 1 ? WHEEL_LINE : 1);
+      nextScale.current = zoomBy(nextScale.current, pixels);
+      setScale(nextScale.current);
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => element.removeEventListener('wheel', onWheel);
@@ -51,7 +56,8 @@ export function Timeline({ cinematic, playback }: { cinematic: Cinematic; playba
     if (!view.current || !playhead.current) return;
     const { scrollLeft, clientWidth } = view.current;
     const x = playhead.current.offsetLeft;
-    if (x < scrollLeft || x >= scrollLeft + clientWidth) {
+    // One pixel of slack, so rounding does not count a playhead at the very edge as out of sight.
+    if (x < scrollLeft - 1 || x > scrollLeft + clientWidth + 1) {
       view.current.scrollLeft = x - clientWidth * 0.2;
     }
   }, [time]);

@@ -16,6 +16,9 @@
   --effects: #d4d4d8;
   --effects-deep: #8a8a90;
   --stage: #27303f;
+  --on-picture-quiet: rgb(255 255 255 / 0.75);
+  --on-picture-faint: rgb(255 255 255 / 0.35);
+  --picture-shade: rgb(0 0 0 / 0.78);
 
   --text-small: 11px;
   --text-label: 12px;
