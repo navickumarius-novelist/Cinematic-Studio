@@ -87,7 +87,7 @@ export function Timeline({ cinematic, playback }: { cinematic: Cinematic; playba
 function Labels() {
   return (
     <div className={css.labels}>
-      <Label row={css.ruler} name="Chapters" add="Add chapter" />
+      <Label row={css.ruler} add="Add chapter" />
       <Label row={css.shots} name="Shots" add="Add shot" />
       <Label row={css.track} name="Voices" add="Add voice clip" expandable />
       <Label row={css.track} name="Subtitles" add="Add subtitle" />
@@ -100,7 +100,8 @@ function Labels() {
 
 interface LabelProps {
   row: string | undefined;
-  name: string;
+  /** Left out for the chapters, whose row is the ruler. */
+  name?: string;
   add: string;
   expandable?: boolean;
 }

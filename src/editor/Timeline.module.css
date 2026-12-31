@@ -1,7 +1,6 @@
 .timeline {
   flex: none;
   display: flex;
-  padding-bottom: var(--edge-space);
   border-top: var(--hairline) solid var(--ink);
   user-select: none;
 }
@@ -9,6 +8,8 @@
 .labels {
   width: 120px;
   flex: none;
+  /* On the column and not the timeline, so its line runs to the bottom of the window. */
+  padding-bottom: var(--edge-space);
   border-right: var(--hairline) solid var(--ink);
 }
 
@@ -53,8 +54,12 @@
   display: flex;
   align-items: center;
   padding: 0 12px;
-  border-bottom: var(--hairline) solid var(--ink);
+  border-bottom-color: transparent;
   font-size: var(--text-label);
+}
+
+.labels .ruler {
+  border-bottom: var(--hairline) solid var(--ink);
 }
 
 .expand {
