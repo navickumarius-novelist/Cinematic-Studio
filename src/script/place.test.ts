@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { rowBeingRead, sectionOnScreen } from './place';
+import { rowBeingRead, scrollToShow, sectionOnScreen } from './place';
 
 describe('the row being read', () => {
   const view = { top: 100, bottom: 600 };
@@ -32,5 +32,24 @@ describe('the section on screen', () => {
 
   it('is the last one at the very end', () => {
     expect(at(700)).toBe(2);
+  });
+});
+
+describe('the row being edited', () => {
+  const view = { top: 100, bottom: 400 };
+
+  it('stays where it is when all of it can be seen', () => {
+    expect(scrollToShow({ top: 150, bottom: 250 }, view, 0)).toBe(0);
+  });
+
+  it('comes out from under the bar, or from above the top', () => {
+    expect(scrollToShow({ top: 350, bottom: 450 }, view, 0)).toBe(58);
+    expect(scrollToShow({ top: 50, bottom: 150 }, view, 0)).toBe(-58);
+  });
+
+  it('shows the cursor when the row is taller than the screen', () => {
+    const row = { top: 100, bottom: 2100 };
+    expect(scrollToShow(row, view, 1)).toBe(1850);
+    expect(scrollToShow(row, view, 0.1)).toBe(0);
   });
 });

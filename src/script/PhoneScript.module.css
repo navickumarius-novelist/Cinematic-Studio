@@ -72,6 +72,11 @@
   line-height: 1.2;
 }
 
+/* The name beside it stays still while "Saving…" and "Saved" take turns. */
+.saved {
+  min-width: 48px;
+}
+
 .saved span {
   line-height: 1.2;
 }
@@ -341,7 +346,13 @@
 .speaker {
   max-width: 100%;
   height: 32px;
+  /* As wide as the name, which starts where the words below it do. */
   margin-left: -4px;
+  field-sizing: content;
+}
+
+.speaker.narrator {
+  margin-left: 0;
 }
 
 .speaker option {

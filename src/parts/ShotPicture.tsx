@@ -13,7 +13,8 @@ export function ShotPicture({ palette, className }: { palette: Palette; classNam
           d="M325 164h150v122H325zM331 266l44-44 31 31 25-25 38 38"
           fill="none"
           stroke="#8a8a90"
-          strokeWidth="14"
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
         />
       </svg>
     );

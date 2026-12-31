@@ -33,7 +33,9 @@
   left: 8px;
   max-height: calc(100cqh - var(--phone-bar) - 8px);
   display: grid;
-  grid-template: repeat(4, var(--touch)) / auto-flow 150px;
+  grid-template-rows: repeat(4, var(--touch));
+  grid-auto-flow: column;
+  grid-auto-columns: 150px;
   padding: 4px 0;
   overflow-y: auto;
   border: var(--hairline) solid var(--ink);
