@@ -16,6 +16,8 @@ const WHEEL_LINE = 16;
 /** Widths in pixels, used to leave out a time that a chapter flag would cover. */
 const TIME_WIDTH = 50;
 const FLAG_WIDTH = 26;
+/** Shots touch, so each reaches over the border of the next. Otherwise the line would be double. */
+const SHARED_BORDER = 1;
 
 export function Timeline({ cinematic, playback }: { cinematic: Cinematic; playback: Playback }) {
   const { time, playing, seek } = playback;
@@ -157,7 +159,7 @@ const Lanes = memo(function Lanes({ cinematic, scale, currentShot }: LanesProps)
           <div
             key={shot.id}
             className={`${css.shot} ${shot.id === currentShot ? css.current : ''}`}
-            style={place(shot)}
+            style={{ ...place(shot), width: shot.duration * scale + SHARED_BORDER }}
           >
             <ShotPicture palette={shot.palette} className={css.thumbnail} />
             {shot.id}
