@@ -1,10 +1,12 @@
 import { useState } from 'react';
 
 import { cinematicAddress } from '../lib/address';
+import { canFillScreen, toggleFullScreen, useStudioFillsScreen } from '../lib/fullScreen';
 import { formatChanged, formatClock } from '../lib/time';
-import { usePhone } from '../lib/usePhone';
+import { usePhone, useTouch } from '../lib/usePhone';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
+import { Logo } from '../parts/Logo';
 import { SaveStatus } from '../parts/SaveStatus';
 import { ShotPicture } from '../parts/ShotPicture';
 import { Sidebar } from '../parts/Sidebar';
@@ -28,12 +30,14 @@ interface Open {
 export function Library() {
   const snapshot = useStudio();
   const phone = usePhone();
+  const touch = useTouch();
   const [chosen, setChosen] = useState<View>(() =>
     localStorage.getItem(VIEW) === 'list' ? 'list' : 'covers',
   );
   const [open, setOpen] = useState<Open>();
   const view = phone ? 'covers' : chosen;
   const item = snapshot.items.find(({ id }) => id === open?.id);
+  const create = () => setOpen({ window: 'new' });
   const close = () => setOpen(undefined);
 
   const show = (next: View) => {
@@ -62,11 +66,7 @@ export function Library() {
       {!phone && <Sidebar />}
       <main className={css.main}>
         <header className={css.header}>
-          {phone && (
-            <span className={css.logo} aria-hidden="true">
-              ÷
-            </span>
-          )}
+          {phone && <Logo className={css.logo} />}
           <h1>All cinematics</h1>
           {!phone && (
             <div className={css.views} role="group" aria-label="View">
@@ -74,10 +74,13 @@ export function Library() {
               <ViewButton view="list" label="List" chosen={view} onChoose={show} />
             </div>
           )}
-          <Button main className={css.new} onClick={() => setOpen({ window: 'new' })}>
-            <Icon name="plus" />
-            {phone ? 'New' : 'New cinematic'}
-          </Button>
+          {touch && canFillScreen() && <FullScreenButton />}
+          {!phone && (
+            <Button main onClick={create}>
+              <Icon name="plus" />
+              New cinematic
+            </Button>
+          )}
         </header>
         <Notice snapshot={snapshot} />
         {view === 'list' ? (
@@ -94,11 +97,30 @@ export function Library() {
         ) : (
           <div className={css.covers}>{entries}</div>
         )}
+        {phone && (
+          <button type="button" className={css.new} aria-label="New cinematic" onClick={create}>
+            <Icon name="plus" size={22} />
+          </button>
+        )}
       </main>
       {open?.window === 'new' && <DetailsForm onClose={close} />}
       {open?.window === 'details' && item && <DetailsForm item={item} onClose={close} />}
       {open?.window === 'conflict' && item && <ConflictWindow item={item} onClose={close} />}
     </div>
+  );
+}
+
+function FullScreenButton() {
+  const filled = useStudioFillsScreen();
+  return (
+    <button
+      type="button"
+      className={css.fullScreen}
+      aria-label={filled ? 'Leave full screen' : 'Full screen'}
+      onClick={() => toggleFullScreen(document.documentElement)}
+    >
+      <Icon name={filled ? 'leaveFullScreen' : 'fullScreen'} size={16} />
+    </button>
   );
 }
 

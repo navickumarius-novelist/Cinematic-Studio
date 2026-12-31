@@ -30,7 +30,6 @@
   --text-title: 15px;
   --text-phone: 16px;
   --text-subtitle: 18px;
-  --text-logo: 24px;
 
   --hairline: 0.5px;
   --sidebar: 200px;
@@ -42,6 +41,7 @@
   --phone-gutter: 16px;
   /* What a finger needs. */
   --touch: 44px;
+  --round: 56px;
   /* Free space above the first menu item, and along the bottom of the window. */
   --edge-space: 12px;
 }

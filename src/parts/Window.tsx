@@ -27,7 +27,8 @@ export function Window({ title, onClose, children }: WindowProps) {
       ref={dialog}
       className={css.window}
       aria-labelledby={titleId}
-      // Escape, or Back on a phone, closes it in the browser first. An older close that is only
+      // Escape, or Back on a phone, closes it in the browser first (in full screen, Back leaves that
+      // before it closes the window). An older close that is only
       // announced after the window was shown again does not count.
       onClose={() => {
         if (!dialog.current?.open) onClose();

@@ -16,6 +16,7 @@ const outlines = {
   subtitles: 'M1.75 3h12.5v10H1.75zM4.5 7.5h2.5M9 7.5h2.5M4.5 10.5h7',
   subtitlesOff: 'M1.75 3h12.5v10H1.75z',
   fullScreen: 'M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4',
+  leaveFullScreen: 'M5 1v4H1M15 5h-4V1M11 15v-4h4M1 11h4v4',
 };
 
 const solids = {

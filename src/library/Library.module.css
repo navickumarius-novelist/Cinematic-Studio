@@ -50,6 +50,14 @@
   color: var(--paper);
 }
 
+.fullScreen {
+  width: var(--touch);
+  height: var(--touch);
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
 .notice {
   margin: 0;
   padding: 10px var(--gutter);
@@ -212,6 +220,7 @@
 @media (max-width: 700px) {
   .header {
     height: var(--phone-bar);
+    gap: 4px;
     padding: 0 4px 0 0;
     border: 0;
     background: var(--ink);
@@ -219,25 +228,29 @@
   }
 
   .header h1 {
+    margin-left: 8px;
     font-size: var(--text-phone);
   }
 
   .logo {
     width: var(--phone-bar);
     height: var(--phone-bar);
-    display: grid;
-    place-items: center;
-    background: var(--mint);
-    color: var(--ink);
-    font-size: var(--text-logo);
-    font-weight: 600;
   }
 
-  .header .new {
-    height: var(--touch);
-    border: 0;
-    background: none;
-    color: var(--mint);
+  /* Under the thumb, and always there while the list moves behind it. */
+  .new {
+    position: fixed;
+    right: var(--phone-gutter);
+    bottom: var(--phone-gutter);
+    z-index: 1;
+    width: var(--round);
+    height: var(--round);
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--mint);
+    color: var(--ink);
+    box-shadow: var(--window-shadow);
   }
 
   .notice {
@@ -252,6 +265,8 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
     padding: var(--phone-gutter);
+    /* So that the last cinematic can be moved clear of the round button. */
+    padding-bottom: calc(var(--round) + 2 * var(--phone-gutter));
   }
 
   .title {

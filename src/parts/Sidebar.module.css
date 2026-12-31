@@ -22,12 +22,6 @@
 .logo {
   width: var(--bar);
   height: var(--bar);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--mint);
-  color: var(--ink);
-  font-size: var(--text-logo);
 }
 
 .item {
