@@ -14,8 +14,8 @@ import css from './Timeline.module.css';
 
 const WHEEL_LINE = 16;
 /** Widths in pixels, used to leave out a time that a chapter flag would cover. */
-const TIME_WIDTH = 44;
-const FLAG_WIDTH = 24;
+const TIME_WIDTH = 50;
+const FLAG_WIDTH = 26;
 
 export function Timeline({ cinematic, playback }: { cinematic: Cinematic; playback: Playback }) {
   const { time, playing, seek } = playback;
