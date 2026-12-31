@@ -7,10 +7,9 @@ import { Icon } from '../parts/Icon';
 import { ShotPicture } from '../parts/ShotPicture';
 import { SAMPLE_ID } from '../saving/studio';
 import css from './PhoneScript.module.css';
+import { rowBeingRead, sectionOnScreen } from './place';
 import { type Row, type Scene, toScript } from './script';
 
-/** A chapter counts as reached when its heading is this close to the top, in pixels. */
-const REACHED = 60;
 /** What stays on screen whether or not the cues are shown. */
 const STAYS = 'data-stays';
 
@@ -26,18 +25,12 @@ export function PhoneScript({ cinematic }: { cinematic: Cinematic }) {
   /** The row being read and its place, kept while the cues around it come and go. */
   const reading = useRef<{ row: Element; top: number }>(undefined);
 
-  const onScroll = () => {
+  const findCurrent = () => {
     const element = view.current;
     if (!element || element.scrollTop === jumpedTo.current) return;
     jumpedTo.current = undefined;
-    const { scrollTop, clientHeight, scrollHeight } = element;
-    const sections = [...element.children] as HTMLElement[];
-    const atEnd = scrollTop > 0 && scrollTop + clientHeight >= scrollHeight - 1;
-    setCurrent(
-      atEnd
-        ? sections.length - 1
-        : Math.max(0, sections.findLastIndex(({ offsetTop }) => offsetTop <= scrollTop + REACHED)),
-    );
+    const sections = [...element.querySelectorAll<HTMLElement>(':scope > section')];
+    setCurrent(sectionOnScreen(sections.map(({ offsetTop }) => offsetTop), element));
   };
 
   const jump = (index: number) => {
@@ -52,15 +45,11 @@ export function PhoneScript({ cinematic }: { cinematic: Cinematic }) {
   const toggleCues = () => {
     const element = view.current;
     if (!element) return;
-    const { top, bottom } = element.getBoundingClientRect();
-    const rows = [...element.querySelectorAll(`[${STAYS}]`)].map((row) => ({
-      row,
-      top: row.getBoundingClientRect().top,
-    }));
-    // The first one that begins on screen, or the long one that fills it.
-    reading.current =
-      rows.find((row) => row.top >= top && row.top < bottom) ??
-      rows.findLast((row) => row.top < top);
+    const rows = [...element.querySelectorAll(`[${STAYS}]`)];
+    const tops = rows.map((row) => row.getBoundingClientRect().top);
+    const index = rowBeingRead(tops, element.getBoundingClientRect());
+    const row = rows[index];
+    reading.current = row && { row, top: tops[index] ?? 0 };
     setCues(!cues);
   };
 
@@ -71,13 +60,19 @@ export function PhoneScript({ cinematic }: { cinematic: Cinematic }) {
     view.current.scrollTop += row.getBoundingClientRect().top - top;
   }, [cues]);
 
+  // The chapters can also move without scrolling: by a change from another device, or with the cues.
+  useLayoutEffect(() => {
+    jumpedTo.current = undefined;
+    findCurrent();
+  }, [scenes, cues]);
+
   // Moves only the strip of numbers. `scrollIntoView` could move the page as well.
   useLayoutEffect(() => {
     const strip = numbers.current;
     const number = strip?.querySelector<HTMLElement>('[aria-current]');
     if (!strip || !number) return;
     strip.scrollLeft = number.offsetLeft - (strip.clientWidth - number.offsetWidth) / 2;
-  }, [current]);
+  }, [current, scenes]);
 
   return (
     <div className={css.script}>
@@ -113,10 +108,13 @@ export function PhoneScript({ cinematic }: { cinematic: Cinematic }) {
         )}
       </header>
       {scenes.length > 0 ? (
-        <main className={css.view} ref={view} onScroll={onScroll}>
+        <main className={css.view} ref={view} onScroll={findCurrent}>
           {scenes.map((scene) => (
             <SceneRows key={scene.number ?? 'before'} scene={scene} cues={cues} />
           ))}
+          {!cues && cinematic.lines.length === 0 && (
+            <p className={css.noLines}>No spoken lines yet. Turn on Cues to see the pictures and sounds.</p>
+          )}
         </main>
       ) : (
         <main className={css.empty}>
@@ -132,8 +130,12 @@ export function PhoneScript({ cinematic }: { cinematic: Cinematic }) {
   );
 }
 
-const range = ({ start, duration }: Span) =>
-  `${formatClock(start)}–${formatClock(start + duration)} · ${Math.round(duration)} s`;
+/** The length is counted between the shown times, so the two always agree. */
+function range({ start, duration }: Span) {
+  const end = start + duration;
+  const length = Math.floor(end) - Math.floor(start);
+  return `${formatClock(start)}–${formatClock(end)} · ${length} s`;
+}
 
 function SceneRows({ scene: { chapter, number, rows }, cues }: { scene: Scene; cues: boolean }) {
   const shown = cues ? rows : rows.filter(({ kind }) => kind === 'line');

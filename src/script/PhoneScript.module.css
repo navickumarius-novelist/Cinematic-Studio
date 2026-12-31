@@ -242,6 +242,12 @@
   text-decoration: underline;
 }
 
+.noLines {
+  margin: 0;
+  padding: var(--phone-gutter);
+  color: var(--text-muted);
+}
+
 /* Sideways there is little height, so the numbers share the bar with the title. */
 @media (orientation: landscape) {
   .top {
