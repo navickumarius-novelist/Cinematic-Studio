@@ -3,7 +3,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  padding-bottom: var(--edge-space);
+  padding: 0 0 var(--edge-space) var(--edge-left);
   background: var(--ink);
   color: var(--paper-on-ink);
 }
