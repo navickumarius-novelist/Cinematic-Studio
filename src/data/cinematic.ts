@@ -1,0 +1,52 @@
+/** All times are in seconds from the start of the cinematic. */
+export interface Span {
+  start: number;
+  duration: number;
+}
+
+export interface Chapter extends Span {
+  title: string;
+}
+
+/** Colours of the drawn placeholder that stands in until a shot has a real picture. */
+export interface Palette {
+  sky: string;
+  haze: string;
+  ground: string;
+}
+
+export interface Shot extends Span {
+  id: string;
+  palette: Palette;
+}
+
+/** One spoken line. It is both a voice clip and a subtitle, so the two can never disagree. */
+export interface Line extends Span {
+  speaker: string;
+  text: string;
+}
+
+export interface SoundClip extends Span {
+  name: string;
+}
+
+export interface Cinematic {
+  name: string;
+  duration: number;
+  chapters: Chapter[];
+  shots: Shot[];
+  lines: Line[];
+  music: SoundClip[];
+  ambience: SoundClip[];
+  effects: SoundClip[];
+}
+
+/** The item playing at `time`. An item covers its start but not its end. */
+export function itemAt<T extends Span>(items: readonly T[], time: number): T | undefined {
+  return items.find((item) => time >= item.start && time < item.start + item.duration);
+}
+
+/** The last item that has begun. For chapters and shots, which follow each other without gaps. */
+export function lastStarted<T extends Span>(items: readonly T[], time: number): T | undefined {
+  return items.findLast((item) => time >= item.start);
+}

@@ -1,0 +1,39 @@
+const outlines = {
+  back: 'M8 3L3 8l5 5M3 8h10',
+  characters: 'M6 2.5h4v4H6zM2.5 13.5v-3.5h11v3.5',
+  script: 'M3.5 2h9v12h-9zM6 5.5h4M6 8h4M6 10.5h2.5',
+  voices: 'M3 6v4M6.5 3v10M10 5v6M13.5 7v2',
+  pictures: 'M2 3h12v10H2zM2.5 11.5l3.5-3.5 2.5 2.5 2-2 3 3',
+  settings: 'M2 5h12M2 11h12M5 3v4M11 9v4',
+  versions: 'M2 2h12v12H2zM8 5v3.5h3',
+  export: 'M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11',
+  subtitles: 'M1.75 3h12.5v10H1.75zM4.5 7.5h2.5M9 7.5h2.5M4.5 10.5h7',
+  subtitlesOff: 'M1.75 3h12.5v10H1.75z',
+  fullScreen: 'M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4',
+};
+
+const solids = {
+  play: 'M3 2l11 6-11 6z',
+  pause: 'M3 2h4v12H3zM9 2h4v12H9z',
+  expand: 'M4 1l9 7-9 7z',
+};
+
+export type IconName = keyof typeof outlines | keyof typeof solids;
+
+export function Icon({ name, size = 14 }: { name: IconName; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" style={{ flex: 'none' }}>
+      {name in solids ? (
+        <path d={solids[name as keyof typeof solids]} fill="currentColor" />
+      ) : (
+        <path
+          d={outlines[name as keyof typeof outlines]}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="square"
+        />
+      )}
+    </svg>
+  );
+}

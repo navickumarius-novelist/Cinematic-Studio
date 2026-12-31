@@ -1,0 +1,16 @@
+import type { Palette } from '../data/cinematic';
+
+/** The drawn placeholder that stands in until a shot has a real picture. */
+export function ShotPicture({ palette, className }: { palette: Palette; className?: string }) {
+  const hills = `color-mix(in srgb, ${palette.sky}, ${palette.ground} 65%)`;
+  return (
+    <svg className={className} viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path fill={palette.sky} d="M0 0h800v450H0z" />
+      <path fill={palette.haze} d="M0 196h800v110H0z" />
+      <circle cx="560" cy="250" r="46" fill="#e8d9b0" />
+      <path fill={hills} d="M0 292l120-80 100 50 110-80 140 90 130-50 120 44 80-34v108H0z" />
+      <path fill={palette.ground} d="M0 300h800v150H0z" />
+      <path fill="#0a0e14" d="M0 450v-88l160-30 140 42 160-32 180 44 160-34v98z" />
+    </svg>
+  );
+}

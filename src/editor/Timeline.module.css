@@ -1,0 +1,199 @@
+.timeline {
+  flex: none;
+  display: flex;
+  border-top: var(--hairline) solid var(--ink);
+  user-select: none;
+}
+
+.labels {
+  width: 112px;
+  flex: none;
+  border-right: var(--hairline) solid var(--line-soft);
+}
+
+.view {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.lanes {
+  position: relative;
+  /* Keeps the chapter lines, which sit at -1, behind the clips but above the page. */
+  z-index: 0;
+  min-width: 100%;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+/* Rows. The label column and the lanes use the same classes, so the two always line up. */
+.ruler,
+.shots,
+.track {
+  position: relative;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.ruler {
+  height: 18px;
+}
+
+.shots {
+  height: 32px;
+}
+
+.track {
+  height: 23px;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: var(--text-label);
+}
+
+.expand {
+  width: 14px;
+  flex: none;
+  display: flex;
+}
+
+.add {
+  width: 16px;
+  margin-left: auto;
+  line-height: 1;
+}
+
+.lanes .ruler {
+  background: linear-gradient(to right, var(--line-tick) 1px, transparent 1px) left bottom repeat-x;
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border-left: var(--hairline) solid var(--line-tick);
+  background: var(--paper);
+  font-size: var(--text-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.shot {
+  position: absolute;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  overflow: hidden;
+  background: var(--fill-neutral);
+  box-shadow: inset 0 0 0 1px var(--paper);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.current {
+  box-shadow: inset 0 0 0 1px var(--rose);
+}
+
+.thumbnail {
+  width: 36px;
+  height: 20px;
+  flex: none;
+}
+
+.clip {
+  --edge: var(--ink);
+  position: absolute;
+  bottom: 0;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 9px;
+  overflow: hidden;
+  box-shadow: inset 3px 0 0 var(--edge);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.clipName {
+  flex: none;
+}
+
+.wave {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.voice {
+  --edge: var(--mint-deep);
+  background: var(--mint);
+}
+
+.subtitle {
+  background: var(--fill-neutral);
+}
+
+.music {
+  --edge: var(--music-deep);
+  background: var(--music);
+}
+
+.ambience {
+  --edge: var(--ambience-deep);
+  background: var(--ambience);
+}
+
+.effect {
+  --edge: var(--effects-deep);
+  background: var(--effects);
+}
+
+.boundary {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  width: 1px;
+  background: var(--ink);
+}
+
+.flag {
+  position: absolute;
+  top: 0;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  padding: 0 5px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--rose);
+  pointer-events: none;
+}
+
+.playhead::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  background: var(--rose);
+}
