@@ -31,8 +31,9 @@ interface Carried {
   at: number;
   /** All rows as they stood then, measured from the top of the script. */
   rows: (Placed & { element: HTMLElement })[];
-  /** Where the script was scrolled to. */
+  /** Where the script was scrolled to, and how far it goes: a row held below its end makes it longer. */
   scrolled: number;
+  furthest: number;
   /** The row it would land below, or the picture whose place it would take. */
   onto?: number;
 }
@@ -80,13 +81,22 @@ export function useCarry(
         const { top, bottom } = element.getBoundingClientRect();
         // Only towards the edge: a row picked up beside one stays under a finger that rests.
         if (held.y < Math.min(top + EDGE, held.from.y - STILL)) element.scrollTop -= far;
-        else if (held.y > Math.max(bottom - EDGE, held.from.y + STILL)) element.scrollTop += far;
+        else if (held.y > Math.max(bottom - EDGE, held.from.y + STILL)) {
+          element.scrollTop = Math.min(element.scrollTop + far, carry.furthest);
+        }
         follow(held, carry, element.scrollTop);
       }
       frame = requestAnimationFrame(step);
     };
     let frame = requestAnimationFrame(step);
+    // Turned sideways, no row stands where it was measured.
+    const letGo = () => {
+      now.current = undefined;
+      setState(undefined);
+    };
+    window.addEventListener('resize', letGo);
     return () => {
+      window.removeEventListener('resize', letGo);
       cancelAnimationFrame(frame);
       for (const row of carry.rows) row.element.style.transform = '';
     };
@@ -109,8 +119,9 @@ export function useCarry(
       if (!now.current) return;
       const element = view.current;
       if (!element) return;
-      const scrolled = element.scrollTop;
-      now.current.carry = { at, rows: standing(element), scrolled };
+      const { scrollTop: scrolled, scrollHeight, clientHeight } = element;
+      const furthest = scrollHeight - clientHeight;
+      now.current.carry = { at, rows: standing(element), scrolled, furthest };
       element.setPointerCapture(pointer);
       navigator.vibrate?.(15);
       setState({ at, seen: cinematic });
@@ -126,10 +137,12 @@ export function useCarry(
   const end = () => {
     const held = now.current;
     const carry = held?.carry;
-    if (held && carry) follow(held, carry, view.current?.scrollTop ?? carry.scrolled);
     justCarried.current = carry !== undefined;
+    // Let go already, when the script changed meanwhile: then no row may move any more.
+    const live = carried !== undefined;
+    if (live && held && carry) follow(held, carry, view.current?.scrollTop ?? carry.scrolled);
     stop();
-    if (carried !== undefined && carry?.onto !== undefined) onDrop(carry.at, carry.onto);
+    if (live && carry?.onto !== undefined) onDrop(carry.at, carry.onto);
   };
 
   return {

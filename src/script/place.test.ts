@@ -97,4 +97,15 @@ describe('carrying a row', () => {
     const uneven = rows.map((row, at) => (at === 4 ? { ...row, bottom: 520 } : at > 4 ? { ...row, top: 530, bottom: 620 } : row));
     expect(makeWay(uneven, 4, 1)).toEqual([0, 330, 30, 30, -300, 0]);
   });
+
+  it('leaves no space between two sounds, and gives it back beside a line', () => {
+    const tight = [
+      { kind: 'chapter', at: 0, top: 0, bottom: 40 },
+      { kind: 'picture', at: 1, top: 50, bottom: 90 },
+      { kind: 'music', at: 2, top: 90, bottom: 130 },
+      { kind: 'ambience', at: 3, top: 130, bottom: 170 },
+      { kind: 'line', at: 4, top: 176, bottom: 216 },
+    ];
+    expect(makeWay(tight, 4, 2)).toEqual([0, 0, 0, 52, -40]);
+  });
 });

@@ -72,6 +72,13 @@ export function dropPlace(rows: readonly Placed[], at: number, now: View): numbe
   return above === carried || above === carried - 1 ? undefined : rows[above]?.at;
 }
 
+/** Cues, which is all but lines, are one block when they follow each other, and a heading has more space around it. */
+function neighbours(above: Placed, below: Placed): string {
+  const kinds = [above.kind, below.kind];
+  if (kinds.includes('chapter')) return kinds[0] === kinds[1] ? 'headings' : 'heading';
+  return kinds.includes('line') ? 'line' : 'cues';
+}
+
 /** How far each row moves to make way, when the carried one is about to land at `onto`. */
 export function makeWay(rows: readonly Placed[], at: number, onto: number | undefined): number[] {
   const order = rows.map((_, index) => index);
@@ -92,12 +99,17 @@ export function makeWay(rows: readonly Placed[], at: number, onto: number | unde
     order.splice(order.indexOf(target) + 1, 0, carried);
   }
 
+  const gaps = new Map([['cues', 0]]);
+  rows.slice(1).forEach((row, index) => {
+    const above = rows[index]!;
+    gaps.set(neighbours(above, row), row.top - above.bottom);
+  });
   const shifts = rows.map(() => 0);
   let end = rows[0]!.top;
   order.forEach((index, place) => {
     const { top, bottom } = rows[index]!;
-    // The free space between two places stays what it was.
-    const start = end + (place > 0 ? rows[place]!.top - rows[place - 1]!.bottom : 0);
+    const above = rows[order[place - 1] ?? -1];
+    const start = end + (above ? (gaps.get(neighbours(above, rows[index]!)) ?? 0) : 0);
     shifts[index] = start - top;
     end = start + bottom - top;
   });
