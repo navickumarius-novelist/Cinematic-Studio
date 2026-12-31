@@ -106,9 +106,15 @@ The review asks:
 Keep it short, in chat:
 
 1. **What it does now:** one or two sentences.
-2. **How to test:** the command or link, then numbered steps with what he should see.
+2. **How to test:** numbered steps with what he should see.
 3. **Not done or not checked**, if anything.
 4. **Questions**, if any, each with your recommendation.
+5. **The line to run,** last, every time and without being asked, also after a small follow-up fix. One line in its own `powershell` block, which works from any folder, with the address to open under it:
+   - **Something to try:** `npm --prefix C:\dev\Studio run dev`, then http://localhost:5173. For a worktree, use its folder.
+   - **Nothing to run,** such as a change to this file: `start <the pull request's /files address>`.
+   - **Shipped:** the first line again, or `start <the live address>` once there is one.
+
+Before you give the line, make sure it will work: the folder is on the right branch and up to date, `npm install` has been run, and any copy you started yourself is stopped. "It is already running" does not replace the line.
 
 ## Ship
 
