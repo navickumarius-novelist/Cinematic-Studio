@@ -1,6 +1,8 @@
 .timeline {
+  position: relative;
   flex: none;
   display: flex;
+  background: var(--paper);
   border-top: var(--hairline) solid var(--ink);
   user-select: none;
 }
@@ -62,9 +64,9 @@
 }
 
 .expand {
-  width: 14px;
   flex: none;
   display: flex;
+  padding: 6px;
 }
 
 .add {

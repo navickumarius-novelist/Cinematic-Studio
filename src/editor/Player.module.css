@@ -1,6 +1,8 @@
 .stage {
   flex: 1;
   min-height: 0;
+  /* Tucked under the timeline: at some screen scalings rounding would leave a white line between them. */
+  margin-bottom: -1px;
 }
 
 /* The picture is as large as the free space allows and always keeps 16:9. */
