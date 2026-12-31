@@ -18,11 +18,23 @@ export interface Palette {
 export interface Shot extends Span {
   id: string;
   palette: Palette;
+  /** What the picture shows, in words. */
+  description?: string;
 }
+
+/** One flat colour: a picture that nobody has made yet. */
+export const NO_PICTURE: Palette = { sky: '#29292d', haze: '#29292d', ground: '#29292d' };
+
+export const isNotMade = ({ sky, haze, ground }: Palette) => sky === haze && sky === ground;
 
 /** One spoken line. It is both a voice clip and a subtitle, so the two can never disagree. */
 export interface Line extends Span {
   speaker: string;
+  text: string;
+}
+
+/** A silence on purpose, with a note of what happens meanwhile. */
+export interface Pause extends Span {
   text: string;
 }
 
@@ -37,6 +49,8 @@ export interface Cinematic {
   chapters: Chapter[];
   shots: Shot[];
   lines: Line[];
+  /** Missing in cinematics made before silences could be written down. */
+  pauses?: Pause[];
   music: SoundClip[];
   ambience: SoundClip[];
   effects: SoundClip[];

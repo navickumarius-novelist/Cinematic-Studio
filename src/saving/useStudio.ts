@@ -40,9 +40,8 @@ export function startSaving() {
     studio.refresh();
     sync();
   });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') sync();
-  });
+  // Also when it is put away: the phone may close it before the last words were sent.
+  document.addEventListener('visibilitychange', sync);
   setInterval(() => {
     if (document.visibilityState === 'visible') sync();
   }, LOOK_EVERY);

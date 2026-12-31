@@ -13,7 +13,7 @@ export function App() {
   const { items, loaded, trouble, safe } = useStudio();
   const handheld = useHandheld();
   const item = items.find(({ id }) => id === opened);
-  if (item && handheld) return <PhoneScript key={item.id} cinematic={item.data} />;
+  if (item && handheld) return <PhoneScript key={item.id} item={item} safe={safe} />;
   if (item) return <Editor key={item.id} item={item} safe={safe} />;
   if (!opened || loaded) return <Library />;
 

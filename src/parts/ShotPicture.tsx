@@ -1,7 +1,23 @@
-import type { Palette } from '../data/cinematic';
+import { isNotMade, type Palette } from '../data/cinematic';
 
-/** The drawn placeholder that stands in until a shot has a real picture. */
+/**
+ * The drawn placeholder that stands in until a shot has a real picture: a view for the sample, an
+ * empty frame for a picture that nobody has made yet.
+ */
 export function ShotPicture({ palette, className }: { palette: Palette; className?: string }) {
+  if (isNotMade(palette)) {
+    return (
+      <svg className={className} viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <path fill={palette.sky} d="M0 0h800v450H0z" />
+        <path
+          d="M325 164h150v122H325zM331 266l44-44 31 31 25-25 38 38"
+          fill="none"
+          stroke="#8a8a90"
+          strokeWidth="14"
+        />
+      </svg>
+    );
+  }
   const hills = `color-mix(in srgb, ${palette.sky}, ${palette.ground} 65%)`;
   return (
     <svg className={className} viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" aria-hidden="true">

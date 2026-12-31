@@ -26,3 +26,23 @@ export function sectionOnScreen(tops: readonly number[], scroll: Scroll): number
   if (scrollTop > 0 && scrollTop + clientHeight >= scrollHeight - ROUNDING) return tops.length - 1;
   return Math.max(0, tops.findLastIndex((top) => top <= scrollTop + REACHED));
 }
+
+/** Free space kept around the row being edited. */
+const MARGIN = 8;
+
+/**
+ * How far to scroll so that a row can be seen. Of one taller than the screen, the place where the
+ * cursor is: `read` says how much of its words comes before it, from 0 to 1.
+ */
+export function scrollToShow(row: View, view: View, read: number): number {
+  const tall = row.bottom - row.top + 2 * MARGIN > view.bottom - view.top;
+  if (tall) {
+    const cursor = row.top + (row.bottom - row.top) * read;
+    const middle = (view.top + view.bottom) / 2;
+    // Not to and fro with every letter: only when the cursor comes near an edge.
+    const near = (view.bottom - view.top) / 4;
+    return Math.abs(cursor - middle) > near ? cursor - middle : 0;
+  }
+  if (row.top < view.top + MARGIN) return row.top - view.top - MARGIN;
+  return Math.max(0, row.bottom + MARGIN - view.bottom);
+}

@@ -8,11 +8,48 @@ const lamp: Palette = { sky: '#3a3226', haze: '#544a3a', ground: '#1c1710' };
 const sea: Palette = { sky: '#263638', haze: '#34484a', ground: '#101a1a' };
 const dawn: Palette = { sky: '#3d3636', haze: '#5a4c4a', ground: '#1a1616' };
 
-const outline: { title: string; shots: [duration: number, palette: Palette][] }[] = [
-  { title: 'The harbour', shots: [[6, dusk], [5, sea], [7, slate], [4, dusk]] },
-  { title: 'The lamp', shots: [[5, slate], [6, lamp], [4, dawn], [7, lamp], [6, slate], [4, dusk]] },
-  { title: 'The storm', shots: [[5, sea], [4, dusk], [6, sea], [5, slate], [6, sea]] },
-  { title: 'Morning', shots: [[7, dawn], [6, sea], [7, dawn]] },
+const outline: {
+  title: string;
+  shots: [duration: number, palette: Palette, description: string][];
+}[] = [
+  {
+    title: 'The harbour',
+    shots: [
+      [6, dusk, 'An empty harbour at dusk. One lamp burns at the top of the lighthouse.'],
+      [5, sea, 'The lamp from below, its light sweeping over dark water.'],
+      [7, slate, 'Ona stands at the foot of the lighthouse stairs.'],
+      [4, dusk, 'The keeper leans over the railing with a lantern.'],
+    ],
+  },
+  {
+    title: 'The lamp',
+    shots: [
+      [5, slate, 'The lamp room. Glass on every side, the sea beyond it.'],
+      [6, lamp, 'The keeper turns the lamp by hand, his face half lit.'],
+      [4, dawn, 'Ona looks out at the empty sea.'],
+      [7, lamp, 'The two of them on either side of the flame.'],
+      [6, slate, 'Ona trims the wick while the keeper watches.'],
+      [4, dusk, 'The lighthouse from far away, small and bright.'],
+    ],
+  },
+  {
+    title: 'The storm',
+    shots: [
+      [5, sea, 'Black clouds roll in over the harbour.'],
+      [4, dusk, 'A tiny boat between two waves.'],
+      [6, sea, 'The keeper and Ona hold the lamp against the wind.'],
+      [5, slate, 'Rain on the glass, the beam behind it.'],
+      [6, sea, 'The beam finds the boat.'],
+    ],
+  },
+  {
+    title: 'Morning',
+    shots: [
+      [7, dawn, 'A small boat on the sand in the first light.'],
+      [6, sea, 'Ona and the keeper walk down to the shore.'],
+      [7, dawn, 'The lamp, still lit in daylight.'],
+    ],
+  },
 ];
 
 const chapters: Chapter[] = [];
@@ -21,8 +58,9 @@ let end = 0;
 outline.forEach((chapter, index) => {
   const start = end;
   const number = String(index + 1).padStart(2, '0');
-  chapter.shots.forEach(([duration, palette], position) => {
-    shots.push({ id: number + String.fromCharCode(65 + position), start: end, duration, palette });
+  chapter.shots.forEach(([duration, palette, description], position) => {
+    const id = number + String.fromCharCode(65 + position);
+    shots.push({ id, start: end, duration, palette, description });
     end += duration;
   });
   chapters.push({ title: chapter.title, start, duration: end - start });

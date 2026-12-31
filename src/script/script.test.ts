@@ -6,7 +6,7 @@ import { type Row, toScript } from './script';
 
 const words = ({ kind, item }: Row) => {
   if (kind === 'picture') return item.id;
-  return kind === 'line' ? item.text : item.name;
+  return kind === 'line' || kind === 'pause' ? item.text : item.name;
 };
 
 describe('the script of a cinematic', () => {
