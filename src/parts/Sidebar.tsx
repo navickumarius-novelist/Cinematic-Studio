@@ -1,5 +1,6 @@
 import { ALL_CINEMATICS } from '../lib/address';
 import { Icon, type IconName } from './Icon';
+import { Logo } from './Logo';
 import { notBuilt } from './notBuilt';
 import css from './Sidebar.module.css';
 
@@ -17,9 +18,7 @@ export function Sidebar({ inCinematic = false }: { inCinematic?: boolean }) {
   return (
     <nav className={css.sidebar} aria-label="Main">
       <div className={css.brand}>
-        <span className={css.logo} aria-hidden="true">
-          ÷
-        </span>
+        <Logo className={css.logo} />
         Cinematic Studio
       </div>
       <a

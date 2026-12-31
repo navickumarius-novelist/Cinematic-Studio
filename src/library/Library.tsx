@@ -6,6 +6,7 @@ import { formatChanged, formatClock } from '../lib/time';
 import { usePhone, useTouch } from '../lib/usePhone';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
+import { Logo } from '../parts/Logo';
 import { SaveStatus } from '../parts/SaveStatus';
 import { ShotPicture } from '../parts/ShotPicture';
 import { Sidebar } from '../parts/Sidebar';
@@ -36,6 +37,7 @@ export function Library() {
   const [open, setOpen] = useState<Open>();
   const view = phone ? 'covers' : chosen;
   const item = snapshot.items.find(({ id }) => id === open?.id);
+  const create = () => setOpen({ window: 'new' });
   const close = () => setOpen(undefined);
 
   const show = (next: View) => {
@@ -64,11 +66,7 @@ export function Library() {
       {!phone && <Sidebar />}
       <main className={css.main}>
         <header className={css.header}>
-          {phone && (
-            <span className={css.logo} aria-hidden="true">
-              ÷
-            </span>
-          )}
+          {phone && <Logo className={css.logo} />}
           <h1>All cinematics</h1>
           {!phone && (
             <div className={css.views} role="group" aria-label="View">
@@ -77,10 +75,12 @@ export function Library() {
             </div>
           )}
           {touch && canFillScreen() && <FullScreenButton />}
-          <Button main className={css.new} onClick={() => setOpen({ window: 'new' })}>
-            <Icon name="plus" />
-            {phone ? 'New' : 'New cinematic'}
-          </Button>
+          {!phone && (
+            <Button main onClick={create}>
+              <Icon name="plus" />
+              New cinematic
+            </Button>
+          )}
         </header>
         <Notice snapshot={snapshot} />
         {view === 'list' ? (
@@ -96,6 +96,11 @@ export function Library() {
           </div>
         ) : (
           <div className={css.covers}>{entries}</div>
+        )}
+        {phone && (
+          <button type="button" className={css.new} aria-label="New cinematic" onClick={create}>
+            <Icon name="plus" size={22} />
+          </button>
         )}
       </main>
       {open?.window === 'new' && <DetailsForm onClose={close} />}
