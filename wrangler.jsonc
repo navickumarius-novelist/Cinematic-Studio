@@ -17,7 +17,14 @@
     "ACCESS_TEAM": "https://autumn-base-4a20.cloudflareaccess.com",
     "ACCESS_AUDIENCE": "54e1f677279547796090e4a61f954c4a739acec97a8509c65470b44d744f3437"
   },
-  "d1_databases": [{ "binding": "DB", "database_name": "cinematic-studio" }],
+  // The real cinematics. A database number opens nothing without signing in to Cloudflare.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cinematic-studio",
+      "database_id": "ea48fcc3-98cc-4498-9ca5-a9e75ecaa9b8"
+    }
+  ],
   // Branch previews inherit nothing from above. They get their own database, so
   // trying something out never touches real cinematics.
   "previews": {
@@ -25,6 +32,12 @@
       "ACCESS_TEAM": "https://autumn-base-4a20.cloudflareaccess.com",
       "ACCESS_AUDIENCE": "54e1f677279547796090e4a61f954c4a739acec97a8509c65470b44d744f3437"
     },
-    "d1_databases": [{ "binding": "DB", "database_name": "cinematic-studio-preview" }]
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "cinematic-studio-preview",
+        "database_id": "cd1f3247-750e-4617-80e7-7f65d8ec30df"
+      }
+    ]
   }
 }
