@@ -1,7 +1,8 @@
 // A drawn pattern that stands in for the shape of the sound until clips have real audio.
 
 const WIDTH = 240;
-const HEIGHT = 18;
+/** The room inside a clip: its height without the borders. */
+const HEIGHT = 22;
 const STEP = 4;
 
 type Rest = 'middle' | 'bottom';
@@ -24,11 +25,11 @@ const wave = (bar: number, times: number) => Math.sin((bar / 60) * Math.PI * 2 *
 
 /** Bursts of speech with short pauses. */
 export const speechWave = pattern('middle', (bar) =>
-  wave(bar, 4) < -0.75 ? 0 : 3.4 + 1.4 * wave(bar, 11) + 1.2 * wave(bar, 7),
+  wave(bar, 4) < -0.75 ? 0 : 4.6 + 1.9 * wave(bar, 11) + 1.6 * wave(bar, 7),
 );
 
 /** An even, continuous sound. */
-export const steadyWave = pattern('bottom', (bar) => 4 + 1.2 * wave(bar, 13) + 1.1 * wave(bar, 5));
+export const steadyWave = pattern('bottom', (bar) => 5.4 + 1.6 * wave(bar, 13) + 1.5 * wave(bar, 5));
 
 /** Hits that fade out. */
-export const hitWave = pattern('bottom', (bar) => 7 - (bar % 10) * 1.1);
+export const hitWave = pattern('bottom', (bar) => 9 - (bar % 10) * 1.4);
