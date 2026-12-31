@@ -13,7 +13,7 @@ import { useStudio } from '../saving/useStudio';
 import { ConflictWindow } from './ConflictWindow';
 import { DetailsForm } from './DetailsForm';
 import css from './Library.module.css';
-import { shotCount } from './words';
+import { lengthAndShots, shotCount } from './words';
 
 type View = 'covers' | 'list';
 const VIEW = 'studio.view';
@@ -84,8 +84,8 @@ export function Library() {
             <div className={`${css.row} ${css.columns}`}>
               <span />
               <span>Name</span>
-              <span>Length</span>
-              <span>Shots</span>
+              <span className={css.number}>Length</span>
+              <span className={css.number}>Shots</span>
               <span>Changed</span>
             </div>
             {entries}
@@ -203,8 +203,10 @@ function Entry({ item, view, safe, now, onEdit, onConflict }: EntryProps) {
           {name}
           <span className={css.description}>{data.description || 'No description'}</span>
         </span>
-        <span>{data.shots.length > 0 ? formatClock(data.duration) : '–'}</span>
-        <span>{shotCount(data)}</span>
+        <span className={css.number}>
+          {data.shots.length > 0 ? formatClock(data.duration) : '–'}
+        </span>
+        <span className={css.number}>{shotCount(data)}</span>
         <span className={css.changed}>{changed}</span>
         {edit}
       </article>
@@ -218,10 +220,7 @@ function Entry({ item, view, safe, now, onEdit, onConflict }: EntryProps) {
         {edit}
       </div>
       <div className={css.facts}>
-        <span>
-          {data.shots.length > 0 && `${formatClock(data.duration)} · `}
-          {shotCount(data)}
-        </span>
+        <span>{lengthAndShots(data)}</span>
         {changed}
       </div>
     </article>

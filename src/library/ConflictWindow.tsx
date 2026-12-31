@@ -1,11 +1,11 @@
 import type { Cinematic } from '../data/cinematic';
-import { formatChanged, formatClock } from '../lib/time';
+import { formatChanged } from '../lib/time';
 import { Button } from '../parts/Button';
 import { Window } from '../parts/Window';
 import type { Choice, Item } from '../saving/studio';
 import { studio, useStudio } from '../saving/useStudio';
 import css from './ConflictWindow.module.css';
-import { shotCount } from './words';
+import { lengthAndShots } from './words';
 
 export function ConflictWindow({ item, onClose }: { item: Item; onClose: () => void }) {
   const { now } = useStudio();
@@ -58,9 +58,7 @@ function Version({ place, data, changed, onPick }: VersionProps) {
       <div className={css.what}>
         <b>{data.name}</b>
         {data.description && <span className={css.description}>{data.description}</span>}
-        <span className={css.where}>
-          {formatClock(data.duration)} · {shotCount(data)}
-        </span>
+        <span className={css.where}>{lengthAndShots(data)}</span>
       </div>
       <Button onClick={onPick}>Use this one</Button>
     </section>

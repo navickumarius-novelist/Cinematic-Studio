@@ -65,6 +65,7 @@
 }
 
 .cover {
+  background: var(--ink);
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -160,7 +161,7 @@
 .row {
   height: 80px;
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) 60px 100px 170px 28px;
+  grid-template-columns: 112px minmax(0, 1fr) 60px 100px 190px 28px;
   align-items: center;
   column-gap: 20px;
   padding: 0 var(--gutter);
@@ -195,6 +196,17 @@
 
 .changed button {
   color: var(--ink);
+}
+
+/* A narrow window: the name matters more than the numbers. */
+@media (max-width: 1000px) {
+  .row {
+    grid-template-columns: 112px minmax(0, 1fr) 190px 28px;
+  }
+
+  .number {
+    display: none;
+  }
 }
 
 @media (max-width: 700px) {

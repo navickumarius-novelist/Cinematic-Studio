@@ -17,6 +17,8 @@ export function Window({ title, onClose, children }: WindowProps) {
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
+    // The browser would start at the close button.
+    element?.querySelector('input')?.focus();
     return () => element?.close();
   }, []);
 

@@ -31,6 +31,7 @@
   border: var(--hairline) solid var(--rose);
   font-size: var(--text-label);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 @media (max-width: 700px) {

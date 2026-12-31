@@ -41,7 +41,6 @@ export function DetailsForm({ item, onClose }: { item?: Item; onClose: () => voi
             onChange={(event) => setName(event.target.value)}
             maxLength={MAX_NAME}
             autoComplete="off"
-            autoFocus
           />
         </div>
         <div className={css.field}>
