@@ -5,17 +5,17 @@ How we work in this repository. Read it in full at the start of every session.
 ## The project
 
 <!-- Fill in during the first session, then delete this comment. -->
-- **What it is:** _one or two sentences: what it makes, and for whom._
-- **Built with:** _languages, frameworks, services._
-- **Where things live:** _the main folders, one line each._
+- **What it is:** a web app where Marius makes cinematics for his stories: script, pictures, voices, music and sound on one timeline. The agreed look is in issue #1.
+- **Built with:** TypeScript, React and Vite. No services yet.
+- **Where things live:** `src/editor` the screen and its parts; `src/data` what a cinematic is made of, and the invented sample; `src/lib` time, zoom and playback; `src/styles` the shared colours, type and sizes.
 - **What is live:** _where a finished version goes, and what puts it there. Until this is filled in, a merge to `main` is the finish line._
 
 | Task | Command |
 |---|---|
-| Run it | _to fill in_ |
-| Types and lint | _to fill in_ |
-| Tests | _to fill in_ |
-| Build | _to fill in_ |
+| Run it | `npm run dev`, then open http://localhost:5173 |
+| Types and lint | `npm run check` |
+| Tests | `npm test` |
+| Build | `npm run build` |
 
 If a line is still empty when you need it, work out the answer, tell Marius, and fill it in.
 
