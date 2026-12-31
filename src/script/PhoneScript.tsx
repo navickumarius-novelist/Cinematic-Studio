@@ -84,8 +84,11 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
     setTyping(true);
     if (at !== open) setOpen(at);
   };
-  const tapRow = (at: number, event: MouseEvent) =>
-    at === open ? write(at, tappedLetter(event)) : choose(at);
+  const tapRow = (at: number, event: MouseEvent) => {
+    if (at !== open) choose(at);
+    // Among words being written a tap only moves the cursor, and the browser does that.
+    else if (!writing) write(at, tappedLetter(event));
+  };
   const toggleEditing = () => {
     choose(undefined);
     setEditing(!editing);
@@ -98,7 +101,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
     setTyping(true);
   };
 
-  const { carry, hand } = useCarry(view, editing, (at, onto) => {
+  const { carry, hand } = useCarry(view, editing, cinematic, (at, onto) => {
     setTyping(false);
     const moved = moveTo(cinematic, at, onto);
     if (moved) apply(moved);
@@ -281,7 +284,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
                 tools: (
                   <RowTools
                     writing={writing}
-                    onWrite={() => (writing ? setTyping(false) : write(at))}
+                    onWrite={() => (writing ? choose(at) : write(at))}
                     onAdd={() => ask({ about: 'kind', below: at })}
                     onRemove={without(at) && (() => ask({ about: 'removing', at }))}
                   />

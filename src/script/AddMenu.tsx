@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 import type { Addable } from './edit';
 import css from './AddMenu.module.css';
 
@@ -18,14 +20,25 @@ interface AddMenuProps {
 
 /** What to add. A tap beside it closes it. */
 export function AddMenu({ onAdd, onClose }: AddMenuProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
   return (
-    <div
+    <dialog
+      ref={dialog}
       className={css.around}
-      // The words keep the cursor, so an open keyboard stays open.
-      onMouseDown={(event) => event.preventDefault()}
+      aria-label="Add below"
+      // Escape, or Back on a phone. A close announced after it was shown again does not count.
+      onClose={() => {
+        if (!dialog.current?.open) onClose();
+      }}
       onClick={({ target, currentTarget }) => target === currentTarget && onClose()}
     >
-      <div className={css.menu} role="group" aria-label="Add below">
+      <div className={css.menu}>
         {addables.map(({ kind, name }) => (
           <button key={kind} type="button" onClick={() => onAdd(kind)}>
             <span className={`${css.swatch} ${css[kind]}`} />
@@ -33,6 +46,6 @@ export function AddMenu({ onAdd, onClose }: AddMenuProps) {
           </button>
         ))}
       </div>
-    </div>
+    </dialog>
   );
 }

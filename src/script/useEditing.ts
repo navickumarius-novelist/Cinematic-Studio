@@ -42,7 +42,12 @@ export function useEditing({ id, data }: Item) {
     setOpen: (at: number | undefined) => setState({ ...state, open: at, writing: undefined }),
     /** Makes a change made with the rules in `edit.ts`. Undefined, a refusal, changes nothing. */
     apply(edited: Edited | undefined, written = false) {
-      if (!edited || !studio.change(id, data, edited.cinematic, written)) return;
+      if (!edited) return;
+      if (sameContent(edited.cinematic, data)) {
+        setState({ ...state, open: edited.at });
+        return;
+      }
+      if (!studio.change(id, data, edited.cinematic, written)) return;
       const goesOn = written && writing === edited.at;
       setState({
         seen: edited.cinematic,

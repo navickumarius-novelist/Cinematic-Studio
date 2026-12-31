@@ -1,5 +1,7 @@
-import { type PointerEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useRef, useState } from 'react';
 
+import type { Cinematic } from '../data/cinematic';
+import { sameContent } from '../saving/studio';
 import { dropPlace } from './place';
 
 /** How long a finger rests on a row before it comes along, in milliseconds. */
@@ -8,11 +10,21 @@ const HOLD = 350;
 const STILL = 8;
 /** This close to an edge the script scrolls by itself. */
 const EDGE = 56;
-const SPEED = 9;
+/** In pixels a second. */
+const SPEED = 540;
 
 /** What a row that is carried says about itself: its place in `listEntries`, and what it is. */
 export const PLACE = 'data-place';
 export const KIND = 'data-kind';
+
+interface Held {
+  pointer: number;
+  /** Where the finger came down, and how far down the screen it is now. */
+  from: { x: number; y: number };
+  y: number;
+  timer: number;
+  carry?: Carry;
+}
 
 export interface Carry {
   /** The row being carried. */
@@ -25,23 +37,26 @@ export interface Carry {
 export function useCarry(
   view: RefObject<HTMLElement | null>,
   active: boolean,
+  cinematic: Cinematic,
   onDrop: (at: number, onto: number) => void,
 ) {
-  const [carry, setCarry] = useState<Carry>();
-  const now = useRef<{ pointer: number; x: number; y: number; timer?: number; carry?: Carry }>(undefined);
+  const [state, setState] = useState<Carry & { seen: Cinematic }>();
+  // Changed from another device meanwhile, the script may have another row at that place.
+  const carry = active && state && sameContent(state.seen, cinematic) ? state : undefined;
+  const now = useRef<Held>(undefined);
   /** The tap that ends a carry is not a tap on the row. */
   const justCarried = useRef(false);
 
   const stop = () => {
     clearTimeout(now.current?.timer);
     now.current = undefined;
-    setCarry(undefined);
+    setState(undefined);
   };
 
   const look = () => {
     const element = view.current;
     const held = now.current;
-    if (!element || !held?.carry) return;
+    if (!element || !held?.carry || !carry) return;
     const rows = [...element.querySelectorAll<HTMLElement>(`[${PLACE}]`)].map((row) => ({
       ...edges(row),
       at: Number(row.getAttribute(PLACE)),
@@ -49,8 +64,8 @@ export function useCarry(
     }));
     const onto = dropPlace(rows, held.carry.at, held.y);
     if (onto === held.carry.onto) return;
-    held.carry = { at: held.carry.at, onto };
-    setCarry(held.carry);
+    held.carry = { ...held.carry, onto };
+    setState({ ...held.carry, seen: carry.seen });
   };
 
   // While a row is carried the page must not scroll under the finger, and near an edge it has to.
@@ -70,25 +85,29 @@ export function useCarry(
   }, [view, active]);
   useEffect(() => {
     if (!carrying) return;
-    let frame = 0;
-    const scroll = () => {
+    let last = performance.now();
+    const scroll = (time: number) => {
       const element = view.current;
-      const y = now.current?.y;
-      if (element && y !== undefined) {
+      const held = now.current;
+      const far = (Math.max(0, time - last) / 1000) * SPEED;
+      last = time;
+      if (element && held) {
         const { top, bottom } = edges(element);
-        if (y < top + EDGE) element.scrollTop -= SPEED;
-        else if (y > bottom - EDGE) element.scrollTop += SPEED;
+        // Only towards the edge: a row picked up beside one stays under a finger that rests.
+        if (held.y < Math.min(top + EDGE, held.from.y - STILL)) element.scrollTop -= far;
+        else if (held.y > Math.max(bottom - EDGE, held.from.y + STILL)) element.scrollTop += far;
         latestLook.current();
       }
       frame = requestAnimationFrame(scroll);
     };
-    frame = requestAnimationFrame(scroll);
+    let frame = requestAnimationFrame(scroll);
     return () => cancelAnimationFrame(frame);
   }, [carrying, view]);
   useEffect(() => () => clearTimeout(now.current?.timer), []);
 
   const start = (event: PointerEvent) => {
     justCarried.current = false;
+    if (!active) return;
     // A second finger: this is not a carry.
     if (now.current) return stop();
     const target = event.target as Element;
@@ -103,14 +122,14 @@ export function useCarry(
       now.current.carry = { at };
       view.current?.setPointerCapture(pointer);
       navigator.vibrate?.(15);
-      setCarry({ at });
+      setState({ at, seen: cinematic });
     }, HOLD);
-    now.current = { pointer, x, y, timer };
+    now.current = { pointer, from: { x, y }, y, timer };
   };
   const follow = (event: PointerEvent) => {
     const held = now.current;
     if (!held || event.pointerId !== held.pointer) return;
-    if (!held.carry && Math.hypot(event.clientX - held.x, event.clientY - held.y) > STILL) return stop();
+    if (!held.carry && Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > STILL) return stop();
     if (held.carry) held.y = event.clientY;
   };
   const end = () => {
@@ -118,26 +137,25 @@ export function useCarry(
     const carried = now.current?.carry;
     justCarried.current = carried !== undefined;
     stop();
-    if (carried?.onto !== undefined) onDrop(carried.at, carried.onto);
+    if (carry && carried?.onto !== undefined) onDrop(carried.at, carried.onto);
   };
 
   return {
     carry,
-    hand: active
-      ? {
-          onPointerDown: start,
-          onPointerMove: follow,
-          onPointerUp: end,
-          onPointerCancel: stop,
-          onClickCapture: (event: { stopPropagation: () => void }) => {
-            if (justCarried.current) event.stopPropagation();
-            justCarried.current = false;
-          },
-          onContextMenu: (event: { preventDefault: () => void; target: EventTarget }) => {
-            if (!(event.target as Element).closest('textarea')) event.preventDefault();
-          },
-        }
-      : {},
+    // Also after editing was turned off, so that a finger still down is let go.
+    hand: {
+      onPointerDown: start,
+      onPointerMove: follow,
+      onPointerUp: end,
+      onPointerCancel: stop,
+      onClickCapture: (event: MouseEvent) => {
+        if (justCarried.current) event.stopPropagation();
+        justCarried.current = false;
+      },
+      onContextMenu: (event: MouseEvent) => {
+        if (active && !(event.target as Element).closest('textarea')) event.preventDefault();
+      },
+    },
   };
 }
 
