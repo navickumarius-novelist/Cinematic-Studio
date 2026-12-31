@@ -132,6 +132,7 @@ When Marius says to ship:
 ## Building well
 
 - **Reuse before you build.** Look for an existing component, colour, helper or word first. One thing has one look and one name everywhere.
+- **Every list works the same. Strict, with no exceptions unless Marius agrees to one.** Wherever things are listed, as rows or as a grid (cinematics, pictures, voices, sounds, characters, scripts, versions and whatever comes next), search, filter and sort come from **one shared list component**. Never build a second one, and never change how it behaves for one screen: change it for all. **Open the `lists` skill before you draw, build, change or review any list;** it says how they behave.
 - Colours, sizes and fonts come from one shared place, never typed in one by one.
 - Choose the simplest thing that works. Build nothing for a future nobody asked for.
 - Removing a feature removes all the code only it used.
@@ -163,4 +164,5 @@ This is a personal project, separate from any employer.
 ## Keeping the record
 
 - **Issues and pull requests are the only record** of plans and decisions. No plan, status or notes files; they go stale. The README says what the project is and how to run it.
-- **This file holds the rules.** When Marius gives feedback that applies beyond the current work, propose the change here, on its own branch. Rewrite or merge rules instead of adding more, and keep the file under 200 lines.
+- **This file holds the rules.** When Marius gives feedback that applies beyond the current work, propose the change here, on its own branch. Rewrite or merge rules instead of adding more.
+- **Keep this file small.** Measure it at every session start and before adding to it. From 180 lines or 16 KB, tell Marius unasked: how big it is, and which part you suggest moving into a skill (`.claude/skills/<name>/SKILL.md`), and move it once he agrees. It never passes 200 lines or 18 KB. What is needed only for one kind of work moves out, such as steps or the details of one screen part; *Rules that always hold* stay. Each rule lives in one place, and one line here says when the skill must be opened.
