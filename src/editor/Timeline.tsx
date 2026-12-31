@@ -225,7 +225,7 @@ function Clip({ look, style, wave, children }: ClipProps) {
   return (
     <div className={`${css.clip} ${look}`} style={style}>
       <span className={css.clipName}>{children}</span>
-      {wave && <span className={css.wave} style={{ backgroundImage: wave }} />}
+      {wave && <span className={css.wave} style={{ maskImage: wave }} />}
     </div>
   );
 }

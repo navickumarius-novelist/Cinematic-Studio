@@ -1,4 +1,5 @@
 // A drawn pattern that stands in for the shape of the sound until clips have real audio.
+// It is used as a mask, so the clip decides the colour.
 
 const WIDTH = 240;
 /** The room inside a clip: its height without the borders. */
@@ -16,7 +17,7 @@ function pattern(rest: Rest, level: (bar: number) => number): string {
       path += `M${bar * STEP} ${top}h2v${height}h-2z`;
     }
   }
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${WIDTH}' height='${HEIGHT}' fill='#121214' fill-opacity='.32'><path d='${path}'/></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${WIDTH}' height='${HEIGHT}'><path d='${path}'/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
