@@ -92,7 +92,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 6px;
   overflow: hidden;
   background: var(--fill-neutral);
   border: var(--hairline) solid var(--ink);
@@ -106,8 +105,8 @@
 }
 
 .thumbnail {
-  width: 36px;
-  height: 20px;
+  height: 100%;
+  aspect-ratio: 16 / 9;
   flex: none;
 }
 
@@ -130,7 +129,7 @@
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
-  width: 4px;
+  width: 3px;
   border-right: var(--hairline) solid var(--ink);
   background: var(--edge);
 }
@@ -152,6 +151,11 @@
 
 .subtitle {
   background: var(--fill-neutral);
+}
+
+/* This accent is as black as its borders, so at full width it would look heavier than the others. */
+.subtitle::before {
+  width: 2px;
 }
 
 .music {
