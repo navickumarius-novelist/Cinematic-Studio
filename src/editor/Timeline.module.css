@@ -1,6 +1,7 @@
 .timeline {
   flex: none;
   display: flex;
+  padding-bottom: var(--edge-space);
   border-top: var(--hairline) solid var(--ink);
   user-select: none;
 }

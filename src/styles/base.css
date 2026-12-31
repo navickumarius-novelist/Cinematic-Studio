@@ -33,6 +33,8 @@
   --control: 32px;
   --menu-item: 36px;
   --gutter: 44px;
+  /* Free space above the first menu item, and along the bottom of the window. */
+  --edge-space: 12px;
 }
 
 * {

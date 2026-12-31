@@ -3,6 +3,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
+  padding-bottom: var(--edge-space);
   background: var(--ink);
   color: var(--paper-on-ink);
 }
@@ -13,7 +14,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: var(--edge-space);
   border-bottom: 1px solid var(--paper);
   font-weight: 600;
 }
