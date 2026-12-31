@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, memo, useLayoutEffect, useRef, useState } from 'react';
 
 import { type Cinematic, type Span, lastStarted } from '../data/cinematic';
+import { followPlayhead } from '../lib/follow';
 import { DEFAULT_SCALE, rulerStep, zoomBy } from '../lib/scale';
 import { scrub } from '../lib/scrub';
 import { formatClock } from '../lib/time';
@@ -17,10 +18,10 @@ const TIME_WIDTH = 44;
 const FLAG_WIDTH = 24;
 
 export function Timeline({ cinematic, playback }: { cinematic: Cinematic; playback: Playback }) {
-  const { time, seek } = playback;
+  const { time, playing, seek } = playback;
   const [scale, setScale] = useState(DEFAULT_SCALE);
   const view = useRef<HTMLDivElement>(null);
-  const playhead = useRef<HTMLDivElement>(null);
+  const previousTime = useRef(time);
   /** The newest zoom, which several quick wheel movements can change before the next redraw. */
   const nextScale = useRef(scale);
   /** The moment under the pointer, kept in place while zooming. */
@@ -51,16 +52,14 @@ export function Timeline({ cinematic, playback }: { cinematic: Cinematic; playba
     anchor.current = null;
   }, [scale]);
 
-  // Follow the playhead when it moves out of sight.
   useLayoutEffect(() => {
-    if (!view.current || !playhead.current) return;
-    const { scrollLeft, clientWidth } = view.current;
-    const x = playhead.current.offsetLeft;
-    // One pixel of slack, so rounding does not count a playhead at the very edge as out of sight.
-    if (x < scrollLeft - 1 || x > scrollLeft + clientWidth + 1) {
-      view.current.scrollLeft = x - clientWidth * 0.2;
-    }
-  }, [time]);
+    const from = previousTime.current;
+    previousTime.current = time;
+    if (!view.current || from === time) return;
+    const { scrollLeft, clientWidth: width } = view.current;
+    const target = followPlayhead({ from, to: time, playing, scale, scrollLeft, width });
+    if (target !== undefined) view.current.scrollLeft = target;
+  }, [time, playing, scale]);
 
   return (
     <section className={css.timeline} aria-label="Timeline">
@@ -76,7 +75,7 @@ export function Timeline({ cinematic, playback }: { cinematic: Cinematic; playba
             scale={scale}
             currentShot={lastStarted(cinematic.shots, time)?.id}
           />
-          <div className={css.playhead} ref={playhead} style={{ left: time * scale }} />
+          <div className={css.playhead} style={{ left: time * scale }} />
         </div>
       </div>
     </section>

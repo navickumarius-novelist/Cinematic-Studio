@@ -2,7 +2,7 @@ import { type KeyboardEvent, useRef, useState } from 'react';
 
 import { type Cinematic, itemAt, lastStarted } from '../data/cinematic';
 import { scrub } from '../lib/scrub';
-import { clamp, formatTimecode } from '../lib/time';
+import { clamp, formatClock, formatTimecode } from '../lib/time';
 import type { Playback } from '../lib/usePlayback';
 import { Icon } from './Icon';
 import css from './Player.module.css';
@@ -101,7 +101,7 @@ function SeekBar({ cinematic: { chapters, duration }, time, seek, onKeyDown }: S
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(time)}
-      aria-valuetext={formatTimecode(time)}
+      aria-valuetext={formatClock(time)}
       onKeyDown={onKeyDown}
       {...scrub((x, width) => seek((x / width) * duration))}
     >
