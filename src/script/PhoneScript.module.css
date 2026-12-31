@@ -1,0 +1,258 @@
+.script {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-phone);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.top {
+  flex: none;
+  display: grid;
+  grid-template: var(--phone-bar) auto / var(--touch) minmax(0, 1fr) auto;
+  align-items: center;
+  background: var(--ink);
+  color: var(--paper-on-ink);
+}
+
+.back {
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+
+/* Two lines are what the bar has room for. */
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-muted-on-ink);
+  font-size: var(--text-small);
+  font-weight: 400;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cues {
+  height: var(--touch);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--phone-gutter);
+  font-size: var(--text);
+}
+
+.box {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--paper);
+}
+
+.cues[aria-pressed='true'] .box {
+  border-color: var(--rose-on-ink);
+  background: var(--rose-on-ink);
+  color: var(--ink);
+}
+
+/* Many chapters: the strip moves sideways by itself, never the page. */
+.numbers {
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  padding: 0 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.numbers button {
+  min-width: var(--touch);
+  height: var(--touch);
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: var(--text);
+  font-weight: 600;
+}
+
+.numbers span {
+  min-width: 38px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+}
+
+.numbers [aria-current] span {
+  background: var(--mint);
+  color: var(--ink);
+}
+
+.view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px var(--phone-gutter);
+  background: var(--ink);
+  color: var(--paper-on-ink);
+}
+
+.heading h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.number {
+  min-width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--mint);
+  color: var(--ink);
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+
+.range {
+  flex: none;
+  font-size: var(--text-small);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px var(--phone-gutter);
+}
+
+.line {
+  padding: 4px 12px 4px 15px;
+}
+
+.cue {
+  padding: 9px 12px 10px 15px;
+  font-style: italic;
+}
+
+/* Cues that follow each other are one block. */
+.cue + .cue {
+  margin-top: -6px;
+}
+
+.picture {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--ink);
+  color: var(--paper-on-ink);
+  font-style: normal;
+}
+
+.thumbnail {
+  width: 64px;
+  height: 64px;
+  flex: none;
+}
+
+.music {
+  background: var(--music-tint);
+  box-shadow: inset 3px 0 var(--music);
+}
+
+.ambience {
+  background: var(--ambience-tint);
+  box-shadow: inset 3px 0 var(--ambience);
+}
+
+.effect {
+  background: var(--effects-tint);
+  box-shadow: inset 3px 0 var(--effects-deep);
+}
+
+.words {
+  min-width: 0;
+}
+
+.words p {
+  margin: 2px 0 0;
+  line-height: 1.35;
+  white-space: pre-line;
+}
+
+.label {
+  font-size: var(--text-cue);
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.narrator {
+  display: inline-block;
+  padding: 2px 6px;
+  background: var(--ink);
+  color: var(--paper-on-ink);
+}
+
+.empty {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 32px var(--phone-gutter);
+}
+
+.empty h2 {
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 600;
+}
+
+.empty p {
+  max-width: 34em;
+  margin: 8px 0 12px;
+  line-height: 1.35;
+}
+
+.empty a {
+  min-height: var(--touch);
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* Sideways there is little height, so the numbers share the bar with the title. */
+@media (orientation: landscape) {
+  .top {
+    grid-template: var(--phone-bar) / var(--touch) minmax(0, 1fr) auto auto;
+  }
+
+  .numbers {
+    max-width: 50vw;
+    grid-area: 1 / 3;
+  }
+
+  .cues {
+    grid-area: 1 / 4;
+  }
+}

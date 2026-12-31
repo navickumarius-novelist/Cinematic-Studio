@@ -2,7 +2,7 @@
 
 A web app for making cinematics out of a script, pictures, voices, music and sound.
 
-It is at the beginning: cinematics can be created, renamed and opened, and are saved by themselves. The editor plays an invented sample with drawn placeholder pictures and no sound; editing shots comes next. The agreed look is described in [issue #1](https://github.com/navickumarius-novelist/Cinematic-Studio/issues/1).
+It is at the beginning: cinematics can be created, renamed and opened, and are saved by themselves. The editor plays an invented sample with drawn placeholder pictures and no sound; editing shots comes next. On a phone, a cinematic opens as its script, for reading. The agreed look is described in [issue #1](https://github.com/navickumarius-novelist/Cinematic-Studio/issues/1).
 
 ## Run it
 
