@@ -1,7 +1,6 @@
 .stage {
   flex: 1;
   min-height: 0;
-  padding: 24px var(--gutter);
 }
 
 /* The picture is as large as the free space allows and always keeps 16:9. */
