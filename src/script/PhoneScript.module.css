@@ -26,6 +26,7 @@
   margin: 0;
   font-size: var(--text-title);
   font-weight: 600;
+  line-height: 1.2;
 }
 
 /* Two lines are what the bar has room for. */

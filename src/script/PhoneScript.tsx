@@ -50,11 +50,17 @@ export function PhoneScript({ cinematic }: { cinematic: Cinematic }) {
   };
 
   const toggleCues = () => {
-    const top = view.current?.getBoundingClientRect().top ?? 0;
-    const row = [...(view.current?.querySelectorAll(`[${STAYS}]`) ?? [])].find(
-      (element) => element.getBoundingClientRect().bottom > top,
-    );
-    reading.current = row && { row, top: row.getBoundingClientRect().top };
+    const element = view.current;
+    if (!element) return;
+    const { top, bottom } = element.getBoundingClientRect();
+    const rows = [...element.querySelectorAll(`[${STAYS}]`)].map((row) => ({
+      row,
+      top: row.getBoundingClientRect().top,
+    }));
+    // The first one that begins on screen, or the long one that fills it.
+    reading.current =
+      rows.find((row) => row.top >= top && row.top < bottom) ??
+      rows.findLast((row) => row.top < top);
     setCues(!cues);
   };
 
