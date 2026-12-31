@@ -228,8 +228,8 @@
   }
 
   .header h1 {
-    /* Ends before a camera in the middle of the narrowest phones. */
-    margin-left: 4px;
+    margin-left: 8px;
+    font-size: var(--text-phone);
   }
 
   .logo {
@@ -240,8 +240,8 @@
   /* Under the thumb, and always there while the list moves behind it. */
   .new {
     position: fixed;
-    right: calc(var(--phone-gutter) + var(--edge-right));
-    bottom: calc(var(--phone-gutter) + var(--edge-bottom));
+    right: var(--phone-gutter);
+    bottom: var(--phone-gutter);
     z-index: 1;
     width: var(--round);
     height: var(--round);

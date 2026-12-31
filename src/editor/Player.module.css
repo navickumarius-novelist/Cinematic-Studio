@@ -42,10 +42,6 @@
   aspect-ratio: 16 / 9;
 }
 
-.picture:fullscreen .controls {
-  inset: auto calc(16px + var(--edge-right)) calc(8px + var(--edge-bottom)) calc(16px + var(--edge-left));
-}
-
 .empty {
   position: absolute;
   inset: 0;
