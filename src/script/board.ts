@@ -73,7 +73,7 @@ export function takeApart(cinematic: Cinematic, at?: number): { board: Board; ta
     return part;
   };
 
-  const ends: { row: { end: Place }; time: number }[] = [];
+  const ends: { row: Extract<BoardRow, { end: Place }>; time: number }[] = [];
   listEntries(toScript(cinematic)).forEach((entry, index) => {
     if (entry.kind === 'chapter') {
       // A chapter without a picture gets one, because everything in a script stands under a picture.
@@ -111,7 +111,12 @@ export function takeApart(cinematic: Cinematic, at?: number): { board: Board; ta
   for (const { row, time } of ends) {
     const part = board.findLast(({ shot }) => shot.start < time - SLACK) ?? board[0]!;
     const inside = round(time - part.shot.start);
-    row.end = inside < part.duration - SLACK ? { part, at: inside } : { part };
+    const meetsNext = ends.some(
+      (other) => other.row.kind === row.kind && Math.abs(other.row.item.start - time) < SLACK,
+    );
+    // Cut off by the next one of its kind. If that one moves away, it plays on, as a new one would.
+    if (meetsNext) row.end = { part: chapterEnd(board, part) };
+    else row.end = inside < part.duration - SLACK ? { part, at: inside } : { part };
   }
   return { board, target };
 }

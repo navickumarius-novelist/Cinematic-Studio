@@ -202,7 +202,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
                     hint={hints[entry.kind]}
                     cursor={cursor}
                     single={entry.kind === 'chapter'}
-                    onChange={(text) => apply(setText(cinematic, at, text), true)}
+                    onChange={(text) => apply(setText(cinematic, at, text), 'words')}
                   />
                 ),
                 speaker: entry.kind === 'line' && (
@@ -210,6 +210,8 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
                     speaker={entry.item.speaker}
                     speakers={speakers}
                     onChange={(speaker) => change(setSpeaker(cinematic, at, speaker), true)}
+                    onName={(speaker) => apply(setSpeaker(cinematic, at, speaker), 'name')}
+                    onNamed={() => setCursor({})}
                   />
                 ),
               })}

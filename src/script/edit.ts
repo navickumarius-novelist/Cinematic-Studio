@@ -279,6 +279,10 @@ export const move = (cinematic: Cinematic, at: number, by: -1 | 1, linesOnly = f
       place = nextPlace(board, part, row, place, by);
     }
     if (!place) return undefined;
+    if ('end' in row) {
+      const until = chapterEnd(board, place.part);
+      if (until !== chapterEnd(board, part)) row.end = { part: until };
+    }
     takeOut(board, part, row);
     insert(board, place.part, place.index, row);
     return { kind: 'row', part: place.part, row };
@@ -315,12 +319,13 @@ export const remove = (cinematic: Cinematic, at: number) =>
     }
     const next = board[index + 1];
     const empty = part.rows.length === 0;
-    // A chapter needs a picture to begin with.
-    if (part.chapter && !(empty && next && !next.chapter)) return undefined;
+    // A chapter needs a picture to begin with, and so does the script.
+    const isFirst = part.chapter !== undefined || !previous;
+    if (isFirst && !(empty && next && !next.chapter)) return undefined;
 
     const ending = allRows(board).filter((row) => 'end' in row && row.end.part === part);
-    const heir = part.chapter ? next! : previous!;
-    const offset = empty || part.chapter ? undefined : heir.duration;
+    const heir = isFirst ? next! : previous!;
+    const offset = empty || isFirst ? undefined : heir.duration;
     for (const row of ending) {
       if (!('end' in row)) continue;
       const { at: inside } = row.end;

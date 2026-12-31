@@ -213,6 +213,34 @@ describe('adding', () => {
   });
 });
 
+describe('music and what follows it', () => {
+  const ends = ({ music }: Cinematic) => music.map(({ start, duration }) => start + duration);
+  const two = write('~One', 'Words', '~Two', 'More words');
+
+  it('stays together when the words between get longer', () => {
+    const at = find(two, 'Words');
+    const { cinematic } = done(setText(two, at, 'Words that take a good deal longer to say than before.'));
+    expect(cinematic.music[1]!.start).toBeGreaterThan(two.music[1]!.start);
+    expect(ends(cinematic)[0]).toBeCloseTo(cinematic.music[1]!.start);
+  });
+
+  it('stays together when the second one moves', () => {
+    const { cinematic } = done(move(two, find(two, '~Two'), 1));
+    expect(ends(cinematic)[0]).toBeCloseTo(cinematic.music[1]!.start);
+  });
+
+  it('plays on when the second one is removed', () => {
+    const { cinematic } = remove(two, find(two, '~Two'))!;
+    expect(ends(cinematic)).toEqual([cinematic.duration]);
+  });
+
+  it('ends with the chapter it was moved into', () => {
+    const before = write('One', '# Next', '~Theme', 'Two');
+    const { cinematic } = done(move(before, find(before, '~Theme'), -1));
+    expect(ends(cinematic)[0]).toBeCloseTo(cinematic.chapters[1]!.start);
+  });
+});
+
 describe('moving', () => {
   it('takes a line past a picture into the next shot, and back', () => {
     const before = write('One', '[Sea]', 'Two');
@@ -266,6 +294,11 @@ describe('removing', () => {
     expect(script(cinematic)).toEqual(['# ', '[]', 'One', 'Two']);
     expect(at).toBeUndefined();
     expectSound(cinematic);
+  });
+
+  it('leaves the first picture alone when no chapter comes before it', () => {
+    const cinematic = { ...write('One'), chapters: [] };
+    expect(remove(cinematic, 0)).toBeUndefined();
   });
 
   it('keeps the first heading, and the picture a chapter begins with', () => {

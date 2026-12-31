@@ -144,6 +144,27 @@ describe('saving', () => {
     }
   });
 
+  it('does not send letter by letter when writing goes on during a save', async () => {
+    const id = studio.create('Boats', '');
+    await studio.sync();
+    vi.useFakeTimers();
+    try {
+      const write = (name: string) => {
+        const { data } = find(id);
+        studio.change(id, data, { ...data, name }, true);
+      };
+      write('B');
+      service.during = () => write('Bo');
+      await vi.advanceTimersByTimeAsync(SEND_AFTER);
+      expect(storedName(id)).toBe('B');
+      await vi.advanceTimersByTimeAsync(SEND_AFTER);
+      expect(storedName(id)).toBe('Bo');
+      expect(find(id).state).toBe('saved');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows a change made on another device', async () => {
     const id = studio.create('Boats', '');
     await studio.sync();

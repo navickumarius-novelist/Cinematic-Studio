@@ -50,18 +50,18 @@ interface SpeakerFieldProps {
   speaker: string;
   speakers: string[];
   onChange: (speaker: string) => void;
+  /** Takes a new name letter by letter, so it is kept whatever is tapped next. */
+  onName: (speaker: string) => void;
+  onNamed: () => void;
 }
 
 /** The name above the open line. Tapping it offers the others, and a new one. */
-export function SpeakerField({ speaker, speakers, onChange }: SpeakerFieldProps) {
-  const [naming, setNaming] = useState(false);
+export function SpeakerField({ speaker, speakers, onChange, onName, onNamed }: SpeakerFieldProps) {
+  /** Who said the line before a new character is named. */
+  const [before, setBefore] = useState<string>();
   const look = `${css.speaker} ${speaker === NARRATOR ? css.narrator : ''}`;
 
-  if (naming) {
-    const finish = (name: string) => {
-      setNaming(false);
-      if (name.trim()) onChange(name.trim());
-    };
+  if (before !== undefined) {
     return (
       <input
         className={css.newSpeaker}
@@ -69,9 +69,12 @@ export function SpeakerField({ speaker, speakers, onChange }: SpeakerFieldProps)
         placeholder="Name"
         maxLength={MAX_SPEAKER}
         autoFocus
-        onBlur={({ target }) => finish(target.value)}
-        onKeyDown={({ key, currentTarget }) => {
-          if (key === 'Enter') currentTarget.blur();
+        onChange={({ target }) => onName(target.value.trim() || before)}
+        onBlur={() => setBefore(undefined)}
+        onKeyDown={({ key }) => {
+          if (key !== 'Enter') return;
+          setBefore(undefined);
+          onNamed();
         }}
       />
     );
@@ -81,7 +84,7 @@ export function SpeakerField({ speaker, speakers, onChange }: SpeakerFieldProps)
       className={look}
       aria-label="Character"
       value={speaker}
-      onChange={({ target }) => (target.value === NEW ? setNaming(true) : onChange(target.value))}
+      onChange={({ target }) => (target.value === NEW ? setBefore(speaker) : onChange(target.value))}
     >
       {speakers.map((name) => (
         <option key={name}>{name}</option>

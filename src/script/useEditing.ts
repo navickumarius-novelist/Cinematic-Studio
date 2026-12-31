@@ -15,8 +15,8 @@ interface State {
   past: Cinematic[];
   /** The row being edited: its place in `listEntries`. */
   open?: number;
-  /** The row whose words are being written. All of it is undone at once. */
-  writing?: number;
+  /** What is being written, letter by letter. All of it is undone at once. */
+  writing?: string;
 }
 
 const rowAt = (cinematic: Cinematic, at: number) => {
@@ -41,14 +41,15 @@ export function useEditing({ id, data }: Item) {
     canUndo: past.length > 0,
     setOpen: (at: number | undefined) => setState({ ...state, open: at, writing: undefined }),
     /** Makes a change made with the rules in `edit.ts`. Undefined, a refusal, changes nothing. */
-    apply(edited: Edited | undefined, written = false) {
-      if (!edited || !studio.change(id, data, edited.cinematic, written)) return;
-      const goesOn = written && writing === edited.at;
+    apply(edited: Edited | undefined, written?: 'words' | 'name') {
+      if (!edited || !studio.change(id, data, edited.cinematic, written !== undefined)) return;
+      const now = written && `${written} ${edited.at}`;
+      const goesOn = now !== undefined && now === writing;
       setState({
         seen: edited.cinematic,
         past: goesOn ? past : [...past, data].slice(-UNDO),
         open: edited.at,
-        writing: written ? edited.at : undefined,
+        writing: now,
       });
     },
     undo() {

@@ -114,8 +114,15 @@ export class Studio {
     });
     this.refresh();
     clearTimeout(this.sending);
-    if (writing) this.sending = setTimeout(() => void this.sync(), SEND_AFTER);
-    else void this.sync();
+    if (writing) {
+      this.sending = setTimeout(() => {
+        this.sending = undefined;
+        void this.sync();
+      }, SEND_AFTER);
+    } else {
+      this.sending = undefined;
+      void this.sync();
+    }
     return true;
   }
 
@@ -237,6 +244,8 @@ export class Studio {
           return;
         }
         this.outbox.put({ ...latest, baseRev: stored.rev, sent: [], keepReplaced: undefined });
+        // Still being written: the rest goes after the next pause.
+        if (this.sending !== undefined) return;
       } else {
         this.outbox.put({ ...latest, conflict: stored });
         this.refresh();
