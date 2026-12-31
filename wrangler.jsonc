@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "cinematic-studio",
+  "compatibility_date": "2026-12-31",
+  // Sign-in is not set here: Cloudflare Access protects this Worker, previews
+  // included. A renamed, or deleted and recreated, Worker starts without it.
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./dist"
+  },
+  // Branch previews need this block even when it is empty.
+  "previews": {}
+}
