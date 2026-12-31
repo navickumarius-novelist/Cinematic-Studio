@@ -122,9 +122,17 @@
   padding-left: 9px;
   overflow: hidden;
   border: var(--hairline) solid var(--ink);
-  box-shadow: inset 3px 0 0 var(--edge);
   font-size: var(--text-small);
   white-space: nowrap;
+}
+
+.clip::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  border-right: var(--hairline) solid var(--ink);
+  background: var(--edge);
 }
 
 .clipName {
