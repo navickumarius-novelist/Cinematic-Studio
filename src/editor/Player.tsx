@@ -4,9 +4,9 @@ import { type Cinematic, itemAt, lastStarted } from '../data/cinematic';
 import { scrub } from '../lib/scrub';
 import { clamp, formatClock, formatTimecode } from '../lib/time';
 import type { Playback } from '../lib/usePlayback';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import css from './Player.module.css';
-import { ShotPicture } from './ShotPicture';
+import { ShotPicture } from '../parts/ShotPicture';
 
 const KEY_STEP = 1;
 

@@ -42,6 +42,7 @@ const sound = (start: number, duration: number, name: string): SoundClip => ({
 
 export const sampleCinematic: Cinematic = {
   name: 'The Last Lamp',
+  description: 'A girl climbs to the only lamp still lit in an empty harbour.',
   duration: end,
   chapters,
   shots,

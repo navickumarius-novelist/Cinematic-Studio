@@ -1,6 +1,6 @@
 import css from './Header.module.css';
-import { Icon } from './Icon';
-import { notBuilt } from './notBuilt';
+import { Icon } from '../parts/Icon';
+import { notBuilt } from '../parts/notBuilt';
 
 export function Header({ name }: { name: string }) {
   return (

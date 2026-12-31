@@ -32,6 +32,7 @@ export interface SoundClip extends Span {
 
 export interface Cinematic {
   name: string;
+  description: string;
   duration: number;
   chapters: Chapter[];
   shots: Shot[];
@@ -50,3 +51,15 @@ export function itemAt<T extends Span>(items: readonly T[], time: number): T | u
 export function lastStarted<T extends Span>(items: readonly T[], time: number): T | undefined {
   return items.findLast((item) => time >= item.start);
 }
+
+export const newCinematic = (name: string, description: string): Cinematic => ({
+  name,
+  description,
+  duration: 0,
+  chapters: [],
+  shots: [],
+  lines: [],
+  music: [],
+  ambience: [],
+  effects: [],
+});

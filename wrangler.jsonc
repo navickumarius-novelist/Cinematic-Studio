@@ -1,14 +1,30 @@
 {
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "cinematic-studio",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-12-31",
   // Sign-in is not set here: Cloudflare Access protects this Worker, previews
   // included. A renamed, or deleted and recreated, Worker starts without it.
   "workers_dev": true,
   "preview_urls": true,
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    "run_worker_first": ["/api/*"]
   },
-  // Branch previews need this block even when it is empty.
-  "previews": {}
+  // These two only name the sign-in page, which shows them to anybody. The
+  // saving service uses them to check for itself who is asking.
+  "vars": {
+    "ACCESS_TEAM": "https://autumn-base-4a20.cloudflareaccess.com",
+    "ACCESS_AUDIENCE": "54e1f677279547796090e4a61f954c4a739acec97a8509c65470b44d744f3437"
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "cinematic-studio" }],
+  // Branch previews inherit nothing from above. They get their own database, so
+  // trying something out never touches real cinematics.
+  "previews": {
+    "vars": {
+      "ACCESS_TEAM": "https://autumn-base-4a20.cloudflareaccess.com",
+      "ACCESS_AUDIENCE": "54e1f677279547796090e4a61f954c4a739acec97a8509c65470b44d744f3437"
+    },
+    "d1_databases": [{ "binding": "DB", "database_name": "cinematic-studio-preview" }]
+  }
 }

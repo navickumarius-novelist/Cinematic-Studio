@@ -1,0 +1,270 @@
+import { MAX_NAME } from '../data/check';
+import { type Cinematic, newCinematic } from '../data/cinematic';
+import { sampleCinematic } from '../data/sample';
+import type { Stored } from './messages';
+import { Outbox, type Pending } from './outbox';
+import { type Service, ServiceError, type Trouble } from './service';
+
+export type SaveState = 'saved' | 'saving' | 'conflict' | Trouble;
+
+export interface Item {
+  id: string;
+  data: Cinematic;
+  changedAt: number;
+  state: SaveState;
+  /** The other version, when `state` is "conflict". */
+  conflict?: Stored;
+  /** The invented sample, which is never saved. */
+  sample?: boolean;
+}
+
+export interface Snapshot {
+  /** Newest change first, the sample last. */
+  items: Item[];
+  /** Whether the saved cinematics have been fetched at least once. */
+  loaded: boolean;
+  /** What is wrong with the connection to the saving service, if anything. */
+  trouble?: Trouble;
+  /** False when the browser would not store waiting work, so it lives only in this window. */
+  safe: boolean;
+}
+
+export type Choice = 'mine' | 'theirs' | 'both';
+
+export const SAMPLE_ID = 'sample';
+const sample: Item = {
+  id: SAMPLE_ID,
+  data: sampleCinematic,
+  changedAt: 0,
+  state: 'saved',
+  sample: true,
+};
+
+export const sameContent = (a: Cinematic, b: Cinematic) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Lets one window of the studio save at a time, so two of them never send the same change. */
+export type Turn = (work: () => Promise<void>) => Promise<void>;
+
+/**
+ * Everything the studio knows about the cinematics. A change goes to this device first and to the
+ * saving service after that, and nothing that is stored gets replaced without having been seen.
+ */
+export class Studio {
+  private readonly stored = new Map<string, Stored>();
+  private readonly listeners = new Set<() => void>();
+  private loaded = false;
+  private trouble: Trouble | undefined;
+  private syncing: Promise<void> | undefined;
+  private again = false;
+  private snapshot: Snapshot;
+
+  constructor(
+    private readonly service: Service,
+    private readonly outbox: Outbox,
+    private readonly turn: Turn = (work) => work(),
+  ) {
+    this.snapshot = this.look();
+  }
+
+  getSnapshot = (): Snapshot => this.snapshot;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+
+  create(name: string, description: string): string {
+    const id = crypto.randomUUID();
+    this.add(id, newCinematic(name, description));
+    void this.sync();
+    return id;
+  }
+
+  /**
+   * Changes a cinematic. `seen` is what the change was made to: if it is something else by now,
+   * nothing happens and the answer is false.
+   */
+  change(id: string, seen: Cinematic, data: Cinematic): boolean {
+    const waiting = this.outbox.get(id);
+    const stored = this.stored.get(id);
+    const now = waiting?.data ?? stored?.data;
+    if (!now || !sameContent(now, seen)) {
+      this.refresh();
+      return false;
+    }
+    if (sameContent(now, data)) return true;
+    this.outbox.put({
+      id,
+      baseRev: stored?.rev ?? 0,
+      sent: [],
+      ...waiting,
+      data,
+      changedAt: Date.now(),
+      saveId: crypto.randomUUID(),
+    });
+    this.refresh();
+    void this.sync();
+    return true;
+  }
+
+  /** Settles a cinematic that was changed in two places. The version not picked is kept as well. */
+  resolve(id: string, choice: Choice) {
+    const waiting = this.outbox.get(id);
+    if (!waiting?.conflict) return;
+    const { conflict, ...mine } = waiting;
+    if (choice === 'mine') {
+      this.outbox.put({ ...mine, baseRev: conflict.rev, keepReplaced: true, sent: [] });
+    } else {
+      if (choice === 'both') {
+        const suffix = ' (2)';
+        const name = mine.data.name.slice(0, MAX_NAME - suffix.length) + suffix;
+        this.add(crypto.randomUUID(), { ...mine.data, name });
+      } else {
+        this.outbox.putLeftover({ id, stateId: crypto.randomUUID(), data: mine.data });
+      }
+      this.learn(conflict);
+      this.outbox.remove(id);
+    }
+    this.refresh();
+    void this.sync();
+  }
+
+  /** Sends what waits and fetches what is new. Safe to call at any time, as often as needed. */
+  sync(): Promise<void> {
+    if (this.syncing) {
+      this.again = true;
+      return this.syncing;
+    }
+    this.syncing = this.run().finally(() => {
+      this.syncing = undefined;
+    });
+    return this.syncing;
+  }
+
+  setOffline() {
+    this.trouble = 'offline';
+    this.refresh();
+  }
+
+  /** Shows the present state, for example after another window changed what waits. */
+  refresh() {
+    this.snapshot = this.look();
+    this.listeners.forEach((listener) => listener());
+  }
+
+  private async run() {
+    do {
+      this.again = false;
+      try {
+        await this.turn(() => this.send());
+        await this.fetch();
+        this.loaded = true;
+        this.trouble = undefined;
+      } catch (error) {
+        this.trouble = error instanceof ServiceError ? error.trouble : 'failed';
+        if (!(error instanceof ServiceError)) console.error(error);
+      }
+      this.refresh();
+    } while (this.again && !this.trouble);
+  }
+
+  private async send() {
+    let failure: unknown;
+    // One cinematic that cannot be saved must not hold up the others.
+    const attempt = async (work: () => Promise<void>) => {
+      try {
+        await work();
+      } catch (error) {
+        if (!(error instanceof ServiceError) || error.trouble !== 'failed') throw error;
+        failure = error;
+      }
+    };
+    for (const { id, stateId, data } of this.outbox.leftovers()) {
+      await attempt(async () => {
+        await this.service.keep(id, { stateId, data });
+        this.outbox.removeLeftover(stateId);
+      });
+    }
+    for (const { id } of this.outbox.pending()) await attempt(() => this.sendOne(id));
+    if (failure) throw failure;
+  }
+
+  private async sendOne(id: string) {
+    for (;;) {
+      const change = this.outbox.get(id);
+      if (!change || change.conflict) return;
+      const { baseRev, saveId, data, keepReplaced } = change;
+      if (!change.sent.includes(saveId)) {
+        this.outbox.put({ ...change, sent: [...change.sent, saveId] });
+      }
+      const result = await this.service.save(id, { baseRev, saveId, data, keepReplaced });
+
+      // More may have been changed while the answer was on its way.
+      const latest = this.outbox.get(id);
+      if (!latest) return;
+      if (result.kind === 'missing') {
+        this.outbox.put({ ...latest, baseRev: 0, sent: [] });
+        continue;
+      }
+      const stored = result.kind === 'saved' ? result.stored : result.current;
+      const own = result.kind === 'saved' || latest.sent.includes(stored.saveId);
+      if (own || sameContent(stored.data, latest.data)) {
+        this.learn(stored);
+        if (sameContent(stored.data, latest.data)) {
+          this.outbox.remove(id);
+          this.refresh();
+          return;
+        }
+        this.outbox.put({ ...latest, baseRev: stored.rev, sent: [], keepReplaced: undefined });
+      } else {
+        this.outbox.put({ ...latest, conflict: stored });
+        this.refresh();
+        return;
+      }
+    }
+  }
+
+  private async fetch() {
+    const versions = await this.service.list();
+    const news = versions.filter(({ id, rev }) => rev > (this.stored.get(id)?.rev ?? 0));
+    await Promise.all(
+      news.map(async ({ id }) => {
+        const stored = await this.service.read(id);
+        if (stored) this.learn(stored);
+      }),
+    );
+  }
+
+  /** Answers can arrive out of order; an older version never replaces a newer one. */
+  private learn(stored: Stored) {
+    if (stored.rev > (this.stored.get(stored.id)?.rev ?? 0)) this.stored.set(stored.id, stored);
+  }
+
+  private add(id: string, data: Cinematic) {
+    const saveId = crypto.randomUUID();
+    this.outbox.put({ id, baseRev: 0, saveId, data, changedAt: Date.now(), sent: [] });
+    this.refresh();
+  }
+
+  private look(): Snapshot {
+    const pending = new Map(this.outbox.pending().map((change) => [change.id, change]));
+    const ids = new Set([...this.stored.keys(), ...pending.keys()]);
+    const items = [...ids].map((id) => this.item(id, pending.get(id)));
+    items.sort((a, b) => b.changedAt - a.changedAt);
+    return {
+      items: [...items, sample],
+      loaded: this.loaded,
+      trouble: this.trouble,
+      safe: this.outbox.safe,
+    };
+  }
+
+  private item(id: string, waiting: Pending | undefined): Item {
+    if (waiting) {
+      const { data, changedAt, conflict } = waiting;
+      return { id, data, changedAt, conflict, state: conflict ? 'conflict' : (this.trouble ?? 'saving') };
+    }
+    const { data, changedAt } = this.stored.get(id)!;
+    return { id, data, changedAt, state: 'saved' };
+  }
+}
