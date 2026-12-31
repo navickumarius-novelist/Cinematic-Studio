@@ -132,24 +132,13 @@ When Marius says to ship:
 ## Building well
 
 - **Reuse before you build.** Look for an existing component, colour, helper or word first. One thing has one look and one name everywhere.
+- **Every list works the same. Strict, with no exceptions unless Marius agrees to one.** Wherever things are listed, as rows or as a grid (cinematics, pictures, voices, sounds, characters, scripts, versions and whatever comes next), search, filter and sort come from **one shared list component**. Never build a second one, and never change how it behaves for one screen: change it for all. **Open the `lists` skill before you draw, build, change or review any list;** it says how they behave.
 - Colours, sizes and fonts come from one shared place, never typed in one by one.
 - Choose the simplest thing that works. Build nothing for a future nobody asked for.
 - Removing a feature removes all the code only it used.
 - Ask before adding a dependency, changing how saved data is structured, or doing a large refactor: one plain paragraph on why.
 - Anything that changes saved data must keep existing projects opening. Back them up first.
 - Comments say why, not what.
-
-## Every list works the same
-
-**Strict, with no exceptions unless Marius agrees to one.** Wherever things are listed, as rows or as a grid (cinematics, pictures, voices, sounds, characters, scripts, versions and whatever comes next), search, filter and sort come from **one shared list component**. Never build a second one, and never change how it behaves for one screen: change it for all. A list that has no use for a part, such as a filter, leaves that part out.
-
-- **Search:** one box, `Search…`, above the list. It looks in everything the list shows, and in long texts such as a prompt in full.
-- **Filter:** a funnel first in each column heading. It opens the values with tick boxes, a search and `Clear`. A click picks only that value, Ctrl-click adds or removes one, Shift-click takes a run, and `Pick several` makes every click add or remove. Values offered fit the search and the other filters; a picked value that no longer fits is dropped.
-- **Dates** filter by year, month and day, or by On, Before, After, Between, Past, Upcoming, This month, Next month.
-- **Sort:** click a heading for up, again for down. Ctrl-click adds a second level, numbered. Editing a value never moves its row: the arrow goes away until the next click.
-- **Grid:** the same search, filters and order as the rows. The filters are buttons beside the search, and the order is the one set in the table.
-- **Reset** shows only while something is searched or filtered, and clears both. A filter that is on is marked. With nothing left, the list says `No … match the current filters.`
-- **A list with an order of its own,** such as a script in story order, opens in it, and a third click on a sorted heading brings it back.
 
 ## Two things at once
 
