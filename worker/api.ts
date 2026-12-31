@@ -43,6 +43,10 @@ export async function handle(request: Request, db: Database, now = Date.now()): 
   if (!request.headers.get('Content-Type')?.startsWith('application/json')) {
     return answer(415, { error: 'Expected JSON' });
   }
+  // Turned away before it is read, when the sender says how much it is.
+  if (Number(request.headers.get('Content-Length')) > MAX_BYTES) {
+    return answer(413, { error: 'Too large' });
+  }
   const text = await request.text();
   if (new TextEncoder().encode(text).length > MAX_BYTES) return answer(413, { error: 'Too large' });
   let body: unknown;

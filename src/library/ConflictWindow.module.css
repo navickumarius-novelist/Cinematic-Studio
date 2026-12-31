@@ -39,12 +39,11 @@
   overflow-wrap: anywhere;
 }
 
-/* A long description must not push the buttons out of sight. */
+/* A long description must not push the buttons out of sight, but all of it can be read. */
 .description {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 6;
+  max-height: 160px;
+  overflow-y: auto;
+  white-space: pre-line;
 }
 
 @media (max-width: 700px) {

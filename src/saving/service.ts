@@ -35,8 +35,10 @@ async function ask(path: string, expected: number[], method = 'GET', body?: unkn
       redirect: 'manual',
       signal: AbortSignal.timeout(TIMEOUT),
     });
-  } catch {
-    throw new ServiceError('offline');
+  } catch (error) {
+    // Too slow is not the same as no connection, and must not hold up the other cinematics.
+    const tooSlow = error instanceof DOMException && error.name === 'TimeoutError';
+    throw new ServiceError(tooSlow ? 'failed' : 'offline');
   }
   if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
     throw new ServiceError('signedOut');

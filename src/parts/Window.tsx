@@ -27,10 +27,10 @@ export function Window({ title, onClose, children }: WindowProps) {
       ref={dialog}
       className={css.window}
       aria-labelledby={titleId}
-      // The browser closes it on Escape by itself; the studio decides instead.
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
+      // Escape, or Back on a phone, closes it in the browser first. An older close that is only
+      // announced after the window was shown again does not count.
+      onClose={() => {
+        if (!dialog.current?.open) onClose();
       }}
     >
       <div className={css.top}>

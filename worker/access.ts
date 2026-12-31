@@ -9,6 +9,8 @@ type Keys = Map<string, CryptoKey>;
 /** Leaves room for clocks that differ a little. In seconds. */
 const LEEWAY = 30;
 const RELOAD_AFTER = 60 * 1000;
+/** A key that was withdrawn stops working after this long. */
+const TRUST_FOR = 60 * 60 * 1000;
 const ALGORITHM = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 
 const known = new Map<string, { keys: Keys; loadedAt: number }>();
@@ -27,7 +29,8 @@ async function loadKeys(team: string): Promise<Keys> {
 /** The keys change every few weeks, so an unknown one is a reason to look again, but not nonstop. */
 async function findKey(team: string, id: string, now: number): Promise<CryptoKey | undefined> {
   let entry = known.get(team);
-  if (!entry || (!entry.keys.has(id) && now - entry.loadedAt > RELOAD_AFTER)) {
+  const age = entry ? now - entry.loadedAt : Infinity;
+  if (!entry || age > TRUST_FOR || (!entry.keys.has(id) && age > RELOAD_AFTER)) {
     entry = { keys: await loadKeys(team), loadedAt: now };
     known.set(team, entry);
   }

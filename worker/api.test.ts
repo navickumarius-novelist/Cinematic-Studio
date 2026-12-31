@@ -45,7 +45,7 @@ describe('saving', () => {
   it('stores a new cinematic and lists it', async () => {
     expect((await put(0, 'Boats')).status).toBe(200);
     expect(await current()).toMatchObject({ id, rev: 1, changedAt: START, data: { name: 'Boats' } });
-    expect(await (await send('GET', '')).json()).toContainEqual({ id, rev: 1 });
+    expect(await (await send('GET', '')).json()).toContainEqual({ id, rev: 1, saveId: (await current()).saveId });
   });
 
   it('refuses a change made to an older version and shows the stored one', async () => {
@@ -112,6 +112,7 @@ describe('wrong requests', () => {
       { ...good, name: ' ' },
       { ...good, name: 'x'.repeat(201) },
       { ...good, duration: -1 },
+      { ...good, duration: 1e20 },
       { ...good, shots: [{ id: '01A', start: 0, duration: 1, palette }] },
       { ...good, lines: 'none' },
     ]) {

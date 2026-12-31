@@ -1,5 +1,6 @@
 import type { SaveState } from '../saving/studio';
 import css from './SaveStatus.module.css';
+import { SignIn } from './SignIn';
 
 const words: Record<Exclude<SaveState, 'conflict'>, string> = {
   saved: 'Saved',
@@ -30,11 +31,7 @@ export function SaveStatus({ state, safe, onConflict }: SaveStatusProps) {
     <span className={`${css.status} ${calm ? css.calm : ''}`} role="status">
       {!calm && <span className={css.dot} />}
       {safe ? words[state] : 'Not saved yet. Keep this window open'}
-      {state === 'signedOut' && (
-        <button type="button" className={css.link} onClick={() => location.reload()}>
-          Sign in
-        </button>
-      )}
+      {state === 'signedOut' && <SignIn safe={safe} className={css.link} />}
     </span>
   );
 }

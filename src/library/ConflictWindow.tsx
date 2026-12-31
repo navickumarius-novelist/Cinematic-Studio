@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 import type { Cinematic } from '../data/cinematic';
 import { formatChanged } from '../lib/time';
 import { Button } from '../parts/Button';
@@ -9,6 +11,12 @@ import { lengthAndShots } from './words';
 
 export function ConflictWindow({ item, onClose }: { item: Item; onClose: () => void }) {
   const { now } = useStudio();
+  const settled = !item.conflict;
+  useEffect(() => {
+    // Settled in another window meanwhile. Without this it would open again at the next conflict.
+    if (settled) onClose();
+  }, [settled, onClose]);
+
   if (!item.conflict) return null;
   const pick = (choice: Choice) => {
     studio.resolve(item.id, choice);

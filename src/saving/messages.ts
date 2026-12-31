@@ -6,14 +6,14 @@ import type { Cinematic } from '../data/cinematic';
 export interface Version {
   id: string;
   rev: number;
+  /** Names the save that made this version, so a studio can recognise its own. */
+  saveId: string;
 }
 
 export interface Stored extends Version {
   data: Cinematic;
   /** Milliseconds since 1970. */
   changedAt: number;
-  /** Names the save that made this version, so a studio can recognise its own. */
-  saveId: string;
 }
 
 export interface SaveRequest {

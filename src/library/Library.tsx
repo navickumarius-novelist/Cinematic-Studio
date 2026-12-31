@@ -8,6 +8,7 @@ import { Icon } from '../parts/Icon';
 import { SaveStatus } from '../parts/SaveStatus';
 import { ShotPicture } from '../parts/ShotPicture';
 import { Sidebar } from '../parts/Sidebar';
+import { SignIn } from '../parts/SignIn';
 import type { Item, SaveState, Snapshot } from '../saving/studio';
 import { useStudio } from '../saving/useStudio';
 import { ConflictWindow } from './ConflictWindow';
@@ -129,17 +130,21 @@ const reach = {
 };
 
 /** Says so when the list may be incomplete. Waiting changes speak for themselves in their entry. */
-function Notice({ snapshot: { loaded, trouble } }: { snapshot: Snapshot }) {
+function Notice({ snapshot: { loaded, trouble, safe } }: { snapshot: Snapshot }) {
+  if (!safe) {
+    return (
+      <p className={css.notice} role="status">
+        Some changes are not saved yet, and this device has no room to keep them. Keep this window open.
+        {trouble === 'signedOut' && <SignIn safe={safe} />}
+      </p>
+    );
+  }
   if (!trouble) return loaded ? null : <p className={css.notice}>Loading…</p>;
   return (
     <p className={css.notice} role="status">
       {reach[trouble]}{' '}
       {loaded ? 'Changes from other devices will show later.' : 'Your saved cinematics will show later.'}
-      {trouble === 'signedOut' && (
-        <button type="button" onClick={() => location.reload()}>
-          Sign in
-        </button>
-      )}
+      {trouble === 'signedOut' && <SignIn safe={safe} />}
     </p>
   );
 }

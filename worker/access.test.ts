@@ -60,6 +60,16 @@ describe('sign-in', () => {
     expect(await check({ aud, exp, nbf }, undefined, otherKeys)).toBe(false);
   });
 
+  it('stops trusting a key that was withdrawn', async () => {
+    const settings = { ACCESS_TEAM: 'https://withdrawn', ACCESS_AUDIENCE: 'studio' };
+    const request = ask(await token({ iss: settings.ACCESS_TEAM, aud, exp: exp + 86_400 }));
+    expect(await isSignedIn(request, settings, NOW)).toBe(true);
+    const withKeys = fetch;
+    vi.stubGlobal('fetch', async () => Response.json({ keys: [] }));
+    expect(await isSignedIn(request, settings, NOW + 2 * 3600 * 1000)).toBe(false);
+    vi.stubGlobal('fetch', withKeys);
+  });
+
   it('refuses when the token is missing or broken, or the settings are', async () => {
     const settings = { ACCESS_TEAM: 'https://team', ACCESS_AUDIENCE: 'studio' };
     expect(await isSignedIn(ask(), settings, NOW)).toBe(false);

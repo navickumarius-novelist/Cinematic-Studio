@@ -10,7 +10,7 @@ class FakeService implements Service {
   readonly stored = new Map<string, Stored>();
   readonly kept: string[] = [];
   trouble: Trouble | undefined;
-  /** The next save arrives, but the answer to it gets lost. */
+  /** The next save arrives, but the connection drops before the answer does. */
   loseAnswer = false;
   /** Runs while a save is on its way. */
   during: (() => void) | undefined;
@@ -21,7 +21,7 @@ class FakeService implements Service {
 
   async list() {
     this.check();
-    return [...this.stored.values()].map(({ id, rev }) => ({ id, rev }));
+    return [...this.stored.values()].map(({ id, rev, saveId }) => ({ id, rev, saveId }));
   }
 
   async read(id: string) {
@@ -42,6 +42,7 @@ class FakeService implements Service {
     this.stored.set(id, stored);
     if (this.loseAnswer) {
       this.loseAnswer = false;
+      this.trouble = 'offline';
       throw new ServiceError('offline');
     }
     return { kind: 'saved', stored };
@@ -177,6 +178,7 @@ describe('without a connection', () => {
     await studio.sync();
     expect(storedName(id)).toBe('Two');
     expect(find(id).state).toBe('offline');
+    service.trouble = undefined;
     rename(id, 'Three');
     await studio.sync();
     expect(find(id)).toMatchObject({ state: 'saved', data: { name: 'Three' } });
@@ -278,7 +280,54 @@ it('one cinematic that cannot be saved does not hold up the others', async () =>
   const bad = studio.create('Bad', '');
   const good = studio.create('Good', '');
   await studio.sync();
-  await studio.sync();
   expect(storedName(good)).toBe('Good');
   expect(find(bad).state).toBe('failed');
+  expect(studio.getSnapshot()).toMatchObject({ loaded: true, trouble: undefined });
+});
+
+describe('two windows on one device', () => {
+  it('never shows the old version as saved after the other window saved a new one', async () => {
+    const id = studio.create('One', '');
+    await studio.sync();
+    const second = open(storage);
+    await second.sync();
+    service.during = () => {
+      const change = new Outbox(storage).get(id)!;
+      queueMicrotask(() => studio.finishedElsewhere(change));
+    };
+    rename(id, 'Two', second);
+    await second.sync();
+    studio.refresh();
+    expect(find(id)).toMatchObject({ state: 'saving', data: { name: 'Two' } });
+
+    // Work can go on at once, and is recognised as following the other window's.
+    rename(id, 'Three');
+    await studio.sync();
+    expect(find(id)).toMatchObject({ state: 'saved', data: { name: 'Three' } });
+    expect(storedName(id)).toBe('Three');
+  });
+});
+
+describe('when the stored cinematics were put back to an earlier day', () => {
+  it('saves a missing one again and shows what is stored', async () => {
+    const id = studio.create('One', '');
+    await studio.sync();
+    rename(id, 'Two');
+    await studio.sync();
+    service.stored.clear();
+    rename(id, 'Three');
+    await studio.sync();
+    expect(service.stored.get(id)?.rev).toBe(1);
+    expect(find(id)).toMatchObject({ state: 'saved', data: { name: 'Three' } });
+  });
+
+  it('notices different content under the same number', async () => {
+    const id = studio.create('One', '');
+    await studio.sync();
+    const stored = service.stored.get(id)!;
+    const data = { ...stored.data, name: 'Other' };
+    service.stored.set(id, { ...stored, data, saveId: 'another save' });
+    await studio.sync();
+    expect(find(id).data.name).toBe('Other');
+  });
 });

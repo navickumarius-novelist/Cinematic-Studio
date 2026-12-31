@@ -6,7 +6,9 @@ export const MAX_DESCRIPTION = 5000;
 type Check = (value: unknown) => boolean;
 
 const text: Check = (value) => typeof value === 'string';
-const seconds: Check = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+/** A day is far more than any cinematic, and little enough for a timeline to be drawn. */
+const MAX_SECONDS = 24 * 60 * 60;
+const seconds: Check = (value) => typeof value === 'number' && value >= 0 && value <= MAX_SECONDS;
 const shape =
   (fields: Record<string, Check>): Check =>
   (value) =>

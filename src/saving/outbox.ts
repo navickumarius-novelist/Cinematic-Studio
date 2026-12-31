@@ -37,6 +37,12 @@ export class Outbox {
     return key === null || key.startsWith(PENDING) || key.startsWith(LEFTOVER);
   }
 
+  /** The change that another window just took out of the storage, if that is what happened. */
+  static removed({ key, oldValue, newValue }: StorageEvent): Pending | undefined {
+    const gone = key?.startsWith(PENDING) && oldValue !== null && newValue === null;
+    return gone ? JSON.parse(oldValue) : undefined;
+  }
+
   pending = (): Pending[] => this.all(PENDING);
   leftovers = (): Leftover[] => this.all(LEFTOVER);
   get = (id: string): Pending | undefined => this.parse(PENDING + id);
@@ -61,7 +67,10 @@ export class Outbox {
   }
 
   private write(key: string, value: unknown) {
-    const text = JSON.stringify(value);
+    this.store(key, JSON.stringify(value));
+  }
+
+  private store(key: string, text: string) {
     try {
       this.storage.setItem(key, text);
       this.memory.delete(key);
@@ -73,5 +82,7 @@ export class Outbox {
   private erase(key: string) {
     this.memory.delete(key);
     this.storage.removeItem(key);
+    // There may be room now for what did not fit before.
+    for (const [waiting, text] of this.memory) this.store(waiting, text);
   }
 }

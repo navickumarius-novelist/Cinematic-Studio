@@ -57,7 +57,7 @@ async function rows<T>(db: Database, sql: string, ...values: unknown[]): Promise
 }
 
 export const listVersions = (db: Database): Promise<Version[]> =>
-  rows(db, 'SELECT id, rev FROM cinematics');
+  rows(db, 'SELECT id, rev, save_id AS saveId FROM cinematics');
 
 export async function read(db: Database, id: string): Promise<Stored | undefined> {
   const [row] = await rows<Omit<Stored, 'data'> & { data: string }>(

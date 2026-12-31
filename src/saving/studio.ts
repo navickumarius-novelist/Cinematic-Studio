@@ -53,6 +53,10 @@ export type Turn = (work: () => Promise<void>) => Promise<void>;
  */
 export class Studio {
   private readonly stored = new Map<string, Stored>();
+  /** Changes that another window finished with. They count until the stored version is fetched. */
+  private readonly settling = new Map<string, Pending>();
+  /** Cinematics the service would not take, although it can be reached. */
+  private readonly refused = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private loaded = false;
   private trouble: Trouble | undefined;
@@ -87,7 +91,7 @@ export class Studio {
    * nothing happens and the answer is false.
    */
   change(id: string, seen: Cinematic, data: Cinematic): boolean {
-    const waiting = this.outbox.get(id);
+    const waiting = this.waiting(id);
     const stored = this.stored.get(id);
     const now = waiting?.data ?? stored?.data;
     if (!now || !sameContent(now, seen)) {
@@ -143,6 +147,12 @@ export class Studio {
     return this.syncing;
   }
 
+  /** Another window saved this change, or settled it: until fetched, the old version is not news. */
+  finishedElsewhere(change: Pending) {
+    if (change.conflict) this.learn(change.conflict);
+    else this.settling.set(change.id, change);
+  }
+
   setOffline() {
     this.trouble = 'offline';
     this.refresh();
@@ -158,40 +168,36 @@ export class Studio {
     do {
       this.again = false;
       try {
-        let failure: ServiceError | undefined;
-        await this.turn(async () => {
-          failure = await this.send();
-        });
+        await this.turn(() => this.send());
         await this.fetch();
         this.loaded = true;
-        this.trouble = failure?.trouble;
+        this.trouble = undefined;
       } catch (error) {
         this.trouble = error instanceof ServiceError ? error.trouble : 'failed';
         if (!(error instanceof ServiceError)) console.error(error);
       }
       this.refresh();
-    } while (this.again && !this.trouble);
+    } while (this.again);
   }
 
-  /** One cinematic that cannot be saved must not hold up the others, so its failure is returned. */
-  private async send(): Promise<ServiceError | undefined> {
-    let failure: ServiceError | undefined;
-    const attempt = async (work: () => Promise<void>) => {
+  /** One cinematic that cannot be saved must not hold up the others. */
+  private async send() {
+    const attempt = async (id: string, work: () => Promise<void>) => {
       try {
         await work();
+        this.refused.delete(id);
       } catch (error) {
         if (!(error instanceof ServiceError) || error.trouble !== 'failed') throw error;
-        failure = error;
+        this.refused.add(id);
       }
     };
     for (const { id, stateId, data } of this.outbox.leftovers()) {
-      await attempt(async () => {
+      await attempt(id, async () => {
         await this.service.keep(id, { stateId, data });
         this.outbox.removeLeftover(stateId);
       });
     }
-    for (const { id } of this.outbox.pending()) await attempt(() => this.sendOne(id));
-    return failure;
+    for (const { id } of this.outbox.pending()) await attempt(id, () => this.sendOne(id));
   }
 
   private async sendOne(id: string) {
@@ -208,13 +214,14 @@ export class Studio {
       const latest = this.outbox.get(id);
       if (!latest) return;
       if (result.kind === 'missing') {
+        this.stored.delete(id);
         this.outbox.put({ ...latest, baseRev: 0, sent: [] });
         continue;
       }
       const stored = result.kind === 'saved' ? result.stored : result.current;
       const own = result.kind === 'saved' || latest.sent.includes(stored.saveId);
       if (own || sameContent(stored.data, latest.data)) {
-        this.learn(stored);
+        this.stored.set(id, stored);
         if (sameContent(stored.data, latest.data)) {
           this.outbox.remove(id);
           this.refresh();
@@ -230,17 +237,30 @@ export class Studio {
   }
 
   private async fetch() {
+    const settled = [...this.settling];
     const versions = await this.service.list();
-    const news = versions.filter(({ id, rev }) => rev > (this.stored.get(id)?.rev ?? 0));
+    // Compared by the save as well: after a database was put back to an earlier day, the same
+    // number can stand for something else.
+    const news = versions.filter(({ id, rev, saveId }) => {
+      const known = this.stored.get(id);
+      return known?.rev !== rev || known.saveId !== saveId;
+    });
     await Promise.all(
       news.map(async ({ id }) => {
         const stored = await this.service.read(id);
-        if (stored) this.learn(stored);
+        if (stored) this.stored.set(id, stored);
       }),
     );
+    const listed = new Set(versions.map(({ id }) => id));
+    for (const id of this.stored.keys()) if (!listed.has(id)) this.stored.delete(id);
+    for (const [id, change] of settled) {
+      if (this.settling.get(id) === change) this.settling.delete(id);
+    }
   }
 
-  /** Answers can arrive out of order; an older version never replaces a newer one. */
+  private waiting = (id: string) => this.outbox.get(id) ?? this.settling.get(id);
+
+  /** The other side of a conflict may be older than what has been fetched since. */
   private learn(stored: Stored) {
     if (stored.rev > (this.stored.get(stored.id)?.rev ?? 0)) this.stored.set(stored.id, stored);
   }
@@ -252,7 +272,8 @@ export class Studio {
   }
 
   private look(): Snapshot {
-    const pending = new Map(this.outbox.pending().map((change) => [change.id, change]));
+    const pending = new Map(this.settling);
+    for (const change of this.outbox.pending()) pending.set(change.id, change);
     const ids = new Set([...this.stored.keys(), ...pending.keys()]);
     const items = [...ids].map((id) => this.item(id, pending.get(id)));
     items.sort((a, b) => b.changedAt - a.changedAt);
@@ -268,7 +289,8 @@ export class Studio {
   private item(id: string, waiting: Pending | undefined): Item {
     if (waiting) {
       const { data, changedAt, conflict } = waiting;
-      return { id, data, changedAt, conflict, state: conflict ? 'conflict' : (this.trouble ?? 'saving') };
+      const unsaved = this.trouble ?? (this.refused.has(id) ? 'failed' : 'saving');
+      return { id, data, changedAt, conflict, state: conflict ? 'conflict' : unsaved };
     }
     const { data, changedAt } = this.stored.get(id)!;
     return { id, data, changedAt, state: 'saved' };
