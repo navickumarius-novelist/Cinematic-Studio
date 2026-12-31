@@ -28,7 +28,7 @@ export function RemoveWindow({ kind, words, onRemove, onClose }: RemoveWindowPro
       {kind === 'chapter' && <p className={css.rest}>Everything in the chapter stays in the script.</p>}
       <div className={css.buttons}>
         <Button onClick={onClose}>Cancel</Button>
-        <Button main onClick={onRemove}>
+        <Button removes onClick={onRemove}>
           Remove
         </Button>
       </div>

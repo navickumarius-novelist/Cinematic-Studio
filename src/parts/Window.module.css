@@ -48,9 +48,6 @@
     left: 0;
     width: calc(100% - 2 * var(--phone-gutter));
     max-width: none;
-    /* Near the top, so the keyboard does not cover it. */
-    margin-top: calc(var(--phone-bar) + 16px);
-    max-height: calc(100% - var(--phone-bar) - 32px);
     font-size: var(--text-phone);
   }
 

@@ -195,7 +195,8 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
     strip.scrollLeft = number.offsetLeft - (strip.clientWidth - number.offsetWidth) / 2;
   }, [current, scenes]);
 
-  const calm = safe && (item.state === 'saved' || item.state === 'saving');
+  // That all is well needs no words.
+  const calm = item.sample || (safe && (item.state === 'saved' || item.state === 'saving'));
   return (
     <div
       className={`${css.script} ${writing ? css.writing : ''}`}
@@ -206,17 +207,14 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
           <Icon name="back" size={16} />
         </a>
         <div className={css.title}>
-          <h1>
-            Script <span className={css.name}>{cinematic.name}</span>
-          </h1>
-          {item.sample ? (
-            <span className={css.sample}>Sample</span>
-          ) : (
-            <div className={calm ? css.saved : css.trouble}>
-              <SaveStatus state={item.state} safe={safe} onConflict={() => setSettling(true)} />
-            </div>
-          )}
+          <h1>Script</h1>
+          {item.sample && <span className={css.sample}>Sample</span>}
         </div>
+        {!calm && (
+          <div className={css.trouble}>
+            <SaveStatus state={item.state} safe={safe} onConflict={() => setSettling(true)} />
+          </div>
+        )}
         {!item.sample && (
           <div className={css.actions}>
             <button type="button" aria-label="Undo" disabled={!canUndo} onClick={undo}>

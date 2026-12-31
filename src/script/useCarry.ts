@@ -1,4 +1,4 @@
-import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { Cinematic } from '../data/cinematic';
 import { sameContent } from '../saving/studio';
@@ -24,6 +24,9 @@ interface Held {
   y: number;
   timer: number;
   carry?: Carry;
+  /** Where the script was scrolled to at first, and how far the row has moved with the finger. */
+  scrolled: number;
+  shift: number;
 }
 
 export interface Carry {
@@ -57,12 +60,15 @@ export function useCarry(
     const element = view.current;
     const held = now.current;
     if (!element || !held?.carry || !carry) return;
-    const rows = [...element.querySelectorAll<HTMLElement>(`[${PLACE}]`)].map((row) => ({
-      ...edges(row),
-      at: Number(row.getAttribute(PLACE)),
-      kind: row.getAttribute(KIND) ?? '',
-    }));
-    const onto = dropPlace(rows, held.carry.at, held.y);
+    const { at: carried } = held.carry;
+    const rows = [...element.querySelectorAll<HTMLElement>(`[${PLACE}]`)].map((row) => {
+      const at = Number(row.getAttribute(PLACE));
+      // Its own place is where it was picked up.
+      const shift = at === carried ? held.shift : 0;
+      const { top, bottom } = edges(row);
+      return { top: top - shift, bottom: bottom - shift, at, kind: row.getAttribute(KIND) ?? '' };
+    });
+    const onto = dropPlace(rows, carried, held.y);
     if (onto === held.carry.onto) return;
     held.carry = { ...held.carry, onto };
     setState({ ...held.carry, seen: carry.seen });
@@ -83,8 +89,9 @@ export function useCarry(
     element.addEventListener('touchmove', hold, { passive: false });
     return () => element.removeEventListener('touchmove', hold);
   }, [view, active]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!carrying) return;
+    const row = view.current?.querySelector<HTMLElement>(`[${PLACE}="${now.current?.carry?.at}"]`);
     let last = performance.now();
     const scroll = (time: number) => {
       const element = view.current;
@@ -96,12 +103,17 @@ export function useCarry(
         // Only towards the edge: a row picked up beside one stays under a finger that rests.
         if (held.y < Math.min(top + EDGE, held.from.y - STILL)) element.scrollTop -= far;
         else if (held.y > Math.max(bottom - EDGE, held.from.y + STILL)) element.scrollTop += far;
+        held.shift = held.y - held.from.y + element.scrollTop - held.scrolled;
+        if (row) row.style.transform = `translateY(${held.shift}px)`;
         latestLook.current();
       }
       frame = requestAnimationFrame(scroll);
     };
     let frame = requestAnimationFrame(scroll);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (row) row.style.transform = '';
+    };
   }, [carrying, view]);
   useEffect(() => () => clearTimeout(now.current?.timer), []);
 
@@ -124,7 +136,8 @@ export function useCarry(
       navigator.vibrate?.(15);
       setState({ at, seen: cinematic });
     }, HOLD);
-    now.current = { pointer, from: { x, y }, y, timer };
+    const scrolled = view.current?.scrollTop ?? 0;
+    now.current = { pointer, from: { x, y }, y, timer, scrolled, shift: 0 };
   };
   const follow = (event: PointerEvent) => {
     const held = now.current;
