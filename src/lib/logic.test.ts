@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { itemAt, lastStarted } from '../data/cinematic';
 import { sampleCinematic } from '../data/sample';
+import { openedIn } from './address';
 import { rulerStep, zoomBy } from './scale';
-import { formatClock, formatTimecode } from './time';
+import { formatChanged, formatClock, formatTimecode } from './time';
 
 describe('time', () => {
   it('shows minutes, seconds and tenths', () => {
@@ -18,6 +19,31 @@ describe('time', () => {
 
   it('shows whole seconds in the ruler', () => {
     expect(formatClock(95)).toBe('01:35');
+  });
+});
+
+describe('when something changed', () => {
+  const now = new Date(2027, 0, 1, 0, 10).getTime();
+  const at = (...parts: [number, number, number, number, number]) =>
+    formatChanged(new Date(...parts).getTime(), now);
+
+  it('goes by calendar days, not by hours passed', () => {
+    expect(at(2027, 0, 1, 0, 5)).toBe('Today, 00:05');
+    expect(at(2026, 11, 31, 23, 55)).toBe('Yesterday');
+  });
+
+  it('names the year only when it is another one', () => {
+    expect(formatChanged(new Date(2027, 2, 5).getTime(), new Date(2027, 5, 1).getTime())).toBe('5 Mar');
+    expect(at(2026, 11, 20, 12, 0)).toBe('20 Dec 2026');
+  });
+});
+
+describe('the address', () => {
+  it('opens a cinematic, and the list for anything else', () => {
+    expect(openedIn('#/cinematic/sample')).toBe('sample');
+    for (const address of ['', '#/', '#/cinematic/', '#/cinematic/a/b']) {
+      expect(openedIn(address)).toBeUndefined();
+    }
   });
 });
 

@@ -1,0 +1,41 @@
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-label);
+}
+
+.calm {
+  color: var(--text-muted);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--rose);
+}
+
+.link {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.conflict {
+  height: var(--control);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: var(--hairline) solid var(--rose);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .link,
+  .conflict {
+    min-height: var(--touch);
+  }
+}

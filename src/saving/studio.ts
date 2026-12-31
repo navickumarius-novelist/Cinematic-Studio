@@ -25,6 +25,8 @@ export interface Snapshot {
   loaded: boolean;
   /** What is wrong with the connection to the saving service, if anything. */
   trouble?: Trouble;
+  /** When this was put together, for saying how long ago something changed. */
+  now: number;
   /** False when the browser would not store waiting work, so it lives only in this window. */
   safe: boolean;
 }
@@ -156,10 +158,13 @@ export class Studio {
     do {
       this.again = false;
       try {
-        await this.turn(() => this.send());
+        let failure: ServiceError | undefined;
+        await this.turn(async () => {
+          failure = await this.send();
+        });
         await this.fetch();
         this.loaded = true;
-        this.trouble = undefined;
+        this.trouble = failure?.trouble;
       } catch (error) {
         this.trouble = error instanceof ServiceError ? error.trouble : 'failed';
         if (!(error instanceof ServiceError)) console.error(error);
@@ -168,9 +173,9 @@ export class Studio {
     } while (this.again && !this.trouble);
   }
 
-  private async send() {
-    let failure: unknown;
-    // One cinematic that cannot be saved must not hold up the others.
+  /** One cinematic that cannot be saved must not hold up the others, so its failure is returned. */
+  private async send(): Promise<ServiceError | undefined> {
+    let failure: ServiceError | undefined;
     const attempt = async (work: () => Promise<void>) => {
       try {
         await work();
@@ -186,7 +191,7 @@ export class Studio {
       });
     }
     for (const { id } of this.outbox.pending()) await attempt(() => this.sendOne(id));
-    if (failure) throw failure;
+    return failure;
   }
 
   private async sendOne(id: string) {
@@ -255,6 +260,7 @@ export class Studio {
       items: [...items, sample],
       loaded: this.loaded,
       trouble: this.trouble,
+      now: Date.now(),
       safe: this.outbox.safe,
     };
   }

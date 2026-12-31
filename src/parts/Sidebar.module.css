@@ -43,3 +43,8 @@
 .space {
   flex: 1;
 }
+
+.here {
+  background: var(--ink-raised);
+  box-shadow: inset 2px 0 var(--rose);
+}

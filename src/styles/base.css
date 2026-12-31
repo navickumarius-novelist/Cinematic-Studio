@@ -3,6 +3,8 @@
   --ink: #121214;
   --paper: #ffffff;
   --paper-on-ink: #fbfbfc;
+  --ink-raised: #29292d;
+  --text-muted: #616162;
   --line-soft: #eeeef0;
   --line-tick: #c8c8ce;
   --fill-neutral: #eeeef0;
@@ -19,11 +21,14 @@
   --on-picture-quiet: rgb(255 255 255 / 0.75);
   --on-picture-faint: rgb(255 255 255 / 0.35);
   --picture-shade: rgb(0 0 0 / 0.78);
+  --behind-window: rgb(18 18 20 / 0.45);
+  --window-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
 
   --text-small: 12px;
   --text-label: 13px;
   --text: 14px;
   --text-title: 15px;
+  --text-phone: 16px;
   --text-subtitle: 18px;
   --text-logo: 24px;
 
@@ -33,6 +38,10 @@
   --control: 32px;
   --menu-item: 36px;
   --gutter: 44px;
+  --phone-bar: 52px;
+  --phone-gutter: 16px;
+  /* What a finger needs. */
+  --touch: 44px;
   /* Free space above the first menu item, and along the bottom of the window. */
   --edge-space: 12px;
 }
@@ -62,6 +71,11 @@ button {
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
 }
 
 button:disabled {

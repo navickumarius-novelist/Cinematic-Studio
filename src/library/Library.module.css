@@ -1,0 +1,272 @@
+.library {
+  height: 100%;
+  display: flex;
+  font-variant-numeric: tabular-nums;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--bar);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 calc((var(--bar) - var(--control)) / 2) 0 var(--gutter);
+  border-bottom: var(--hairline) solid var(--ink);
+  background: var(--paper);
+}
+
+.header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+
+.views {
+  display: flex;
+  border: var(--hairline) solid var(--ink);
+}
+
+.views button {
+  width: 36px;
+  height: calc(var(--control) - 1px);
+  display: grid;
+  place-items: center;
+}
+
+.views button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.notice {
+  margin: 0;
+  padding: 10px var(--gutter);
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text-muted);
+}
+
+.notice button {
+  margin-left: 8px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.noCover {
+  display: grid;
+  place-items: center;
+  background: var(--ink-raised);
+  color: var(--effects-deep);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-title);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edit {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.waiting {
+  color: var(--ink);
+}
+
+.waiting::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  background: var(--rose);
+  vertical-align: middle;
+}
+
+/* Covers */
+
+.covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 32px 24px;
+  padding: 32px var(--gutter);
+}
+
+.card {
+  min-width: 0;
+}
+
+.card .cover {
+  border: var(--hairline) solid var(--ink);
+}
+
+.title {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.title .name {
+  flex: 1;
+}
+
+.title .edit {
+  margin-right: -7px;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--text-muted);
+  font-size: var(--text-label);
+}
+
+.facts button {
+  color: var(--ink);
+}
+
+/* List */
+
+.row {
+  height: 80px;
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 60px 100px 170px 28px;
+  align-items: center;
+  column-gap: 20px;
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.columns {
+  height: 32px;
+  border-bottom: var(--hairline) solid var(--ink);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.description {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.changed {
+  color: var(--text-muted);
+}
+
+.changed button {
+  color: var(--ink);
+}
+
+@media (max-width: 700px) {
+  .header {
+    height: var(--phone-bar);
+    padding: 0 4px 0 0;
+    border: 0;
+    background: var(--ink);
+    color: var(--paper-on-ink);
+  }
+
+  .header h1 {
+    font-size: var(--text-phone);
+  }
+
+  .logo {
+    width: var(--phone-bar);
+    height: var(--phone-bar);
+    display: grid;
+    place-items: center;
+    background: var(--mint);
+    color: var(--ink);
+    font-size: var(--text-logo);
+    font-weight: 600;
+  }
+
+  .header .new {
+    height: var(--touch);
+    border: 0;
+    background: none;
+    color: var(--mint);
+  }
+
+  .notice {
+    padding-inline: var(--phone-gutter);
+  }
+
+  .notice button {
+    min-height: var(--touch);
+  }
+
+  .covers {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: var(--phone-gutter);
+  }
+
+  .title {
+    height: auto;
+    min-height: var(--touch);
+    align-items: flex-start;
+    margin-top: 0;
+  }
+
+  /* Long names are shown whole: there is no pointer to hold over them. */
+  .title .name {
+    padding: 10px 0 4px;
+    font-size: var(--text-subtitle);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .edit {
+    width: var(--touch);
+    height: var(--touch);
+  }
+
+  .title .edit {
+    margin-right: -15px;
+  }
+
+  .facts {
+    font-size: var(--text);
+  }
+}
