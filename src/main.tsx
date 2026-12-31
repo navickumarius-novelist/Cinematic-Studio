@@ -6,14 +6,15 @@ import './styles/base.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { sampleCinematic } from './data/sample';
-import { Editor } from './editor/Editor';
+import { App } from './App';
+import { startSaving } from './saving/useStudio';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('The page has no #root element');
 
+startSaving();
 createRoot(root).render(
   <StrictMode>
-    <Editor cinematic={sampleCinematic} />
+    <App />
   </StrictMode>,
 );

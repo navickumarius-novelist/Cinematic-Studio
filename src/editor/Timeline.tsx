@@ -7,9 +7,9 @@ import { scrub } from '../lib/scrub';
 import { formatClock } from '../lib/time';
 import type { Playback } from '../lib/usePlayback';
 import { hitWave, speechWave, steadyWave } from '../lib/waveform';
-import { Icon } from './Icon';
-import { notBuilt } from './notBuilt';
-import { ShotPicture } from './ShotPicture';
+import { Icon } from '../parts/Icon';
+import { notBuilt } from '../parts/notBuilt';
+import { ShotPicture } from '../parts/ShotPicture';
 import css from './Timeline.module.css';
 
 const WHEEL_LINE = 16;

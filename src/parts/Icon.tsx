@@ -1,5 +1,11 @@
 const outlines = {
   back: 'M8 3L3 8l5 5M3 8h10',
+  plus: 'M8 2.5v11M2.5 8h11',
+  close: 'M3.5 3.5l9 9M12.5 3.5l-9 9',
+  edit: 'M3 13l.5-3L11 2.5 13.5 5 6 12.5z',
+  cinematics: 'M2 3h12v10H2zM5 3v10M11 3v10',
+  covers: 'M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z',
+  list: 'M2 3.5h12M2 8h12M2 12.5h12',
   characters: 'M6 2.5h4v4H6zM2.5 13.5v-3.5h11v3.5',
   script: 'M3.5 2h9v12h-9zM6 5.5h4M6 8h4M6 10.5h2.5',
   voices: 'M3 6v4M6.5 3v10M10 5v6M13.5 7v2',

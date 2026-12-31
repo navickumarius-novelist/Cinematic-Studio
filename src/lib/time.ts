@@ -12,6 +12,19 @@ export function formatClock(seconds: number): string {
   return `${twoDigits(Math.floor(seconds / 60))}:${twoDigits(Math.floor(seconds % 60))}`;
 }
 
+/** When something was changed, as it reads in a list: "Today, 14:20", "Yesterday", "28 Dec". */
+export function formatChanged(changedAt: number, now: number): string {
+  const date = new Date(changedAt);
+  const today = new Date(now);
+  // Counted in calendar days, so a day of 23 or 25 hours changes nothing.
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  const daysAgo = day(today) - day(date);
+  if (daysAgo === 0) return `Today, ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+  if (daysAgo === 1) return 'Yesterday';
+  const year = date.getFullYear() === today.getFullYear() ? undefined : 'numeric';
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year });
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }

@@ -4,9 +4,9 @@ import { type Cinematic, itemAt, lastStarted } from '../data/cinematic';
 import { scrub } from '../lib/scrub';
 import { clamp, formatClock, formatTimecode } from '../lib/time';
 import type { Playback } from '../lib/usePlayback';
-import { Icon } from './Icon';
+import { Icon } from '../parts/Icon';
 import css from './Player.module.css';
-import { ShotPicture } from './ShotPicture';
+import { ShotPicture } from '../parts/ShotPicture';
 
 const KEY_STEP = 1;
 
@@ -45,6 +45,7 @@ export function Player({ cinematic, playback }: { cinematic: Cinematic; playback
       <div className={css.fit}>
         <div className={css.picture} ref={picture}>
           {shot && <ShotPicture palette={shot.palette} className={css.image} />}
+          {!shot && <p className={css.empty}>No shots yet</p>}
           <div className={css.shade} />
           {subtitlesOn && line && <p className={css.subtitle}>{line.text}</p>}
           <div className={css.controls}>
@@ -113,7 +114,7 @@ function SeekBar({ cinematic: { chapters, duration }, time, seek, onKeyDown }: S
           </span>
         );
       })}
-      <span className={css.handle} style={{ left: `${(time / duration) * 100}%` }} />
+      <span className={css.handle} style={{ left: `${duration > 0 ? (time / duration) * 100 : 0}%` }} />
     </div>
   );
 }

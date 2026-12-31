@@ -1,19 +1,20 @@
-import type { Cinematic } from '../data/cinematic';
 import { usePlayback } from '../lib/usePlayback';
+import { Sidebar } from '../parts/Sidebar';
+import type { Item } from '../saving/studio';
 import css from './Editor.module.css';
 import { Header } from './Header';
 import { Player } from './Player';
-import { Sidebar } from './Sidebar';
 import { Timeline } from './Timeline';
 
-export function Editor({ cinematic }: { cinematic: Cinematic }) {
+export function Editor({ item, safe }: { item: Item; safe: boolean }) {
+  const cinematic = item.data;
   const playback = usePlayback(cinematic.duration);
 
   return (
     <div className={css.editor}>
-      <Sidebar />
+      <Sidebar inCinematic />
       <main className={css.main}>
-        <Header name={cinematic.name} />
+        <Header item={item} safe={safe} />
         <Player cinematic={cinematic} playback={playback} />
         <Timeline cinematic={cinematic} playback={playback} />
       </main>

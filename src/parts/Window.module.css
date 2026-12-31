@@ -1,0 +1,78 @@
+.window {
+  /* Centred in the main area, beside the side menu. */
+  left: var(--sidebar);
+  width: 480px;
+  max-width: calc(100% - var(--sidebar) - 32px);
+  max-height: calc(100% - 32px);
+  padding: 0;
+  overflow-y: auto;
+  border: var(--hairline) solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--window-shadow);
+}
+
+.window::backdrop {
+  left: var(--sidebar);
+  background: var(--behind-window);
+}
+
+.top {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding-left: 20px;
+  border-bottom: var(--hairline) solid var(--ink);
+}
+
+.top h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text);
+  font-weight: 600;
+}
+
+.close {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+}
+
+.content {
+  padding: 20px;
+}
+
+@media (max-width: 700px) {
+  .window {
+    left: 0;
+    width: calc(100% - 2 * var(--phone-gutter));
+    max-width: none;
+    /* Near the top, so the keyboard does not cover it. */
+    margin-top: calc(var(--phone-bar) + 16px);
+    max-height: calc(100% - var(--phone-bar) - 32px);
+    font-size: var(--text-phone);
+  }
+
+  .window::backdrop {
+    left: 0;
+  }
+
+  .top {
+    height: 48px;
+    padding-left: 16px;
+  }
+
+  .top h2 {
+    font-size: var(--text-phone);
+  }
+
+  .close {
+    width: 48px;
+    height: 48px;
+  }
+
+  .content {
+    padding: 16px;
+  }
+}

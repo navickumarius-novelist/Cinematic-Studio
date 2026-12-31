@@ -1,0 +1,43 @@
+import type { Cinematic } from './cinematic';
+
+export const MAX_NAME = 200;
+export const MAX_DESCRIPTION = 5000;
+
+type Check = (value: unknown) => boolean;
+
+const text: Check = (value) => typeof value === 'string';
+/** A day is far more than any cinematic, and little enough for a timeline to be drawn. */
+const MAX_SECONDS = 24 * 60 * 60;
+const seconds: Check = (value) => typeof value === 'number' && value >= 0 && value <= MAX_SECONDS;
+const shape =
+  (fields: Record<string, Check>): Check =>
+  (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    Object.entries(fields).every(([key, check]) => check((value as Record<string, unknown>)[key]));
+const listOf =
+  (check: Check): Check =>
+  (value) =>
+    Array.isArray(value) && value.every(check);
+/** Colours end up in the page's styles, so only plain ones get through. */
+const colour: Check = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+const span = { start: seconds, duration: seconds };
+const sounds = listOf(shape({ ...span, name: text }));
+
+const cinematic = shape({
+  name: (value) => typeof value === 'string' && value.trim() !== '' && value.length <= MAX_NAME,
+  description: (value) => typeof value === 'string' && value.length <= MAX_DESCRIPTION,
+  duration: seconds,
+  chapters: listOf(shape({ ...span, title: text })),
+  shots: listOf(
+    shape({ ...span, id: text, palette: shape({ sky: colour, haze: colour, ground: colour }) }),
+  ),
+  lines: listOf(shape({ ...span, speaker: text, text })),
+  music: sounds,
+  ambience: sounds,
+  effects: sounds,
+});
+
+/** Guards what gets stored: a broken cinematic must never replace a good one. */
+export const isCinematic = (value: unknown): value is Cinematic => cinematic(value);
