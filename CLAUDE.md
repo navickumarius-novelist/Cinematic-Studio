@@ -6,9 +6,9 @@ How we work in this repository. Read it in full at the start of every session.
 
 <!-- Fill in during the first session, then delete this comment. -->
 - **What it is:** a web app where Marius makes cinematics for his stories: script, pictures, voices, music and sound on one timeline. The agreed look is in issue #1.
-- **Built with:** TypeScript, React and Vite. No services yet.
+- **Built with:** TypeScript, React and Vite. Hosted on Cloudflare; nothing is stored there yet.
 - **Where things live:** `src/editor` the screen and its parts; `src/data` what a cinematic is made of, and the invented sample; `src/lib` time, zoom and playback; `src/styles` the shared colours, type and sizes.
-- **What is live:** _where a finished version goes, and what puts it there. Until this is filled in, a merge to `main` is the finish line._
+- **What is live:** https://cinematic-studio.mn-novelist.workers.dev, for Marius only. A merge to `main` publishes it by itself through Cloudflare, and every pushed branch gets its own preview address. Cloudflare Access asks for sign-in in front of all of them. It is set in the Cloudflare dashboard, not in this repository: never turn it off, and never change the name in `wrangler.jsonc`, because a new name starts without sign-in. After a publish, check from a signed-out request that only the sign-in page shows.
 
 | Task | Command |
 |---|---|
