@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useRef, useState } from 'react';
 
 import { type Cinematic, itemAt, lastStarted } from '../data/cinematic';
+import { canFillScreen, toggleFullScreen } from '../lib/fullScreen';
 import { scrub } from '../lib/scrub';
 import { clamp, formatClock, formatTimecode } from '../lib/time';
 import type { Playback } from '../lib/usePlayback';
@@ -19,14 +20,6 @@ export function Player({ cinematic, playback }: { cinematic: Cinematic; playback
   const chapter = lastStarted(chapters, time);
   const shot = lastStarted(shots, time);
   const line = itemAt(lines, time);
-
-  const toggleFullScreen = () => {
-    // A browser may refuse full screen; the picture then simply stays where it is.
-    const change = document.fullscreenElement
-      ? document.exitFullscreen()
-      : picture.current?.requestFullscreen();
-    change?.catch(() => undefined);
-  };
 
   const seekWithKeys = (event: KeyboardEvent) => {
     const target = {
@@ -72,8 +65,12 @@ export function Player({ cinematic, playback }: { cinematic: Cinematic; playback
               >
                 <Icon name={subtitlesOn ? 'subtitles' : 'subtitlesOff'} size={16} />
               </button>
-              {document.fullscreenEnabled && (
-                <button type="button" aria-label="Full screen" onClick={toggleFullScreen}>
+              {canFillScreen() && (
+                <button
+                  type="button"
+                  aria-label="Full screen"
+                  onClick={() => picture.current && toggleFullScreen(picture.current)}
+                >
                   <Icon name="fullScreen" size={16} />
                 </button>
               )}

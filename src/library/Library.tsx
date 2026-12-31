@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { cinematicAddress } from '../lib/address';
+import { canFillScreen, toggleFullScreen, useStudioFillsScreen } from '../lib/fullScreen';
 import { formatChanged, formatClock } from '../lib/time';
 import { usePhone } from '../lib/usePhone';
 import { Button } from '../parts/Button';
@@ -74,6 +75,7 @@ export function Library() {
               <ViewButton view="list" label="List" chosen={view} onChoose={show} />
             </div>
           )}
+          {phone && canFillScreen() && <FullScreenButton />}
           <Button main className={css.new} onClick={() => setOpen({ window: 'new' })}>
             <Icon name="plus" />
             {phone ? 'New' : 'New cinematic'}
@@ -99,6 +101,20 @@ export function Library() {
       {open?.window === 'details' && item && <DetailsForm item={item} onClose={close} />}
       {open?.window === 'conflict' && item && <ConflictWindow item={item} onClose={close} />}
     </div>
+  );
+}
+
+function FullScreenButton() {
+  const filled = useStudioFillsScreen();
+  return (
+    <button
+      type="button"
+      className={css.fullScreen}
+      aria-label={filled ? 'Leave full screen' : 'Full screen'}
+      onClick={() => toggleFullScreen(document.documentElement)}
+    >
+      <Icon name={filled ? 'leaveFullScreen' : 'fullScreen'} size={16} />
+    </button>
   );
 }
 

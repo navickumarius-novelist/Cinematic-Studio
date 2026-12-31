@@ -212,6 +212,7 @@
 @media (max-width: 700px) {
   .header {
     height: var(--phone-bar);
+    gap: 4px;
     padding: 0 4px 0 0;
     border: 0;
     background: var(--ink);
@@ -219,6 +220,7 @@
   }
 
   .header h1 {
+    margin-left: 8px;
     font-size: var(--text-phone);
   }
 
@@ -231,6 +233,13 @@
     color: var(--ink);
     font-size: var(--text-logo);
     font-weight: 600;
+  }
+
+  .fullScreen {
+    width: var(--touch);
+    height: var(--touch);
+    display: grid;
+    place-items: center;
   }
 
   .header .new {
