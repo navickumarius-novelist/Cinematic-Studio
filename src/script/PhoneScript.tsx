@@ -28,7 +28,7 @@ import {
 import css from './PhoneScript.module.css';
 import { rowBeingRead, scrollToShow, sectionOnScreen } from './place';
 import { type Entry, type Row, type Scene, listEntries, toScript } from './script';
-import { type Carry, KIND, PLACE, useCarry } from './useCarry';
+import { KIND, PLACE, useCarry } from './useCarry';
 import { useEditing } from './useEditing';
 
 /** What stays on screen whether or not the cues are shown. */
@@ -101,7 +101,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
     setTyping(true);
   };
 
-  const { carry, hand } = useCarry(view, editing, cinematic, (at, onto) => {
+  const { carried, hand } = useCarry(view, editing, cinematic, (at, onto) => {
     setTyping(false);
     const moved = moveTo(cinematic, at, onto);
     if (moved) apply(moved);
@@ -255,7 +255,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
       </header>
       {scenes.length > 0 ? (
         <main
-          className={`${css.view} ${editing ? css.editable : ''}`}
+          className={`${css.view} ${editing ? css.editable : ''} ${carried === undefined ? '' : css.carrying}`}
           ref={view}
           onScroll={findCurrent}
           {...hand}
@@ -267,7 +267,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
               cues={cues}
               first={listEntries(scenes.slice(0, index)).length}
               open={editing ? open : undefined}
-              carry={carry}
+              carried={carried}
               onTap={editing ? tapRow : undefined}
               chosen={(entry, at) => ({
                 words: writing && (
@@ -307,7 +307,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
           </Button>
         </main>
       )}
-      {editing && scenes.length > 0 && !writing && !question && !carry && (
+      {editing && scenes.length > 0 && !writing && !question && carried === undefined && (
         <button type="button" className={css.add} aria-label="Add" onClick={addHere}>
           <Icon name="plus" size={22} />
         </button>
@@ -390,13 +390,13 @@ interface SceneRowsProps {
   /** Where in the whole script this scene begins. */
   first: number;
   open: number | undefined;
-  carry: Carry | undefined;
+  carried: number | undefined;
   /** Missing while the script is only read. */
   onTap?: (at: number, event: MouseEvent) => void;
   chosen: (entry: Entry, at: number) => Chosen;
 }
 
-function SceneRows({ scene, cues, first, open, carry, onTap, chosen }: SceneRowsProps) {
+function SceneRows({ scene, cues, first, open, carried, onTap, chosen }: SceneRowsProps) {
   const { chapter, number, rows } = scene;
   const firstRow = first + (chapter ? 1 : 0);
   const shown = rows
@@ -410,8 +410,7 @@ function SceneRows({ scene, cues, first, open, carry, onTap, chosen }: SceneRows
       [KIND]: entry.kind,
       [OPEN]: at === open || undefined,
       [STAYS]: entry.kind === 'line' || entry.kind === 'chapter' || undefined,
-      'data-carried': at === carry?.at || undefined,
-      'data-onto': at === carry?.onto || undefined,
+      'data-carried': at === carried || undefined,
     },
   });
   const heading = chapter && how({ kind: 'chapter', item: chapter }, first);

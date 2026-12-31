@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dropPlace, rowBeingRead, scrollToShow, sectionOnScreen } from './place';
+import { dropPlace, makeWay, rowBeingRead, scrollToShow, sectionOnScreen } from './place';
 
 describe('the row being read', () => {
   const view = { top: 100, bottom: 600 };
@@ -54,31 +54,47 @@ describe('the row being edited', () => {
   });
 });
 
-describe('where a carried row lands', () => {
+describe('carrying a row', () => {
   const kinds = ['chapter', 'picture', 'line', 'line', 'picture', 'line'];
+  /** 90 tall, with 10 between them. */
   const rows = kinds.map((kind, at) => ({ kind, at, top: at * 100, bottom: at * 100 + 90 }));
+  const carry = (at: number, by: number, among = rows) =>
+    dropPlace(among, at, { top: at * 100 + by, bottom: at * 100 + 90 + by });
 
-  it('is below the row whose middle was passed', () => {
-    expect(dropPlace(rows, 2, 340)).toBeUndefined();
-    expect(dropPlace(rows, 2, 350)).toBe(3);
-    expect(dropPlace(rows, 5, 210)).toBe(1);
-    expect(dropPlace(rows, 2, 9999)).toBe(5);
+  it('passes another row when its edge reaches the middle of that', () => {
+    expect(carry(2, 0)).toBeUndefined();
+    expect(carry(2, 54)).toBeUndefined();
+    expect(carry(2, 55)).toBe(3);
+    expect(carry(3, -55)).toBeUndefined();
+    expect(carry(3, -56)).toBe(1);
+    expect(carry(2, 9999)).toBe(5);
   });
 
-  it('is never between a heading and its picture', () => {
-    expect(dropPlace(rows, 5, -50)).toBe(1);
+  it('never lands between a heading and its picture', () => {
+    expect(carry(5, -9999)).toBe(1);
   });
 
-  it('is below the heading while the pictures are not shown', () => {
+  it('lands below the heading while the pictures are not shown', () => {
     const lines = rows.filter(({ kind }) => kind !== 'picture');
-    expect(dropPlace(lines, 3, 0)).toBe(0);
-    expect(dropPlace(lines, 2, 0)).toBeUndefined();
+    expect(carry(3, -9999, lines)).toBe(0);
+    expect(carry(2, -9999, lines)).toBeUndefined();
   });
 
-  it('is the place of another picture for a picture', () => {
-    expect(dropPlace(rows, 1, 450)).toBe(4);
-    expect(dropPlace(rows, 4, 250)).toBe(1);
-    expect(dropPlace(rows, 4, -50)).toBe(1);
-    expect(dropPlace(rows, 4, 550)).toBeUndefined();
+  it('takes the place of another picture with a picture', () => {
+    expect(carry(1, 254)).toBeUndefined();
+    expect(carry(1, 255)).toBe(4);
+    expect(carry(4, -200)).toBeUndefined();
+    expect(carry(4, -260)).toBe(1);
+  });
+
+  it('makes way by the space it takes', () => {
+    expect(makeWay(rows, 2, undefined)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(makeWay(rows, 2, 4)).toEqual([0, 0, 200, -100, -100, 0]);
+    expect(makeWay(rows, 5, 1)).toEqual([0, 0, 100, 100, 100, -300]);
+  });
+
+  it('makes way for a taller picture among the pictures only', () => {
+    const uneven = rows.map((row, at) => (at === 4 ? { ...row, bottom: 520 } : at > 4 ? { ...row, top: 530, bottom: 620 } : row));
+    expect(makeWay(uneven, 4, 1)).toEqual([0, 330, 30, 30, -300, 0]);
   });
 });

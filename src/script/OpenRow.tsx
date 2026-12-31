@@ -54,7 +54,7 @@ interface RowToolsProps {
 /** What can be done with the chosen row, in its corner. */
 export function RowTools({ writing, onWrite, onAdd, onRemove }: RowToolsProps) {
   const button = (icon: IconName, name: string, onClick: () => void) => (
-    <button type="button" aria-label={name} onClick={onClick}>
+    <button type="button" aria-label={name} data-removes={icon === 'remove' || undefined} onClick={onClick}>
       <Icon name={icon} size={18} />
     </button>
   );

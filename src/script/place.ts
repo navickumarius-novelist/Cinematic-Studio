@@ -47,24 +47,59 @@ export function scrollToShow(row: View, view: View, read: number): number {
   return Math.max(0, row.bottom + MARGIN - view.bottom);
 }
 
-interface CarriedOver extends View {
+export interface Placed extends View {
   at: number;
   kind: string;
 }
 
 /**
- * Where a carried row lands when it is let go at `y`: the place it goes below, or for a picture the
- * place of the picture it takes. Undefined where nothing would change.
+ * Where a carried row lands when it is let go: the place it goes below, or for a picture the place
+ * of the picture it takes. `rows` stand where they did before; `now` is where the carried one is.
+ * It passes another one when its edge reaches the middle of that. Undefined where nothing would change.
  */
-export function dropPlace(rows: readonly CarriedOver[], at: number, y: number): number | undefined {
+export function dropPlace(rows: readonly Placed[], at: number, now: View): number | undefined {
+  const middle = ({ top, bottom }: View) => (top + bottom) / 2;
   const carried = rows.findIndex((row) => row.at === at);
   if (rows[carried]?.kind === 'picture') {
     const pictures = rows.filter(({ kind }) => kind === 'picture');
-    const under = pictures.findLast(({ top }) => top <= y) ?? pictures[0];
-    return under?.at === at ? undefined : under?.at;
+    const up = pictures.find((other) => other.at < at && middle(other) > now.top);
+    return (up ?? pictures.findLast((other) => other.at > at && middle(other) <= now.bottom))?.at;
   }
-  let above = Math.max(0, rows.findLastIndex(({ top, bottom }) => (top + bottom) / 2 <= y));
+  const passed = (row: Placed) => row.at !== at && middle(row) <= (row.at < at ? now.top : now.bottom);
+  let above = Math.max(0, rows.findLastIndex(passed));
   // Nothing stands between a heading and its first picture.
   if (rows[above]?.kind === 'chapter' && rows[above + 1]?.kind === 'picture') above += 1;
   return above === carried || above === carried - 1 ? undefined : rows[above]?.at;
+}
+
+/** How far each row moves to make way, when the carried one is about to land at `onto`. */
+export function makeWay(rows: readonly Placed[], at: number, onto: number | undefined): number[] {
+  const order = rows.map((_, index) => index);
+  const carried = rows.findIndex((row) => row.at === at);
+  const target = rows.findIndex((row) => row.at === onto);
+  if (carried < 0 || target < 0) return rows.map(() => 0);
+
+  if (rows[carried]!.kind === 'picture') {
+    // Only the pictures change places among themselves.
+    const slots = order.filter((index) => rows[index]!.kind === 'picture');
+    const pictures = slots.filter((index) => index !== carried);
+    pictures.splice(slots.indexOf(target), 0, carried);
+    slots.forEach((slot, index) => {
+      order[slot] = pictures[index]!;
+    });
+  } else {
+    order.splice(carried, 1);
+    order.splice(order.indexOf(target) + 1, 0, carried);
+  }
+
+  const shifts = rows.map(() => 0);
+  let end = rows[0]!.top;
+  order.forEach((index, place) => {
+    const { top, bottom } = rows[index]!;
+    // The free space between two places stays what it was.
+    const start = end + (place > 0 ? rows[place]!.top - rows[place - 1]!.bottom : 0);
+    shifts[index] = start - top;
+    end = start + bottom - top;
+  });
+  return shifts;
 }
