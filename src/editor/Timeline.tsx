@@ -109,14 +109,12 @@ interface LabelProps {
 function Label({ row, name, add, expandable }: LabelProps) {
   return (
     <div className={`${row} ${css.label}`}>
-      {expandable ? (
+      {name}
+      {expandable && (
         <button type="button" className={css.expand} aria-label={`Expand ${name}`} {...notBuilt}>
           <Icon name="expand" size={8} />
         </button>
-      ) : (
-        <span className={css.expand} />
       )}
-      {name}
       <button type="button" className={css.add} aria-label={add} {...notBuilt}>
         +
       </button>
