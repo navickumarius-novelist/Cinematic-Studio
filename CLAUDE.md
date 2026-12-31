@@ -175,4 +175,5 @@ This is a personal project, separate from any employer.
 ## Keeping the record
 
 - **Issues and pull requests are the only record** of plans and decisions. No plan, status or notes files; they go stale. The README says what the project is and how to run it.
-- **This file holds the rules.** When Marius gives feedback that applies beyond the current work, propose the change here, on its own branch. Rewrite or merge rules instead of adding more, and keep the file under 200 lines.
+- **This file holds the rules.** When Marius gives feedback that applies beyond the current work, propose the change here, on its own branch. Rewrite or merge rules instead of adding more.
+- **Keep this file small.** Measure it at every session start and before adding to it. From 180 lines or 16 KB, tell Marius unasked: how big it is, and which part you suggest moving into a skill (`.claude/skills/<name>/SKILL.md`), and move it once he agrees. It never passes 200 lines or 18 KB. What is needed only for one kind of work moves out, such as steps or the details of one screen part; *Rules that always hold* stay. Each rule lives in one place, and one line here says when the skill must be opened.
