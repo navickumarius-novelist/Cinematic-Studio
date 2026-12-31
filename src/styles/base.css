@@ -1,0 +1,74 @@
+/* The one place for colours, type and sizes. Values come from the design spec, issue #1. */
+:root {
+  --ink: #121214;
+  --paper: #ffffff;
+  --paper-on-ink: #fbfbfc;
+  --line-soft: #eeeef0;
+  --line-tick: #c8c8ce;
+  --fill-neutral: #eeeef0;
+  --mint: #2fe0c8;
+  --mint-deep: #00917c;
+  --rose: #d9304f;
+  --music: #ffa552;
+  --music-deep: #b5651d;
+  --ambience: #3edbf0;
+  --ambience-deep: #0081a3;
+  --effects: #d4d4d8;
+  --effects-deep: #8a8a90;
+  --stage: #27303f;
+  --on-picture-quiet: rgb(255 255 255 / 0.75);
+  --on-picture-faint: rgb(255 255 255 / 0.35);
+  --picture-shade: rgb(0 0 0 / 0.78);
+
+  --text-small: 12px;
+  --text-label: 13px;
+  --text: 14px;
+  --text-title: 15px;
+  --text-subtitle: 18px;
+  --text-logo: 24px;
+
+  --hairline: 0.5px;
+  --sidebar: 200px;
+  --bar: 48px;
+  --control: 32px;
+  --menu-item: 36px;
+  --gutter: 44px;
+  /* Free space above the first menu item, and along the bottom of the window. */
+  --edge-space: 12px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--text) / 1.3 'IBM Plex Sans', system-ui, sans-serif;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--rose);
+  outline-offset: -2px;
+}

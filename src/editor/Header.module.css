@@ -1,0 +1,37 @@
+.header {
+  height: var(--bar);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  /* On the right, the same space as above and below the button. */
+  padding: 0 calc((var(--bar) - var(--control)) / 2) 0 var(--gutter);
+  border-bottom: var(--hairline) solid var(--ink);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-title);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.versions,
+.export {
+  height: var(--control);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.export {
+  padding: 0 14px;
+  border: var(--hairline) solid var(--ink);
+  background: var(--mint);
+  font-weight: 600;
+}

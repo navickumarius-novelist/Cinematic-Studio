@@ -1,0 +1,139 @@
+.stage {
+  flex: 1;
+  min-height: 0;
+  /* Tucked under the timeline: at some screen scalings rounding would leave a white line between them. */
+  margin-bottom: -1px;
+}
+
+/* The picture is as large as the free space allows and always keeps 16:9. */
+.fit {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.picture {
+  position: relative;
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--stage);
+  color: var(--paper);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Full screen fills the whole display, so the picture keeps its shape between bars instead. */
+.picture:fullscreen {
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+}
+
+.picture:fullscreen .image {
+  width: min(100vw, 100vh * 16 / 9);
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+.shade {
+  position: absolute;
+  inset: auto 0 0;
+  height: 120px;
+  background: linear-gradient(to top, var(--picture-shade), transparent);
+}
+
+.subtitle {
+  position: absolute;
+  inset: auto 0 66px;
+  margin: 0;
+  padding: 0 12px;
+  font-size: var(--text-subtitle);
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 1px 3px var(--picture-shade);
+}
+
+.controls {
+  position: absolute;
+  inset: auto 16px 8px;
+}
+
+.seek {
+  position: relative;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.segment {
+  height: 3px;
+  flex-basis: 0;
+  background: var(--on-picture-faint);
+}
+
+.played {
+  display: block;
+  height: 100%;
+  background: var(--paper);
+}
+
+.handle {
+  position: absolute;
+  width: 5px;
+  height: 11px;
+  margin-left: -2px;
+  background: var(--rose);
+}
+
+.buttons {
+  height: var(--control);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.buttons button {
+  width: var(--control);
+  height: var(--control);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.time {
+  flex: none;
+  color: var(--on-picture-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.time b {
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.quiet {
+  color: var(--on-picture-quiet);
+}
+
+.chapter {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space {
+  flex: 1;
+}

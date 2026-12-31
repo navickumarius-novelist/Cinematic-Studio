@@ -1,0 +1,219 @@
+.timeline {
+  position: relative;
+  flex: none;
+  display: flex;
+  background: var(--paper);
+  border-top: var(--hairline) solid var(--ink);
+  user-select: none;
+}
+
+.labels {
+  width: 120px;
+  flex: none;
+  /* On the column and not the timeline, so its line runs to the bottom of the window. */
+  padding-bottom: var(--edge-space);
+  border-right: var(--hairline) solid var(--ink);
+}
+
+.view {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.lanes {
+  position: relative;
+  /* Keeps the chapter lines, which sit at -1, behind the clips but above the page. */
+  z-index: 0;
+  min-width: 100%;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+/* Rows. The label column and the lanes use the same classes, so the two always line up. */
+.ruler,
+.shots,
+.track {
+  position: relative;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.ruler {
+  height: 18px;
+}
+
+.shots {
+  height: 40px;
+}
+
+.track {
+  height: 29px;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: var(--text-label);
+}
+
+.labels .ruler {
+  border-bottom: var(--hairline) solid var(--ink);
+}
+
+.expand {
+  flex: none;
+  display: flex;
+  padding: 6px;
+}
+
+.add {
+  width: 16px;
+  margin-left: auto;
+  line-height: 1;
+}
+
+.lanes .ruler {
+  background: linear-gradient(to right, var(--line-tick) 1px, transparent 1px) left bottom repeat-x;
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border-left: var(--hairline) solid var(--line-tick);
+  background: var(--paper);
+  font-size: var(--text-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.shot {
+  position: absolute;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  background: var(--fill-neutral);
+  border: var(--hairline) solid var(--ink);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.current {
+  z-index: 1;
+  border: 1px solid var(--rose);
+}
+
+.thumbnail {
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  flex: none;
+}
+
+.clip {
+  --edge: var(--ink);
+  position: absolute;
+  bottom: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 9px;
+  overflow: hidden;
+  border: var(--hairline) solid var(--ink);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
+.clip::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  border-right: var(--hairline) solid var(--ink);
+  background: var(--edge);
+}
+
+.clipName {
+  flex: none;
+}
+
+.wave {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: var(--edge);
+}
+
+.voice {
+  --edge: var(--mint-deep);
+  background: var(--mint);
+}
+
+.subtitle {
+  background: var(--fill-neutral);
+}
+
+.music {
+  --edge: var(--music-deep);
+  background: var(--music);
+}
+
+.ambience {
+  --edge: var(--ambience-deep);
+  background: var(--ambience);
+}
+
+.effect {
+  --edge: var(--effects-deep);
+  background: var(--effects);
+}
+
+.boundary {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  width: 1px;
+  background: var(--ink);
+}
+
+.flag {
+  position: absolute;
+  top: 0;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  padding: 0 5px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.playhead {
+  position: absolute;
+  /* Above everything, also the current shot, which is lifted over its neighbours. */
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--rose);
+  pointer-events: none;
+}
+
+.playhead::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  background: var(--rose);
+}

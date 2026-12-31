@@ -1,0 +1,45 @@
+.sidebar {
+  width: var(--sidebar);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--edge-space);
+  background: var(--ink);
+  color: var(--paper-on-ink);
+}
+
+.brand {
+  height: var(--bar);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: var(--edge-space);
+  border-bottom: 1px solid var(--paper);
+  font-weight: 600;
+}
+
+.logo {
+  width: var(--bar);
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mint);
+  color: var(--ink);
+  font-size: var(--text-logo);
+}
+
+.item {
+  height: var(--menu-item);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  text-align: left;
+}
+
+.space {
+  flex: 1;
+}
