@@ -13,10 +13,10 @@ interface State {
   /** The cinematic as last seen or changed here. */
   seen: Cinematic;
   past: Cinematic[];
-  /** The row being edited: its place in `listEntries`. */
+  /** The chosen row: its place in `listEntries`. */
   open?: number;
-  /** What is being written, letter by letter. All of it is undone at once. */
-  writing?: string;
+  /** The row whose words are being written. All of it is undone at once. */
+  writing?: number;
 }
 
 const rowAt = (cinematic: Cinematic, at: number) => {
@@ -24,7 +24,7 @@ const rowAt = (cinematic: Cinematic, at: number) => {
   return entry && JSON.stringify([entry.kind, { ...entry.item, start: 0, duration: 0 }]);
 };
 
-/** Editing one cinematic: which row is open, saving every change, and taking changes back. */
+/** Editing one cinematic: which row is chosen, saving every change, and taking changes back. */
 export function useEditing({ id, data }: Item) {
   const [state, setState] = useState<State>({ seen: data, past: [] });
 
@@ -41,15 +41,14 @@ export function useEditing({ id, data }: Item) {
     canUndo: past.length > 0,
     setOpen: (at: number | undefined) => setState({ ...state, open: at, writing: undefined }),
     /** Makes a change made with the rules in `edit.ts`. Undefined, a refusal, changes nothing. */
-    apply(edited: Edited | undefined, written?: 'words' | 'name') {
-      if (!edited || !studio.change(id, data, edited.cinematic, written !== undefined)) return;
-      const now = written && `${written} ${edited.at}`;
-      const goesOn = now !== undefined && now === writing;
+    apply(edited: Edited | undefined, written = false) {
+      if (!edited || !studio.change(id, data, edited.cinematic, written)) return;
+      const goesOn = written && writing === edited.at;
       setState({
         seen: edited.cinematic,
         past: goesOn ? past : [...past, data].slice(-UNDO),
         open: edited.at,
-        writing: now,
+        writing: written ? edited.at : undefined,
       });
     },
     undo() {

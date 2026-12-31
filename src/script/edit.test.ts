@@ -8,7 +8,7 @@ import {
   type Addable,
   type Edited,
   add,
-  move,
+  moveTo,
   remove,
   setSpeaker,
   setText,
@@ -225,7 +225,7 @@ describe('music and what follows it', () => {
   });
 
   it('stays together when the second one moves', () => {
-    const { cinematic } = done(move(two, find(two, '~Two'), 1));
+    const { cinematic } = done(moveTo(two, find(two, '~Two'), find(two, 'More words')));
     expect(ends(cinematic)[0]).toBeCloseTo(cinematic.music[1]!.start);
   });
 
@@ -236,47 +236,71 @@ describe('music and what follows it', () => {
 
   it('ends with the chapter it was moved into', () => {
     const before = write('One', '# Next', '~Theme', 'Two');
-    const { cinematic } = done(move(before, find(before, '~Theme'), -1));
+    const { cinematic } = done(moveTo(before, find(before, '~Theme'), find(before, 'One')));
     expect(ends(cinematic)[0]).toBeCloseTo(cinematic.chapters[1]!.start);
   });
 });
 
 describe('moving', () => {
-  it('takes a line past a picture into the next shot, and back', () => {
+  it('puts a line into another shot, and back', () => {
     const before = write('One', '[Sea]', 'Two');
-    const down = done(move(before, find(before, 'One'), 1));
+    const down = done(moveTo(before, find(before, 'One'), find(before, '[Sea]')));
     expect(script(down.cinematic)).toEqual(['# ', '[]', '[Sea]', 'One', 'Two']);
-    const up = done(move(down.cinematic, down.at, -1));
+    const up = done(moveTo(down.cinematic, down.at, 1));
     expect(script(up.cinematic)).toEqual(['# ', '[]', 'One', '[Sea]', 'Two']);
     expectSound(up.cinematic);
   });
 
   it('swaps cues that start together', () => {
     const before = write('~Theme', '=Sea', 'Words');
-    const { cinematic } = done(move(before, find(before, '=Sea'), -1));
+    const { cinematic } = done(moveTo(before, find(before, '=Sea'), 1));
     expect(script(cinematic).slice(2)).toEqual(['=Sea', '~Theme', 'Words']);
   });
 
-  it('crosses into another chapter', () => {
+  it('goes past several rows at once, both ways', () => {
+    const before = write('One', 'Two', 'Three');
+    const down = done(moveTo(before, find(before, 'One'), find(before, 'Three')));
+    expect(script(down.cinematic).slice(2)).toEqual(['Two', 'Three', 'One']);
+    const up = done(moveTo(down.cinematic, down.at, 1));
+    expect(script(up.cinematic).slice(2)).toEqual(['One', 'Two', 'Three']);
+  });
+
+  it('crosses into another chapter, also when dropped on its heading', () => {
     const before = write('One', '# Next', 'Two');
-    const { cinematic } = done(move(before, find(before, 'Two'), -1));
-    expect(script(cinematic)).toEqual(['# ', '[]', 'One', 'Two', '# Next', '[]']);
+    const up = done(moveTo(before, find(before, 'Two'), find(before, 'One')));
+    expect(script(up.cinematic)).toEqual(['# ', '[]', 'One', 'Two', '# Next', '[]']);
+    const down = done(moveTo(before, find(before, 'One'), find(before, '# Next')));
+    expect(script(down.cinematic)).toEqual(['# ', '[]', '# Next', '[]', 'One', 'Two']);
   });
 
-  it('stops at both ends, and leaves pictures and headings where they are', () => {
-    const before = write('One', '[Sea]', 'Two');
-    expect(move(before, find(before, 'One'), -1)).toBeUndefined();
-    expect(move(before, find(before, 'Two'), 1)).toBeUndefined();
-    expect(move(before, find(before, '[Sea]'), 1)).toBeUndefined();
-    expect(move(before, 0, 1)).toBeUndefined();
+  it('changes nothing when dropped where it was, and leaves headings alone', () => {
+    const before = write('One', 'Two');
+    const at = find(before, 'Two');
+    expect(moveTo(before, at, at)).toBeUndefined();
+    expect(moveTo(before, at, at - 1)).toBeUndefined();
+    expect(moveTo(before, 0, at)).toBeUndefined();
+    expect(moveTo(before, at, 99)).toBeUndefined();
+  });
+});
+
+describe('moving a picture', () => {
+  const before = write('[Sea]', '~Theme', 'One', '[Lamp]', 'Two that is a good deal longer to say', '# Next', '[Boat]', 'Three');
+  const rest = ({ lines, music, chapters, duration }: Cinematic) => ({ lines, music, chapters, duration });
+
+  it('changes the order of the pictures and nothing else', () => {
+    const { cinematic, at } = done(moveTo(before, find(before, '[Boat]'), find(before, '[Sea]')));
+    const pictures = (all: Cinematic) => all.shots.map(({ description }) => description).filter(Boolean);
+    expect(pictures(before)).toEqual(['Sea', 'Lamp', 'Boat']);
+    expect(pictures(cinematic)).toEqual(['Boat', 'Sea', 'Lamp']);
+    expect(rest(cinematic)).toEqual(rest(before));
+    expect(label(entries(cinematic)[at]!)).toBe('[Boat]');
+    expectSound(cinematic);
   });
 
-  it('goes past a whole line when the cues are not shown', () => {
-    const before = write('One', '!Knock', '[Sea]', '~Theme', 'Two', 'Three');
-    const { cinematic, at } = done(move(before, find(before, 'Two'), -1, true));
-    const lines = (all: Cinematic) => all.lines.map(({ text }) => text);
-    expect(lines(cinematic)).toEqual(['Two', 'One', 'Three']);
-    expect(lines(done(move(cinematic, at, 1, true)).cinematic)).toEqual(['One', 'Two', 'Three']);
+  it('takes the place of the picture whose words it is dropped on', () => {
+    const { cinematic } = done(moveTo(before, find(before, '[Sea]'), find(before, 'Three')));
+    expect(cinematic.shots.at(-1)?.description).toBe('Sea');
+    expect(moveTo(before, find(before, '[Sea]'), find(before, 'One'))).toBeUndefined();
   });
 });
 
@@ -337,10 +361,21 @@ describe('any edits one after another', () => {
         if (added !== 'chapter') expect(after).toEqual(before);
         now = named.cinematic;
       } else if (action === 1) {
-        const next = move(now, at, roll() < 0.5 ? 1 : -1);
+        const below = Math.floor(roll() * before.length);
+        const next = moveTo(now, at, below);
         if (!next) continue;
-        const without = (all: string[], index: number) => all.filter((_, i) => i !== index);
-        expect(without(script(next.cinematic), next.at!)).toEqual(without(before, at));
+        const after = script(next.cinematic);
+        if (kind === 'picture') {
+          const others = ({ shots, ...rest }: Cinematic) => [rest, shots.map(({ start }) => start)];
+          expect(others(next.cinematic)).toEqual(others(now));
+          expect([...after].sort()).toEqual([...before].sort());
+        } else {
+          const without = (all: string[], index: number) => all.filter((_, i) => i !== index);
+          expect(without(after, next.at!)).toEqual(without(before, at));
+          // On a heading it goes under the first picture of that chapter.
+          const target = entries(now)[below]!.kind === 'chapter' ? below + 1 : below;
+          expect(next.at).toBe(target < at ? target + 1 : target);
+        }
         expect(next.at).not.toBe(at);
         now = next.cinematic;
       } else if (action === 2) {

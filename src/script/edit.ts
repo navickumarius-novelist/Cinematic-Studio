@@ -141,10 +141,11 @@ function takeOut(board: Board, part: Part, row: BoardRow) {
 function edit(
   cinematic: Cinematic,
   at: number,
-  change: (board: Board, target: Target) => Target | 'none' | undefined,
+  change: (board: Board, target: Target, targets: Target[]) => Target | 'none' | undefined,
 ): Edited | undefined {
-  const { board, target } = takeApart(cinematic, at);
-  const next = target && change(board, target);
+  const { board, targets } = takeApart(cinematic);
+  const target = targets[at];
+  const next = target && change(board, target, targets);
   if (!next) return undefined;
   // Words that sound on over the next picture may now reach the first ones there.
   for (const part of board) {
@@ -254,52 +255,38 @@ export const add = (cinematic: Cinematic, at: number, kind: Addable) =>
     return { kind: 'row', part, row };
   });
 
-/** Where a row would stand one step up or down: past a row, or into the next picture. */
-function step(board: Board, part: Part, index: number, by: -1 | 1) {
-  const inside = index + by;
-  if (inside >= 0 && inside < part.rows.length) {
-    return { part, index: inside, passed: part.rows[inside]!.kind };
-  }
-  const other = board[board.indexOf(part) + by];
-  if (!other) return undefined;
-  const heading = (by > 0 ? other : part).chapter;
-  return { part: other, index: by > 0 ? 0 : other.rows.length, passed: heading ? 'chapter' : 'picture' };
-}
+/** Moves a row to right below another one, wherever that stands. A picture takes the place of the picture there. */
+export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
+  edit(cinematic, at, (board, target, targets) => {
+    const there = targets[below];
+    if (!there || target.kind === 'chapter') return undefined;
+    const { part } = target;
+    if (target.kind === 'picture') return movePicture(board, part, there.part);
 
-/**
- * Moves a line or a cue up or down. Past a picture it goes into the next one. `linesOnly` is for a
- * script shown without its cues: the row then moves until that can be seen.
- */
-export const move = (cinematic: Cinematic, at: number, by: -1 | 1, linesOnly = false) =>
-  edit(cinematic, at, (board, target) => {
-    if (target.kind !== 'row') return undefined;
-    const { part, row } = target;
-    let place = step(board, part, part.rows.indexOf(row), by);
-    while (place && linesOnly && place.passed !== 'line' && place.passed !== 'chapter') {
-      place = nextPlace(board, part, row, place, by);
-    }
-    if (!place) return undefined;
+    const { row } = target;
+    const from = part.rows.indexOf(row);
+    let index = there.kind === 'row' ? there.part.rows.indexOf(there.row) + 1 : 0;
+    // It leaves its own place first.
+    if (there.part === part && index > from) index -= 1;
+    if (there.part === part && index === from) return undefined;
     if ('end' in row) {
-      const until = chapterEnd(board, place.part);
+      const until = chapterEnd(board, there.part);
       if (until !== chapterEnd(board, part)) row.end = { part: until };
     }
     takeOut(board, part, row);
-    insert(board, place.part, place.index, row);
-    return { kind: 'row', part: place.part, row };
+    insert(board, there.part, index, row);
+    return { kind: 'row', part: there.part, row };
   });
 
-/** One more step, counted as if the row had already left the place it still stands in. */
-function nextPlace(
-  board: Board,
-  from: Part,
-  row: BoardRow,
-  { part, index }: { part: Part; index: number },
-  by: -1 | 1,
-) {
-  if (part === from) return step(board, part, index, by);
-  const beside = part.rows[by > 0 ? index : index - 1];
-  if (beside && beside !== row) return { part, index: index + by, passed: beside.kind };
-  return step(board, part, by > 0 ? part.rows.length : -1, by);
+/** Only the pictures change places. The words and sounds stay as they are, and so does all timing. */
+function movePicture(board: Board, from: Part, to: Part): Target | undefined {
+  if (from === to) return undefined;
+  const shots = board.map(({ shot }) => shot);
+  shots.splice(board.indexOf(to), 0, ...shots.splice(board.indexOf(from), 1));
+  board.forEach((part, index) => {
+    part.shot = shots[index]!;
+  });
+  return { kind: 'picture', part: to };
 }
 
 /** Removes a row. What stood under a removed picture goes under the one before it. */

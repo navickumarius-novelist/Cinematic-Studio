@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
+import { Icon, type IconName } from '../parts/Icon';
 import css from './PhoneScript.module.css';
-import { NARRATOR } from './edit';
 
 /** Where the cursor goes when a row opens: a place in its words. Missing means the end. */
 export type Cursor = { at?: number };
@@ -19,7 +19,7 @@ interface WordsFieldProps {
 export function WordsField({ value, hint, cursor, single = false, onChange }: WordsFieldProps) {
   const field = useRef<HTMLTextAreaElement>(null);
 
-  // A new `cursor` stands for a new row, or for one that moved: then the keyboard has to stay open.
+  // A new `cursor` stands for another row, or for one gone back to: then the keyboard has to open.
   useLayoutEffect(() => {
     const element = field.current;
     if (!element) return;
@@ -43,53 +43,33 @@ export function WordsField({ value, hint, cursor, single = false, onChange }: Wo
   );
 }
 
-const NEW = 'new character';
-const MAX_SPEAKER = 60;
-
-interface SpeakerFieldProps {
-  speaker: string;
-  speakers: string[];
-  onChange: (speaker: string) => void;
-  /** Takes a new name letter by letter, so it is kept whatever is tapped next. */
-  onName: (speaker: string) => void;
-  onNamed: () => void;
+interface RowToolsProps {
+  writing: boolean;
+  onWrite: () => void;
+  onAdd: () => void;
+  /** Missing where the row cannot be removed. */
+  onRemove?: () => void;
 }
 
-/** The name above the open line. Tapping it offers the others, and a new one. */
-export function SpeakerField({ speaker, speakers, onChange, onName, onNamed }: SpeakerFieldProps) {
-  /** Who said the line before a new character is named. */
-  const [before, setBefore] = useState<string>();
-  const look = `${css.speaker} ${speaker === NARRATOR ? css.narrator : ''}`;
-
-  if (before !== undefined) {
-    return (
-      <input
-        className={css.newSpeaker}
-        aria-label="Name of the new character"
-        placeholder="Name"
-        maxLength={MAX_SPEAKER}
-        autoFocus
-        onChange={({ target }) => onName(target.value.trim() || before)}
-        onBlur={() => setBefore(undefined)}
-        onKeyDown={({ key }) => {
-          if (key !== 'Enter') return;
-          setBefore(undefined);
-          onNamed();
-        }}
-      />
-    );
-  }
+/** What can be done with the chosen row, in its corner. */
+export function RowTools({ writing, onWrite, onAdd, onRemove }: RowToolsProps) {
+  const button = (icon: IconName, name: string, onClick: () => void) => (
+    <button type="button" aria-label={name} onClick={onClick}>
+      <Icon name={icon} size={18} />
+    </button>
+  );
   return (
-    <select
-      className={look}
-      aria-label="Character"
-      value={speaker}
-      onChange={({ target }) => (target.value === NEW ? setBefore(speaker) : onChange(target.value))}
+    <div
+      className={css.tools}
+      role="toolbar"
+      aria-label="This row"
+      // The words keep the cursor, so an open keyboard stays open.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => event.stopPropagation()}
     >
-      {speakers.map((name) => (
-        <option key={name}>{name}</option>
-      ))}
-      <option value={NEW}>New character…</option>
-    </select>
+      {writing ? button('check', 'Done writing', onWrite) : button('edit', 'Write', onWrite)}
+      {button('plus', 'Add below', onAdd)}
+      {onRemove && button('remove', 'Remove', onRemove)}
+    </div>
   );
 }

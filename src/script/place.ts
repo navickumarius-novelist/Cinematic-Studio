@@ -46,3 +46,25 @@ export function scrollToShow(row: View, view: View, read: number): number {
   if (row.top < view.top + MARGIN) return row.top - view.top - MARGIN;
   return Math.max(0, row.bottom + MARGIN - view.bottom);
 }
+
+interface CarriedOver extends View {
+  at: number;
+  kind: string;
+}
+
+/**
+ * Where a carried row lands when it is let go at `y`: the place it goes below, or for a picture the
+ * place of the picture it takes. Undefined where nothing would change.
+ */
+export function dropPlace(rows: readonly CarriedOver[], at: number, y: number): number | undefined {
+  const carried = rows.findIndex((row) => row.at === at);
+  if (rows[carried]?.kind === 'picture') {
+    const pictures = rows.filter(({ kind }) => kind === 'picture');
+    const under = pictures.findLast(({ top }) => top <= y) ?? pictures[0];
+    return under?.at === at ? undefined : under?.at;
+  }
+  let above = Math.max(0, rows.findLastIndex(({ top, bottom }) => (top + bottom) / 2 <= y));
+  // Nothing stands between a heading and its first picture.
+  if (rows[above]?.kind === 'chapter' && rows[above + 1]?.kind === 'picture') above += 1;
+  return above === carried || above === carried - 1 ? undefined : rows[above]?.at;
+}

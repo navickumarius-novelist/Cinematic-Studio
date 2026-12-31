@@ -1,0 +1,59 @@
+.around {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 var(--covered, 0);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 8px var(--phone-gutter) var(--phone-gutter);
+}
+
+.menu {
+  min-width: 176px;
+  max-height: 100%;
+  padding: 4px 0;
+  overflow-y: auto;
+  border: var(--hairline) solid var(--ink);
+  background: var(--paper);
+  box-shadow: var(--window-shadow);
+}
+
+.menu button {
+  width: 100%;
+  height: var(--touch);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+}
+
+.swatch {
+  width: 8px;
+  height: 16px;
+  border: var(--hairline) solid var(--ink);
+}
+
+.line {
+  background: var(--mint);
+}
+
+.pause {
+  background: var(--fill-neutral);
+}
+
+.picture,
+.chapter {
+  background: var(--ink);
+}
+
+.music {
+  background: var(--music);
+}
+
+.ambience {
+  background: var(--ambience);
+}
+
+.effect {
+  background: var(--effects);
+}

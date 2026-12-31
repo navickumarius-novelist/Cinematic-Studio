@@ -1,4 +1,8 @@
 .script {
+  /* There is no side menu here for a window to stand beside. */
+  --sidebar: 0px;
+
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -7,11 +11,8 @@
   overflow-wrap: anywhere;
 }
 
-/* While a row is open the script takes only what the keyboard leaves free. */
-.editing {
-  position: fixed;
-  right: 0;
-  left: 0;
+/* The page makes room for the keyboard. Where the browser moves it instead, `top` moves it back. */
+.writing {
   container-type: size;
 }
 
@@ -81,15 +82,31 @@
   line-height: 1.2;
 }
 
-.undo {
+.actions {
+  display: flex;
+}
+
+.actions button {
   width: var(--touch);
   height: var(--touch);
   display: grid;
   place-items: center;
 }
 
-.undo:disabled {
+.actions button:disabled {
   opacity: 0.3;
+}
+
+.actions span {
+  width: var(--control);
+  height: var(--control);
+  display: grid;
+  place-items: center;
+}
+
+.actions [aria-pressed='true'] span {
+  background: var(--mint);
+  color: var(--ink);
 }
 
 /* Two lines are what the bar has room for. */
@@ -108,7 +125,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 var(--phone-gutter);
+  padding: 0 var(--phone-gutter) 0 8px;
   font-size: var(--text);
 }
 
@@ -163,7 +180,25 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  padding-bottom: var(--covered, 0);
   overflow: hidden auto;
+}
+
+/* Room to scroll the last row out from under the round button. */
+.editable::after {
+  height: 88px;
+  display: block;
+  content: '';
+}
+
+/* A held finger carries the row, it does not select its words. */
+.editable {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.editable textarea {
+  user-select: text;
 }
 
 .heading {
@@ -219,8 +254,7 @@
 }
 
 /* "You are here." */
-.rows [data-open]::after,
-.heading[data-open]::after {
+[data-open]::after {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -232,6 +266,84 @@
 
 .heading[data-open]::after {
   left: 0;
+}
+
+.rows [data-carried] {
+  z-index: 1;
+  outline: 2px solid var(--ink);
+  box-shadow: var(--window-shadow);
+}
+
+.line[data-carried] {
+  background: var(--paper);
+}
+
+.picture[data-carried] {
+  outline-color: var(--rose);
+}
+
+/* Where the carried row lands: below this one. */
+[data-onto]::before {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 4px;
+  background: var(--rose);
+  content: '';
+}
+
+/* A carried picture takes the place of this one. */
+.view:has(.picture[data-carried]) [data-onto]::before {
+  top: 0;
+  bottom: 0;
+  height: auto;
+  border: 4px solid var(--rose);
+  background: none;
+}
+
+/* In the corner, beside the label, so nothing moves when a row is chosen. */
+.tools {
+  position: absolute;
+  z-index: 1;
+  top: -10px;
+  right: 0;
+  display: flex;
+}
+
+.tools button {
+  width: 42px;
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+}
+
+.heading .tools {
+  top: calc(50% - var(--touch) / 2);
+}
+
+.heading[data-open] .range {
+  visibility: hidden;
+}
+
+[data-open] .label {
+  padding-right: 122px;
+}
+
+.add {
+  position: absolute;
+  z-index: 1;
+  right: var(--phone-gutter);
+  bottom: var(--phone-gutter);
+  width: var(--round);
+  height: var(--round);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--ink);
+  box-shadow: var(--window-shadow);
 }
 
 .cue {
@@ -332,44 +444,23 @@
   color: var(--text-muted-on-ink);
 }
 
-.speaker,
-.newSpeaker {
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: inherit;
+/* As tall as the name alone, so nothing moves, but easier to hit. */
+.speaker {
+  position: relative;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font: inherit;
   letter-spacing: inherit;
+  text-align: left;
   text-transform: inherit;
 }
 
-.speaker {
-  max-width: 100%;
-  height: 32px;
-  /* As wide as the name, which starts where the words below it do. */
-  margin-left: -4px;
-  field-sizing: content;
-}
-
-.speaker.narrator {
-  margin-left: 0;
-}
-
-.speaker option {
-  background: var(--paper);
-  color: var(--ink);
-}
-
-/* Smaller letters would make some phones zoom in. */
-.newSpeaker {
-  width: 100%;
-  height: 32px;
-  padding: 0;
-  border-bottom: var(--hairline) solid var(--ink);
-  outline: none;
-  font-size: var(--text-phone);
-  letter-spacing: normal;
-  text-transform: none;
+.speaker::before {
+  position: absolute;
+  inset: -14px -12px -8px;
+  content: '';
 }
 
 .notMade {
@@ -426,7 +517,7 @@
     grid-template: var(--phone-bar) auto / var(--touch) minmax(0, 1fr) auto auto auto;
   }
 
-  .undo {
+  .actions {
     grid-area: 1 / 4;
   }
 
@@ -440,15 +531,9 @@
   }
 }
 
-/* The keyboard leaves little: first the chapters make room for the words, then the whole top. */
+/* The keyboard leaves little: the chapters make room for the words. */
 @container (max-height: 340px) {
   .numbers {
-    display: none;
-  }
-}
-
-@container (max-height: 220px) {
-  .top {
     display: none;
   }
 }

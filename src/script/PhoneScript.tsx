@@ -1,6 +1,6 @@
-import { type MouseEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type MouseEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { isNotMade, type Span } from '../data/cinematic';
+import { type Cinematic, isNotMade, type Span } from '../data/cinematic';
 import { ConflictWindow } from '../library/ConflictWindow';
 import { ALL_CINEMATICS } from '../lib/address';
 import { formatClock } from '../lib/time';
@@ -9,15 +9,17 @@ import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { SaveStatus } from '../parts/SaveStatus';
 import { ShotPicture } from '../parts/ShotPicture';
-import type { Item } from '../saving/studio';
-import { EditBar } from './EditBar';
-import { type Cursor, SpeakerField, WordsField } from './OpenRow';
+import { type Item, sameContent } from '../saving/studio';
+import { AddMenu } from './AddMenu';
+import { type Cursor, RowTools, WordsField } from './OpenRow';
+import { RemoveWindow } from './RemoveWindow';
+import { SpeakerWindow } from './SpeakerWindow';
 import {
   type Addable,
   type Edited,
   NARRATOR,
   add,
-  move,
+  moveTo,
   remove,
   setSpeaker,
   setText,
@@ -26,15 +28,23 @@ import {
 import css from './PhoneScript.module.css';
 import { rowBeingRead, scrollToShow, sectionOnScreen } from './place';
 import { type Entry, type Row, type Scene, listEntries, toScript } from './script';
+import { type Carry, KIND, PLACE, useCarry } from './useCarry';
 import { useEditing } from './useEditing';
 
 /** What stays on screen whether or not the cues are shown. */
 const STAYS = 'data-stays';
 
-/** Marks the row being edited. */
+/** Marks the chosen row. */
 const OPEN = 'data-open';
 
-/** The whole script on a phone: layout F in issue #1, written right in the text as agreed in #8. */
+/** What is being asked, and about which place in `listEntries`. */
+type Question =
+  | { about: 'kind'; below: number }
+  | { about: 'speaker'; below: number }
+  | { about: 'speaker'; at: number }
+  | { about: 'removing'; at: number };
+
+/** The whole script on a phone: layout F in issue #1, changed in an edit mode as agreed in #8. */
 export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
   const cinematic = item.data;
   const scenes = useMemo(() => toScript(cinematic), [cinematic]);
@@ -48,40 +58,89 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
   const reading = useRef<{ row: Element; top: number }>(undefined);
 
   const { open, setOpen, canUndo, undo, apply } = useEditing(item);
+  const [editing, setEditing] = useState(false);
+  /** Whether the words of the chosen row are being written, or it is only chosen. */
+  const [typing, setTyping] = useState(false);
   const [cursor, setCursor] = useState<Cursor>({});
   const [settling, setSettling] = useState(false);
-  const area = useVisibleArea();
-  const editing = open !== undefined;
-  const opened = editing ? listEntries(scenes)[open] : undefined;
+  const [asked, setAsked] = useState<{ question: Question; seen: Cinematic }>();
+  const ask = (question: Question) => setAsked({ question, seen: cinematic });
+  // A question names a row by its place. After a change from another device that can be another row.
+  const question = asked && sameContent(asked.seen, cinematic) ? asked.question : undefined;
 
-  const openRow = (at: number, event: MouseEvent) => {
-    setCursor({ at: tappedLetter(event) });
+  const entries = listEntries(scenes);
+  const opened = open === undefined ? undefined : entries[open];
+  const writing = typing && opened !== undefined;
+  const area = useVisibleArea();
+  // Where the browser lays the keyboard over the page, instead of making room for it.
+  const covered = writing && area ? Math.max(0, window.innerHeight - area.height) : 0;
+
+  const choose = (at: number | undefined) => {
+    setTyping(false);
     setOpen(at);
   };
-  /** Keeps the cursor among the words of a row that moves, and puts it into one that is new. */
-  const change = (edited: Edited | undefined, moved = false) => {
-    const field = document.activeElement;
-    setCursor({ at: moved && field instanceof HTMLTextAreaElement ? field.selectionStart : undefined });
+  const write = (at: number, letter?: number) => {
+    setCursor({ at: letter });
+    setTyping(true);
+    if (at !== open) setOpen(at);
+  };
+  const tapRow = (at: number, event: MouseEvent) =>
+    at === open ? write(at, tappedLetter(event)) : choose(at);
+  const toggleEditing = () => {
+    choose(undefined);
+    setEditing(!editing);
+  };
+  /** Goes on writing in a row that is new. */
+  const start = (edited: Edited | undefined) => {
+    if (!edited) return;
     apply(edited);
+    setCursor({});
+    setTyping(true);
   };
-  const addBelow = (kind: Addable) => {
-    if (open === undefined) return;
-    if (kind !== 'line' && kind !== 'chapter') setCues(true);
-    change(add(cinematic, open, kind));
-  };
-  const moved = (by: -1 | 1) => (open === undefined ? undefined : move(cinematic, open, by, !cues));
-  const [up, down] = [moved(-1), moved(1)];
-  const without = editing ? remove(cinematic, open) : undefined;
 
-  // The row being edited always stays above the bar and the keyboard.
+  const { carry, hand } = useCarry(view, editing, (at, onto) => {
+    setTyping(false);
+    const moved = moveTo(cinematic, at, onto);
+    if (moved) apply(moved);
+    else setOpen(at);
+  });
+
+  /** Without a chosen row it goes below the last one on screen. */
+  const addHere = () => {
+    const screen = view.current?.getBoundingClientRect();
+    const rows = [...(view.current?.querySelectorAll(`[${PLACE}]`) ?? [])];
+    const seen = rows.findLast((row) => screen && row.getBoundingClientRect().bottom <= screen.bottom);
+    const below = open ?? Number((seen ?? rows[0])?.getAttribute(PLACE) ?? entries.length - 1);
+    ask({ about: 'kind', below });
+  };
+  const addBelow = (below: number, kind: Addable) => {
+    setAsked(undefined);
+    if (kind === 'line') return ask({ about: 'speaker', below });
+    if (kind !== 'chapter') setCues(true);
+    start(add(cinematic, below, kind));
+  };
+  const addLine = (below: number, speaker: string) => {
+    setAsked(undefined);
+    const line = add(cinematic, below, 'line');
+    if (line?.at !== undefined) start(setSpeaker(line.cinematic, line.at, speaker));
+  };
+  const recast = (at: number, speaker: string) => {
+    setAsked(undefined);
+    apply(setSpeaker(cinematic, at, speaker));
+    if (writing) setCursor({});
+  };
+  const without = (at: number) => remove(cinematic, at);
+
+  // The words being written always stay above the keyboard. Otherwise nothing scrolls by itself.
   useLayoutEffect(() => {
     const element = view.current;
     const row = element?.querySelector(`[${OPEN}]`);
-    if (!element || !row) return;
+    if (!writing || !element || !row) return;
     const field = row.querySelector('textarea');
     const read = field ? field.selectionEnd / Math.max(1, field.value.length) : 0;
-    element.scrollTop += scrollToShow(row.getBoundingClientRect(), element.getBoundingClientRect(), read);
-  }, [open, cinematic, area?.height]);
+    const { top, bottom } = element.getBoundingClientRect();
+    element.scrollTop += scrollToShow(row.getBoundingClientRect(), { top, bottom: bottom - covered }, read);
+  }, [writing, open, cinematic, area?.height, covered]);
 
   const findCurrent = () => {
     const element = view.current;
@@ -103,7 +162,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
   const toggleCues = () => {
     const element = view.current;
     if (!element) return;
-    setOpen(undefined);
+    choose(undefined);
     const rows = [...element.querySelectorAll(`[${STAYS}]`)];
     const tops = rows.map((row) => row.getBoundingClientRect().top);
     const index = rowBeingRead(tops, element.getBoundingClientRect());
@@ -133,12 +192,11 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
     strip.scrollLeft = number.offsetLeft - (strip.clientWidth - number.offsetWidth) / 2;
   }, [current, scenes]);
 
-  const speakers = [...new Set([NARRATOR, ...cinematic.lines.map(({ speaker }) => speaker)])];
   const calm = safe && (item.state === 'saved' || item.state === 'saving');
   return (
     <div
-      className={`${css.script} ${editing ? css.editing : ''}`}
-      style={editing && area ? { top: area.top, height: area.height } : undefined}
+      className={`${css.script} ${writing ? css.writing : ''}`}
+      style={writing ? { top: area?.top, '--covered': `${covered}px` } as CSSProperties : undefined}
     >
       <header className={css.top}>
         <a href={ALL_CINEMATICS} className={css.back} aria-label="All cinematics">
@@ -157,9 +215,18 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
           )}
         </div>
         {!item.sample && (
-          <button type="button" className={css.undo} aria-label="Undo" disabled={!canUndo} onClick={undo}>
-            <Icon name="undo" size={17} />
-          </button>
+          <div className={css.actions}>
+            <button type="button" aria-label="Undo" disabled={!canUndo} onClick={undo}>
+              <Icon name="undo" size={17} />
+            </button>
+            {scenes.length > 0 && (
+              <button type="button" aria-label="Edit" aria-pressed={editing} onClick={toggleEditing}>
+                <span>
+                  <Icon name={editing ? 'check' : 'edit'} size={17} />
+                </span>
+              </button>
+            )}
+          </div>
         )}
         {scenes.length > 0 && (
           <button type="button" className={css.cues} aria-pressed={cues} onClick={toggleCues}>
@@ -186,34 +253,40 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
         )}
       </header>
       {scenes.length > 0 ? (
-        <main className={css.view} ref={view} onScroll={findCurrent}>
+        <main
+          className={`${css.view} ${editing ? css.editable : ''}`}
+          ref={view}
+          onScroll={findCurrent}
+          {...hand}
+        >
           {scenes.map((scene, index) => (
             <SceneRows
               key={scene.number ?? 'before'}
               scene={scene}
               cues={cues}
               first={listEntries(scenes.slice(0, index)).length}
-              open={open}
-              onOpen={item.sample ? undefined : openRow}
-              field={(entry, at) => ({
-                words: (
+              open={editing ? open : undefined}
+              carry={carry}
+              onTap={editing ? tapRow : undefined}
+              chosen={(entry, at) => ({
+                words: writing && (
                   <WordsField
                     value={wordsOf(entry)}
                     hint={hints[entry.kind]}
                     cursor={cursor}
                     single={entry.kind === 'chapter'}
-                    onChange={(text) => apply(setText(cinematic, at, text), 'words')}
+                    onChange={(text) => apply(setText(cinematic, at, text), true)}
                   />
                 ),
-                speaker: entry.kind === 'line' && (
-                  <SpeakerField
-                    speaker={entry.item.speaker}
-                    speakers={speakers}
-                    onChange={(speaker) => change(setSpeaker(cinematic, at, speaker), true)}
-                    onName={(speaker) => apply(setSpeaker(cinematic, at, speaker), 'name')}
-                    onNamed={() => setCursor({})}
+                tools: (
+                  <RowTools
+                    writing={writing}
+                    onWrite={() => (writing ? setTyping(false) : write(at))}
+                    onAdd={() => ask({ about: 'kind', below: at })}
+                    onRemove={without(at) && (() => ask({ about: 'removing', at }))}
                   />
                 ),
+                onSpeaker: () => ask({ about: 'speaker', at }),
               })}
             />
           ))}
@@ -225,19 +298,42 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
         <main className={css.empty}>
           <h2>This script is empty</h2>
           <p>Write the first line here. Pictures, sounds and more chapters can be added as you go.</p>
-          <Button main onClick={() => change(startScript(cinematic))}>
+          <Button main onClick={() => {
+              setEditing(true);
+              start(startScript(cinematic));
+            }}>
             Start writing
           </Button>
         </main>
       )}
-      {opened && (
-        <EditBar
-          key={open}
-          onAdd={addBelow}
-          onUp={up && (() => change(up, true))}
-          onDown={down && (() => change(down, true))}
-          onRemove={without && (() => change(without))}
-          onDone={() => setOpen(undefined)}
+      {editing && scenes.length > 0 && !writing && !question && !carry && (
+        <button type="button" className={css.add} aria-label="Add" onClick={addHere}>
+          <Icon name="plus" size={22} />
+        </button>
+      )}
+      {question?.about === 'kind' && (
+        <AddMenu onAdd={(kind) => addBelow(question.below, kind)} onClose={() => setAsked(undefined)} />
+      )}
+      {question?.about === 'speaker' && (
+        <SpeakerWindow
+          lines={cinematic.lines}
+          speaker={'at' in question ? speakerOf(entries[question.at]) : undefined}
+          onPick={(speaker) =>
+            'at' in question ? recast(question.at, speaker) : addLine(question.below, speaker)
+          }
+          onClose={() => setAsked(undefined)}
+        />
+      )}
+      {question?.about === 'removing' && entries[question.at] && (
+        <RemoveWindow
+          kind={entries[question.at]!.kind}
+          words={wordsOf(entries[question.at]!)}
+          onRemove={() => {
+            setAsked(undefined);
+            setTyping(false);
+            apply(without(question.at));
+          }}
+          onClose={() => setAsked(undefined)}
         />
       )}
       {settling && <ConflictWindow item={item} onClose={() => setSettling(false)} />}
@@ -277,9 +373,14 @@ function wordsOf({ kind, item }: Entry): string {
   return kind === 'line' || kind === 'pause' ? item.text : item.name;
 }
 
-interface Field {
+const speakerOf = (entry: Entry | undefined) => (entry?.kind === 'line' ? entry.item.speaker : undefined);
+
+/** What the chosen row shows besides itself. */
+interface Chosen {
+  /** Missing while the words are only read. */
   words: ReactNode;
-  speaker?: ReactNode;
+  tools: ReactNode;
+  onSpeaker: () => void;
 }
 
 interface SceneRowsProps {
@@ -288,35 +389,45 @@ interface SceneRowsProps {
   /** Where in the whole script this scene begins. */
   first: number;
   open: number | undefined;
-  /** Missing when the script is only for reading. */
-  onOpen?: (at: number, event: MouseEvent) => void;
-  field: (entry: Entry, at: number) => Field;
+  carry: Carry | undefined;
+  /** Missing while the script is only read. */
+  onTap?: (at: number, event: MouseEvent) => void;
+  chosen: (entry: Entry, at: number) => Chosen;
 }
 
-function SceneRows({ scene, cues, first, open, onOpen, field }: SceneRowsProps) {
+function SceneRows({ scene, cues, first, open, carry, onTap, chosen }: SceneRowsProps) {
   const { chapter, number, rows } = scene;
   const firstRow = first + (chapter ? 1 : 0);
   const shown = rows
     .map((row, index) => ({ row, at: firstRow + index }))
     .filter(({ row }) => cues || row.kind === 'line');
-  const how = (entry: Entry, at: number) => ({
-    field: at === open ? field(entry, at) : undefined,
-    onOpen: onOpen && at !== open ? (event: MouseEvent) => onOpen(at, event) : undefined,
+  const how = (entry: Entry, at: number): RowProps => ({
+    chosen: at === open ? chosen(entry, at) : undefined,
+    onTap: onTap && ((event) => onTap(at, event)),
+    marks: {
+      [PLACE]: at,
+      [KIND]: entry.kind,
+      [OPEN]: at === open || undefined,
+      [STAYS]: entry.kind === 'line' || entry.kind === 'chapter' || undefined,
+      'data-carried': at === carry?.at || undefined,
+      'data-onto': at === carry?.onto || undefined,
+    },
   });
   const heading = chapter && how({ kind: 'chapter', item: chapter }, first);
   return (
     <section>
       {chapter && heading && (
-        <div className={css.heading} {...{ [STAYS]: true }} {...openMark(heading.field)} onClick={heading.onOpen}>
+        <div className={css.heading} {...heading.marks} onClick={heading.onTap}>
           <span className={css.number}>{number}</span>
           <h2>
-            {heading.field?.words ?? (
-              <Tappable onOpen={heading.onOpen}>
+            {heading.chosen?.words || (
+              <Tappable onTap={heading.onTap}>
                 <span className={chapter.title ? css.text : css.hint}>{chapter.title || hints.chapter}</span>
               </Tappable>
             )}
           </h2>
           <span className={css.range}>{range(chapter)}</span>
+          {heading.chosen?.tools}
         </div>
       )}
       {shown.length > 0 && (
@@ -330,27 +441,46 @@ function SceneRows({ scene, cues, first, open, onOpen, field }: SceneRowsProps) 
   );
 }
 
-const openMark = (field: Field | undefined) => (field ? { [OPEN]: true } : {});
-
-interface ScriptRowProps {
-  row: Row;
-  field?: Field;
-  onOpen?: (event: MouseEvent) => void;
+interface RowProps {
+  /** Set on the chosen row. */
+  chosen?: Chosen;
+  onTap?: (event: MouseEvent) => void;
+  marks: Record<string, unknown>;
 }
 
-function ScriptRow({ row, field, onOpen }: ScriptRowProps) {
-  const common = { ...openMark(field), onClick: onOpen };
+function ScriptRow({ row, chosen, onTap, marks }: RowProps & { row: Row }) {
+  const common = { ...marks, onClick: onTap };
   const words = (label: ReactNode, empty = hints[row.kind]) => (
-    <Words label={label} empty={empty} field={field?.words} onOpen={onOpen}>
-      {wordsOf(row)}
-    </Words>
+    <>
+      <Words label={label} empty={empty} field={chosen?.words} onTap={onTap}>
+        {wordsOf(row)}
+      </Words>
+      {chosen?.tools}
+    </>
   );
   if (row.kind === 'line') {
     const { speaker } = row.item;
-    const narrator = speaker === NARRATOR ? css.narrator : '';
+    const name = <span className={speaker === NARRATOR ? css.narrator : ''}>{speaker}</span>;
     return (
-      <div className={css.line} {...{ [STAYS]: true }} {...common}>
-        {words(field?.speaker ?? <span className={narrator}>{speaker}</span>)}
+      <div className={css.line} {...common}>
+        {words(
+          chosen ? (
+            <button
+              type="button"
+              className={css.speaker}
+              aria-label={`Character: ${speaker}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                chosen.onSpeaker();
+              }}
+            >
+              {name}
+              <Icon name="more" size={12} />
+            </button>
+          ) : (
+            name
+          ),
+        )}
       </div>
     );
   }
@@ -362,7 +492,7 @@ function ScriptRow({ row, field, onOpen }: ScriptRowProps) {
         {words(
           <>
             {`Picture ${id}`}
-            {isNotMade(palette) && <span className={css.notMade}>Not generated yet</span>}
+            {isNotMade(palette) && !chosen && <span className={css.notMade}>Not generated yet</span>}
           </>,
           range(row.item),
         )}
@@ -381,30 +511,27 @@ interface WordsProps {
   /** Shown while nothing is written. */
   empty: string;
   field?: ReactNode;
-  onOpen?: (event: MouseEvent) => void;
+  onTap?: (event: MouseEvent) => void;
   children: string;
 }
 
-function Words({ label, empty, field, onOpen, children }: WordsProps) {
-  if (field) {
-    return (
-      <div className={css.words}>
-        <div className={css.label}>{label}</div>
-        {field}
-      </div>
-    );
-  }
+/** The label stands beside the words and not among them, because it can be a button itself. */
+function Words({ label, empty, field, onTap, children }: WordsProps) {
   return (
-    <Tappable onOpen={onOpen}>
-      <span className={css.label}>{label}</span>
-      <span className={children ? css.text : `${css.text} ${css.hint}`}>{children || empty}</span>
-    </Tappable>
+    <div className={css.words}>
+      <div className={css.label}>{label}</div>
+      {field || (
+        <Tappable onTap={onTap}>
+          <span className={children ? css.text : `${css.text} ${css.hint}`}>{children || empty}</span>
+        </Tappable>
+      )}
+    </div>
   );
 }
 
-/** Words that open for editing. The tap itself is taken by the whole row around them. */
-function Tappable({ onOpen, children }: { onOpen?: unknown; children: ReactNode }) {
-  return onOpen ? (
+/** Words that can be chosen. The tap itself is taken by the whole row around them. */
+function Tappable({ onTap, children }: { onTap?: unknown; children: ReactNode }) {
+  return onTap ? (
     <button type="button" className={css.words}>
       {children}
     </button>

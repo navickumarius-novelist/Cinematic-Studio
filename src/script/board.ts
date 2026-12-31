@@ -59,15 +59,15 @@ export const newPart = (chapterTitle?: string): Part => ({
   rows: [],
 });
 
-/** `at` is a place in `listEntries`; `target` is what stands there. */
-export function takeApart(cinematic: Cinematic, at?: number): { board: Board; target?: Target } {
+/** `targets` is what stands at each place in `listEntries`. */
+export function takeApart(cinematic: Cinematic): { board: Board; targets: Target[] } {
   const board: Board = [];
-  let target: Target | undefined;
+  const targets: Target[] = [];
   let chapter: Chapter | undefined;
   let chapterIndex = -1;
   const begin = (shot: Shot) => {
     const part: Part = { chapter, shot, duration: shot.duration, rows: [] };
-    if (chapter && chapterIndex === at) target = { kind: 'chapter', part };
+    if (chapter) targets[chapterIndex] = { kind: 'chapter', part };
     chapter = undefined;
     board.push(part);
     return part;
@@ -84,7 +84,7 @@ export function takeApart(cinematic: Cinematic, at?: number): { board: Board; ta
     }
     if (entry.kind === 'picture') {
       const part = begin(entry.item);
-      if (index === at) target = { kind: 'picture', part };
+      targets[index] = { kind: 'picture', part };
       return;
     }
     const { start } = entry.item;
@@ -100,7 +100,7 @@ export function takeApart(cinematic: Cinematic, at?: number): { board: Board; ta
       row = { ...times, ...entry };
     }
     part.rows.push(row);
-    if (index === at) target = { kind: 'row', part, row };
+    targets[index] = { kind: 'row', part, row };
   });
   if (chapter) begin({ ...newPart().shot, start: chapter.start });
 
@@ -118,7 +118,7 @@ export function takeApart(cinematic: Cinematic, at?: number): { board: Board; ta
     if (meetsNext) row.end = { part: chapterEnd(board, part) };
     else row.end = inside < part.duration - SLACK ? { part, at: inside } : { part };
   }
-  return { board, target };
+  return { board, targets };
 }
 
 /** "A" to "Z", then "AA" and on. */

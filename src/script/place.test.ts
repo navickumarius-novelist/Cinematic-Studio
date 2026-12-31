@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { rowBeingRead, scrollToShow, sectionOnScreen } from './place';
+import { dropPlace, rowBeingRead, scrollToShow, sectionOnScreen } from './place';
 
 describe('the row being read', () => {
   const view = { top: 100, bottom: 600 };
@@ -51,5 +51,34 @@ describe('the row being edited', () => {
     const row = { top: 100, bottom: 2100 };
     expect(scrollToShow(row, view, 1)).toBe(1850);
     expect(scrollToShow(row, view, 0.1)).toBe(0);
+  });
+});
+
+describe('where a carried row lands', () => {
+  const kinds = ['chapter', 'picture', 'line', 'line', 'picture', 'line'];
+  const rows = kinds.map((kind, at) => ({ kind, at, top: at * 100, bottom: at * 100 + 90 }));
+
+  it('is below the row whose middle was passed', () => {
+    expect(dropPlace(rows, 2, 340)).toBeUndefined();
+    expect(dropPlace(rows, 2, 350)).toBe(3);
+    expect(dropPlace(rows, 5, 210)).toBe(1);
+    expect(dropPlace(rows, 2, 9999)).toBe(5);
+  });
+
+  it('is never between a heading and its picture', () => {
+    expect(dropPlace(rows, 5, -50)).toBe(1);
+  });
+
+  it('is below the heading while the pictures are not shown', () => {
+    const lines = rows.filter(({ kind }) => kind !== 'picture');
+    expect(dropPlace(lines, 3, 0)).toBe(0);
+    expect(dropPlace(lines, 2, 0)).toBeUndefined();
+  });
+
+  it('is the place of another picture for a picture', () => {
+    expect(dropPlace(rows, 1, 450)).toBe(4);
+    expect(dropPlace(rows, 4, 250)).toBe(1);
+    expect(dropPlace(rows, 4, -50)).toBe(1);
+    expect(dropPlace(rows, 4, 550)).toBeUndefined();
   });
 });
