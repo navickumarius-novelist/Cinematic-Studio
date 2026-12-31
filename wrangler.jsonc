@@ -3,7 +3,7 @@
   "name": "cinematic-studio",
   "compatibility_date": "2026-12-31",
   // Sign-in is not set here: Cloudflare Access protects this Worker, previews
-  // included, by name. Renaming it creates a new Worker without sign-in.
+  // included. A renamed, or deleted and recreated, Worker starts without it.
   "workers_dev": true,
   "preview_urls": true,
   "assets": {
