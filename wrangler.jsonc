@@ -8,5 +8,7 @@
   "preview_urls": true,
   "assets": {
     "directory": "./dist"
-  }
+  },
+  // Branch previews need this block even when it is empty.
+  "previews": {}
 }
