@@ -185,6 +185,8 @@
 
 .playhead {
   position: absolute;
+  /* Above everything, also the current shot, which is lifted over its neighbours. */
+  z-index: 2;
   top: 0;
   bottom: 0;
   width: 1px;
