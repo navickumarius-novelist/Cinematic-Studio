@@ -1,6 +1,7 @@
 const outlines = {
   back: 'M8 3L3 8l5 5M3 8h10',
   plus: 'M8 2.5v11M2.5 8h11',
+  check: 'M3 8.5l3.5 3.5L13 4.5',
   close: 'M3.5 3.5l9 9M12.5 3.5l-9 9',
   edit: 'M3 13l.5-3L11 2.5 13.5 5 6 12.5z',
   cinematics: 'M2 3h12v10H2zM5 3v10M11 3v10',
