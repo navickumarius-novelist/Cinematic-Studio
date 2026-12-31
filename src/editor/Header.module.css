@@ -4,7 +4,8 @@
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 0 var(--gutter);
+  /* On the right, the same space as above and below the button. */
+  padding: 0 calc((var(--bar) - var(--control)) / 2) 0 var(--gutter);
   border-bottom: var(--hairline) solid var(--ink);
 }
 
