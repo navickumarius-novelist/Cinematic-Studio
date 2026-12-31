@@ -1,4 +1,8 @@
 .script {
+  /* There is no side menu here for a window to stand beside. */
+  --sidebar: 0px;
+
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -7,10 +11,20 @@
   overflow-wrap: anywhere;
 }
 
+/* The page makes room for the keyboard. Where the browser moves it instead, `top` moves it back. */
+.writing {
+  container-type: size;
+}
+
 .top {
+  /* The shared parts in here stand on ink. */
+  --text-muted: var(--text-muted-on-ink);
+  --rose: var(--rose-on-ink);
+  --text-label: var(--text-small);
+
   flex: none;
   display: grid;
-  grid-template: var(--phone-bar) auto / var(--touch) minmax(0, 1fr) auto;
+  grid-template: var(--phone-bar) auto / var(--touch) minmax(0, 1fr) auto auto;
   align-items: center;
   background: var(--ink);
   color: var(--paper-on-ink);
@@ -23,21 +37,56 @@
 }
 
 .title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.title h1 {
   margin: 0;
   font-size: var(--text-title);
   font-weight: 600;
-  line-height: 1.2;
 }
 
-/* Two lines are what the bar has room for. */
-.name {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--text-muted-on-ink);
+.sample {
+  color: var(--text-muted);
   font-size: var(--text-small);
-  font-weight: 400;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+}
+
+.trouble {
+  min-height: var(--touch);
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--phone-gutter);
+}
+
+.actions {
+  display: flex;
+}
+
+.actions button {
+  width: var(--touch);
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+}
+
+.actions button:disabled {
+  opacity: 0.3;
+}
+
+.actions span {
+  width: var(--control);
+  height: var(--control);
+  display: grid;
+  place-items: center;
+}
+
+.actions [aria-pressed='true'] span {
+  background: var(--mint);
+  color: var(--ink);
 }
 
 .cues {
@@ -45,7 +94,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 var(--phone-gutter);
+  padding: 0 var(--phone-gutter) 0 8px;
   font-size: var(--text);
 }
 
@@ -100,7 +149,27 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  padding-bottom: var(--covered, 0);
   overflow: hidden auto;
+}
+
+/* Room to scroll the last row out from under the round button. */
+.editable::after {
+  height: 88px;
+  display: block;
+  content: '';
+}
+
+/* A held finger carries the row, it does not select its words. */
+.editable {
+  user-select: none;
+  -webkit-touch-callout: none;
+  /* Nor does it flash as if they were selected. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+.editable textarea {
+  user-select: text;
 }
 
 .heading {
@@ -149,6 +218,119 @@
   padding: 4px 12px 4px 15px;
 }
 
+.line,
+.cue,
+.heading {
+  position: relative;
+}
+
+/* "You are here." */
+[data-open]::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -10px;
+  width: 3px;
+  background: var(--rose);
+  content: '';
+}
+
+.heading[data-open]::after {
+  left: 0;
+}
+
+.rows [data-carried] {
+  z-index: 2;
+  outline: 2px solid var(--ink);
+  box-shadow: var(--window-shadow);
+}
+
+.line[data-carried] {
+  background: var(--paper);
+}
+
+.picture[data-carried] {
+  outline-color: var(--paper);
+}
+
+/* The others slide aside. */
+.carrying [data-place]:not([data-carried]) {
+  transition: transform 0.16s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carrying [data-place]:not([data-carried]) {
+    transition: none;
+  }
+}
+
+/* In the corner, beside the label, so nothing moves when a row is chosen. */
+.tools {
+  position: absolute;
+  z-index: 1;
+  top: -10px;
+  right: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* Halfway between the edge of the row and its words, however tall the label is. */
+@supports (anchor-name: --words) {
+  [data-open] .text,
+  [data-open] .field {
+    anchor-name: --words;
+  }
+
+  .rows .tools {
+    top: 0;
+    /* The letters begin a little below the top of their line. */
+    bottom: calc(anchor(--words top) - 5px);
+  }
+}
+
+.tools button {
+  width: 42px;
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+}
+
+.tools [data-removes] {
+  color: var(--rose);
+}
+
+.picture .tools [data-removes],
+.heading .tools [data-removes] {
+  color: var(--rose-on-ink);
+}
+
+.heading .tools {
+  top: calc(50% - var(--touch) / 2);
+}
+
+.heading[data-open] .range {
+  visibility: hidden;
+}
+
+[data-open] .label {
+  padding-right: 122px;
+}
+
+.add {
+  position: absolute;
+  z-index: 1;
+  right: var(--phone-gutter);
+  bottom: var(--phone-gutter);
+  width: var(--round);
+  height: var(--round);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--ink);
+  box-shadow: var(--window-shadow);
+}
+
 .cue {
   padding: 9px 12px 10px 15px;
   font-style: italic;
@@ -190,17 +372,91 @@
   box-shadow: inset 3px 0 var(--effects-deep);
 }
 
-.words {
-  min-width: 0;
+.pause {
+  background: var(--fill-neutral);
+  box-shadow: inset 3px 0 var(--effects);
 }
 
-.words p {
+.words {
+  min-width: 0;
+  width: 100%;
+  display: block;
+  font-style: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+
+.text,
+.field {
+  display: block;
   margin: 2px 0 0;
   line-height: 1.35;
   white-space: pre-line;
 }
 
+.heading .text,
+.heading .field {
+  margin: 0;
+  line-height: 1.2;
+}
+
+/* As tall as its words. */
+.field {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  resize: none;
+  field-sizing: content;
+}
+
+.hint,
+.field::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.picture .hint,
+.picture .field::placeholder,
+.heading .hint,
+.heading .field::placeholder {
+  color: var(--text-muted-on-ink);
+}
+
+/* As tall as the name alone, so nothing moves, but easier to hit. */
+.speaker {
+  position: relative;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-transform: inherit;
+}
+
+.speaker::before {
+  position: absolute;
+  inset: -14px -12px -8px;
+  content: '';
+}
+
+.notMade {
+  margin-left: 8px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .label {
+  display: block;
   font-size: var(--text-cue);
   font-style: normal;
   font-weight: 600;
@@ -234,14 +490,6 @@
   line-height: 1.35;
 }
 
-.empty a {
-  min-height: var(--touch);
-  display: inline-flex;
-  align-items: center;
-  font-weight: 600;
-  text-decoration: underline;
-}
-
 .noLines {
   margin: 0;
   padding: var(--phone-gutter);
@@ -251,15 +499,26 @@
 /* Sideways there is little height, so the numbers share the bar with the title. */
 @media (orientation: landscape) {
   .top {
-    grid-template: var(--phone-bar) / var(--touch) minmax(0, 1fr) auto auto;
+    grid-template: var(--phone-bar) auto / var(--touch) minmax(0, 1fr) auto auto auto;
+  }
+
+  .actions {
+    grid-area: 1 / 4;
   }
 
   .numbers {
-    max-width: 50vw;
+    max-width: 40vw;
     grid-area: 1 / 3;
   }
 
   .cues {
-    grid-area: 1 / 4;
+    grid-area: 1 / 5;
+  }
+}
+
+/* The keyboard leaves little: the chapters make room for the words. */
+@container (max-height: 340px) {
+  .numbers {
+    display: none;
   }
 }

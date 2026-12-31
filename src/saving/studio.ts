@@ -44,6 +44,9 @@ const sample: Item = {
 
 export const sameContent = (a: Cinematic, b: Cinematic) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Writing is sent in pauses like this one, not letter by letter. On this device it is kept at once. */
+export const SEND_AFTER = 1000;
+
 /** Lets one window of the studio save at a time, so two of them never send the same change. */
 export type Turn = (work: () => Promise<void>) => Promise<void>;
 
@@ -62,6 +65,7 @@ export class Studio {
   private trouble: Trouble | undefined;
   private syncing: Promise<void> | undefined;
   private again = false;
+  private sending: ReturnType<typeof setTimeout> | undefined;
   private snapshot: Snapshot;
 
   constructor(
@@ -88,9 +92,9 @@ export class Studio {
 
   /**
    * Changes a cinematic. `seen` is what the change was made to: if it is something else by now,
-   * nothing happens and the answer is false.
+   * nothing happens and the answer is false. `writing` waits for a pause before sending.
    */
-  change(id: string, seen: Cinematic, data: Cinematic): boolean {
+  change(id: string, seen: Cinematic, data: Cinematic, writing = false): boolean {
     const waiting = this.waiting(id);
     const stored = this.stored.get(id);
     const now = waiting?.data ?? stored?.data;
@@ -109,7 +113,16 @@ export class Studio {
       saveId: crypto.randomUUID(),
     });
     this.refresh();
-    void this.sync();
+    clearTimeout(this.sending);
+    if (writing) {
+      this.sending = setTimeout(() => {
+        this.sending = undefined;
+        void this.sync();
+      }, SEND_AFTER);
+    } else {
+      this.sending = undefined;
+      void this.sync();
+    }
     return true;
   }
 
@@ -231,6 +244,8 @@ export class Studio {
           return;
         }
         this.outbox.put({ ...latest, baseRev: stored.rev, sent: [], keepReplaced: undefined });
+        // Still being written: the rest goes after the next pause.
+        if (this.sending !== undefined) return;
       } else {
         this.outbox.put({ ...latest, conflict: stored });
         this.refresh();

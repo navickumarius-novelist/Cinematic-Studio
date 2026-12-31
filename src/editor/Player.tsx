@@ -50,7 +50,7 @@ export function Player({ cinematic, playback }: { cinematic: Cinematic; playback
               <span className={css.time}>
                 <b>{formatTimecode(time)}</b> / {formatTimecode(duration)}
               </span>
-              {chapter && (
+              {chapter?.title && (
                 <>
                   <span className={css.quiet}>·</span>
                   <span className={css.chapter}>{chapter.title}</span>

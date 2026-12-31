@@ -115,11 +115,24 @@ describe('wrong requests', () => {
       { ...good, duration: 1e20 },
       { ...good, shots: [{ id: '01A', start: 0, duration: 1, palette }] },
       { ...good, lines: 'none' },
+      { ...good, pauses: [{ start: 0, duration: 3 }] },
     ]) {
       expect((await put(0, '', START, { data: data as Cinematic })).status).toBe(400);
     }
     for (const body of ['{', 'null', '[]']) expect((await send('PUT', `/${id}`, body)).status).toBe(400);
     expect((await send('GET', `/${id}`)).status).toBe(404);
+  });
+
+  it('takes what a script can hold, and cinematics made before it could', async () => {
+    const colours = { sky: '#29292d', haze: '#29292d', ground: '#29292d' };
+    const shot = { id: '01A', start: 0, duration: 4, palette: colours };
+    const data = {
+      ...newCinematic('Boats', ''),
+      shots: [shot, { ...shot, start: 4, description: 'A river at dawn.' }],
+      pauses: [{ start: 1, duration: 3, text: 'Only the water.' }],
+    };
+    expect((await put(0, '', START, { data })).status).toBe(200);
+    expect(await (await send('GET', `/${id}`)).json()).toMatchObject({ data });
   });
 
   it('refuses too much, the wrong type, and unknown addresses', async () => {

@@ -1,5 +1,8 @@
 const outlines = {
   back: 'M8 3L3 8l5 5M3 8h10',
+  undo: 'M5.5 2.5L2 6l3.5 3.5M2.5 6H10a3.75 3.75 0 010 7.5H6',
+  more: 'M4 6l4 4 4-4',
+  remove: 'M2.5 4h11M6 4V2h4v2M4 4l.7 10h6.6L12 4',
   plus: 'M8 2.5v11M2.5 8h11',
   check: 'M3 8.5l3.5 3.5L13 4.5',
   close: 'M3.5 3.5l9 9M12.5 3.5l-9 9',

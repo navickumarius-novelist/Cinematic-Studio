@@ -15,6 +15,11 @@
   background: var(--mint);
 }
 
+.removes {
+  background: var(--rose);
+  color: var(--paper);
+}
+
 @media (max-width: 700px) {
   .button {
     height: 48px;

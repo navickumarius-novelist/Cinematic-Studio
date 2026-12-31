@@ -1,8 +1,11 @@
-import type { Chapter, Cinematic, Line, Shot, SoundClip } from '../data/cinematic';
+import type { Chapter, Cinematic, Line, Pause, Shot, SoundClip } from '../data/cinematic';
 
 export type Row =
   | { kind: 'picture'; item: Shot }
-  | { kind: 'music' | 'ambience' | 'effect'; item: SoundClip }
+  | { kind: 'music'; item: SoundClip }
+  | { kind: 'ambience'; item: SoundClip }
+  | { kind: 'effect'; item: SoundClip }
+  | { kind: 'pause'; item: Pause }
   | { kind: 'line'; item: Line };
 
 export interface Scene {
@@ -18,12 +21,13 @@ export interface Scene {
  * from the picture, through the sounds, to the words.
  */
 export function toScript(cinematic: Cinematic): Scene[] {
-  const { chapters, shots, music, ambience, effects, lines } = cinematic;
+  const { chapters, shots, music, ambience, effects, pauses = [], lines } = cinematic;
   const rows: Row[] = [
     ...shots.map((item) => ({ kind: 'picture' as const, item })),
     ...music.map((item) => ({ kind: 'music' as const, item })),
     ...ambience.map((item) => ({ kind: 'ambience' as const, item })),
     ...effects.map((item) => ({ kind: 'effect' as const, item })),
+    ...pauses.map((item) => ({ kind: 'pause' as const, item })),
     ...lines.map((item) => ({ kind: 'line' as const, item })),
   ].sort((a, b) => a.item.start - b.item.start);
 
@@ -41,3 +45,11 @@ export function toScript(cinematic: Cinematic): Scene[] {
   }
   return before.rows.length > 0 ? [before, ...scenes] : scenes;
 }
+
+export type Entry = Row | { kind: 'chapter'; item: Chapter };
+
+/** The same script as one list, each chapter's heading before its rows. A place in it names a row. */
+export const listEntries = (scenes: readonly Scene[]): Entry[] =>
+  scenes.flatMap(({ chapter, rows }) =>
+    chapter ? [{ kind: 'chapter' as const, item: chapter }, ...rows] : rows,
+  );

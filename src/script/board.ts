@@ -1,0 +1,202 @@
+import {
+  type Chapter,
+  type Cinematic,
+  type Line,
+  NO_PICTURE,
+  type Pause,
+  type Shot,
+  type SoundClip,
+} from '../data/cinematic';
+import { listEntries, toScript } from './script';
+
+/**
+ * A cinematic taken apart for editing. Everything is timed from the start of the picture it stands
+ * under, so when a picture gets longer, what comes after moves along by itself.
+ */
+export type Board = Part[];
+
+/** One picture and what stands under it, in the order of the script. */
+export interface Part {
+  /** Set when a chapter begins with this picture. */
+  chapter?: Chapter;
+  shot: Shot;
+  duration: number;
+  rows: BoardRow[];
+}
+
+export type BoardRow = { start: number; duration: number } & (
+  | { kind: 'line'; item: Line }
+  | { kind: 'pause'; item: Pause }
+  | { kind: 'effect'; item: SoundClip }
+  /** Music and ambience play over several pictures, so where they end is kept as a place too. */
+  | { kind: 'music'; item: SoundClip; end: Place }
+  | { kind: 'ambience'; item: SoundClip; end: Place }
+);
+
+/** A moment inside a part, or its very end when `at` is missing. */
+export interface Place {
+  part: Part;
+  at?: number;
+}
+
+/** What is being edited: a row, a picture, or the heading of the chapter that begins with it. */
+export type Target =
+  | { kind: 'row'; part: Part; row: BoardRow }
+  | { kind: 'picture'; part: Part }
+  | { kind: 'chapter'; part: Part };
+
+/** An untouched cinematic comes back exactly as it was: times are compared with this much slack. */
+export const SLACK = 0.005;
+
+export const round = (seconds: number) => Math.round(seconds * 100) / 100;
+
+const newChapter = (title: string): Chapter => ({ title, start: 0, duration: 0 });
+
+export const newPart = (chapterTitle?: string): Part => ({
+  chapter: chapterTitle === undefined ? undefined : newChapter(chapterTitle),
+  shot: { id: '', start: 0, duration: 0, palette: NO_PICTURE },
+  duration: 0,
+  rows: [],
+});
+
+/** `targets` is what stands at each place in `listEntries`. */
+export function takeApart(cinematic: Cinematic): { board: Board; targets: Target[] } {
+  const board: Board = [];
+  const targets: Target[] = [];
+  let chapter: Chapter | undefined;
+  let chapterIndex = -1;
+  const begin = (shot: Shot) => {
+    const part: Part = { chapter, shot, duration: shot.duration, rows: [] };
+    if (chapter) targets[chapterIndex] = { kind: 'chapter', part };
+    chapter = undefined;
+    board.push(part);
+    return part;
+  };
+
+  const ends: { row: Extract<BoardRow, { end: Place }>; time: number }[] = [];
+  listEntries(toScript(cinematic)).forEach((entry, index) => {
+    if (entry.kind === 'chapter') {
+      // A chapter without a picture gets one, because everything in a script stands under a picture.
+      if (chapter) begin({ ...newPart().shot, start: chapter.start });
+      chapter = entry.item;
+      chapterIndex = index;
+      return;
+    }
+    if (entry.kind === 'picture') {
+      const part = begin(entry.item);
+      targets[index] = { kind: 'picture', part };
+      return;
+    }
+    const { start } = entry.item;
+    const latest = board.at(-1);
+    const part = latest && !chapter ? latest : begin({ ...newPart().shot, start: chapter?.start ?? 0 });
+    const times = { start: round(start - part.shot.start), duration: entry.item.duration };
+    let row: BoardRow;
+    if (entry.kind === 'music' || entry.kind === 'ambience') {
+      const long = { ...times, ...entry, end: { part } };
+      row = long;
+      ends.push({ row: long, time: start + entry.item.duration });
+    } else {
+      row = { ...times, ...entry };
+    }
+    part.rows.push(row);
+    targets[index] = { kind: 'row', part, row };
+  });
+  if (chapter) begin({ ...newPart().shot, start: chapter.start });
+
+  board.forEach((part, index) => {
+    const next = board[index + 1];
+    if (next) part.duration = round(next.shot.start - part.shot.start);
+  });
+  for (const { row, time } of ends) {
+    const part = board.findLast(({ shot }) => shot.start < time - SLACK) ?? board[0]!;
+    const inside = round(time - part.shot.start);
+    const meetsNext = ends.some(
+      (other) => other.row.kind === row.kind && Math.abs(other.row.item.start - time) < SLACK,
+    );
+    // Cut off by the next one of its kind. If that one moves away, it plays on, as a new one would.
+    if (meetsNext) row.end = { part: chapterEnd(board, part) };
+    else row.end = inside < part.duration - SLACK ? { part, at: inside } : { part };
+  }
+  return { board, targets };
+}
+
+/** "A" to "Z", then "AA" and on. */
+function letters(index: number): string {
+  const rest = Math.floor(index / 26);
+  return (rest > 0 ? letters(rest - 1) : '') + String.fromCharCode(65 + (index % 26));
+}
+
+/** The last picture of the chapter that `part` belongs to. */
+export function chapterEnd(board: Board, part: Part): Part {
+  const next = board.findIndex(({ chapter }, index) => chapter && index > board.indexOf(part));
+  return board.at(next < 0 ? -1 : next - 1)!;
+}
+
+/** Turns the board back into a cinematic, and says where in the script `target` is by now. */
+export function putTogether(
+  cinematic: Cinematic,
+  board: Board,
+  target?: Target,
+): { cinematic: Cinematic; at?: number } {
+  const starts = new Map<Part, number>();
+  let duration = 0;
+  for (const part of board) {
+    starts.set(part, duration);
+    duration = round(duration + part.duration);
+  }
+
+  const chapters: Chapter[] = [];
+  const shots: Shot[] = [];
+  const lines: Line[] = [];
+  const pauses: Pause[] = [];
+  const music: SoundClip[] = [];
+  const ambience: SoundClip[] = [];
+  const effects: SoundClip[] = [];
+  const lists = { line: lines, pause: pauses, music, ambience, effect: effects };
+  let found: object | undefined;
+
+  const endOf = ({ part, at = part.duration }: Place) =>
+    round(starts.get(part)! + Math.min(at, part.duration));
+
+  let position = 0;
+  for (const part of board) {
+    const start = starts.get(part)!;
+    if (part.chapter || chapters.length === 0) {
+      position = 0;
+      chapters.push({ ...(part.chapter ?? newChapter('')), start, duration: 0 });
+      if (target?.kind === 'chapter' && target.part === part) found = chapters.at(-1);
+    }
+    const chapter = chapters.at(-1)!;
+    chapter.duration = round(start + part.duration - chapter.start);
+    const id = String(chapters.length).padStart(2, '0') + letters(position++);
+    shots.push({ ...part.shot, id, start, duration: part.duration });
+    if (target?.kind === 'picture' && target.part === part) found = shots.at(-1);
+
+    for (const row of part.rows) {
+      const times = { start: round(start + row.start), duration: row.duration };
+      if (row.kind === 'music' || row.kind === 'ambience') {
+        const end = endOf(row.end);
+        times.duration = round(
+          (end > times.start + SLACK ? end : endOf({ part: chapterEnd(board, part) })) - times.start,
+        );
+      }
+      const item = { ...row.item, ...times };
+      (lists[row.kind] as object[]).push(item);
+      if (target?.kind === 'row' && target.row === row) found = item;
+    }
+  }
+
+  // Each of these has one track, so a clip plays at most until the next one begins.
+  for (const track of [music, ambience]) {
+    track.forEach((clip, index) => {
+      const next = track[index + 1];
+      if (next) clip.duration = Math.min(clip.duration, round(next.start - clip.start));
+    });
+  }
+
+  const result: Cinematic = { ...cinematic, duration, chapters, shots, lines, music, ambience, effects };
+  if (pauses.length > 0 || cinematic.pauses) result.pauses = pauses;
+  const at = found && listEntries(toScript(result)).findIndex(({ item }) => item === found);
+  return { cinematic: result, at };
+}

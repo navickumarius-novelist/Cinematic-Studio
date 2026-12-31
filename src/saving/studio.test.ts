@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Stored } from './messages';
 import { Outbox } from './outbox';
 import { type SaveResult, type Service, ServiceError, type Trouble } from './service';
-import { type Item, Studio } from './studio';
+import { type Item, SEND_AFTER, Studio } from './studio';
 
 /** Stands in for the saving service, with the same rules, and can be cut off. */
 class FakeService implements Service {
@@ -122,6 +122,47 @@ describe('saving', () => {
     await studio.sync();
     expect(storedName(id)).toBe('Paper Boats');
     expect(service.stored.get(id)?.rev).toBe(2);
+  });
+
+  it('keeps writing on the device at once, and sends it after a pause', async () => {
+    const id = studio.create('Boats', '');
+    await studio.sync();
+    vi.useFakeTimers();
+    try {
+      for (const name of ['B', 'Bo', 'Boa']) {
+        const { data } = find(id);
+        studio.change(id, data, { ...data, name }, true);
+        expect(find(id, open(storage)).data.name).toBe(name);
+        await vi.advanceTimersByTimeAsync(SEND_AFTER - 1);
+      }
+      expect(storedName(id)).toBe('Boats');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(storedName(id)).toBe('Boa');
+      expect(service.stored.get(id)?.rev).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not send letter by letter when writing goes on during a save', async () => {
+    const id = studio.create('Boats', '');
+    await studio.sync();
+    vi.useFakeTimers();
+    try {
+      const write = (name: string) => {
+        const { data } = find(id);
+        studio.change(id, data, { ...data, name }, true);
+      };
+      write('B');
+      service.during = () => write('Bo');
+      await vi.advanceTimersByTimeAsync(SEND_AFTER);
+      expect(storedName(id)).toBe('B');
+      await vi.advanceTimersByTimeAsync(SEND_AFTER);
+      expect(storedName(id)).toBe('Bo');
+      expect(find(id).state).toBe('saved');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a change made on another device', async () => {

@@ -8,6 +8,10 @@ type Check = (value: unknown) => boolean;
 const text: Check = (value) => typeof value === 'string';
 /** A day is far more than any cinematic, and little enough for a timeline to be drawn. */
 const MAX_SECONDS = 24 * 60 * 60;
+const optional =
+  (check: Check): Check =>
+  (value) =>
+    value === undefined || check(value);
 const seconds: Check = (value) => typeof value === 'number' && value >= 0 && value <= MAX_SECONDS;
 const shape =
   (fields: Record<string, Check>): Check =>
@@ -31,9 +35,15 @@ const cinematic = shape({
   duration: seconds,
   chapters: listOf(shape({ ...span, title: text })),
   shots: listOf(
-    shape({ ...span, id: text, palette: shape({ sky: colour, haze: colour, ground: colour }) }),
+    shape({
+      ...span,
+      id: text,
+      palette: shape({ sky: colour, haze: colour, ground: colour }),
+      description: optional(text),
+    }),
   ),
   lines: listOf(shape({ ...span, speaker: text, text })),
+  pauses: optional(listOf(shape({ ...span, text }))),
   music: sounds,
   ambience: sounds,
   effects: sounds,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { rowBeingRead, sectionOnScreen } from './place';
+import { dropPlace, makeWay, rowBeingRead, scrollToShow, sectionOnScreen } from './place';
 
 describe('the row being read', () => {
   const view = { top: 100, bottom: 600 };
@@ -32,5 +32,80 @@ describe('the section on screen', () => {
 
   it('is the last one at the very end', () => {
     expect(at(700)).toBe(2);
+  });
+});
+
+describe('the row being edited', () => {
+  const view = { top: 100, bottom: 400 };
+
+  it('stays where it is when all of it can be seen', () => {
+    expect(scrollToShow({ top: 150, bottom: 250 }, view, 0)).toBe(0);
+  });
+
+  it('comes out from under the bar, or from above the top', () => {
+    expect(scrollToShow({ top: 350, bottom: 450 }, view, 0)).toBe(58);
+    expect(scrollToShow({ top: 50, bottom: 150 }, view, 0)).toBe(-58);
+  });
+
+  it('shows the cursor when the row is taller than the screen', () => {
+    const row = { top: 100, bottom: 2100 };
+    expect(scrollToShow(row, view, 1)).toBe(1850);
+    expect(scrollToShow(row, view, 0.1)).toBe(0);
+  });
+});
+
+describe('carrying a row', () => {
+  const kinds = ['chapter', 'picture', 'line', 'line', 'picture', 'line'];
+  /** 90 tall, with 10 between them. */
+  const rows = kinds.map((kind, at) => ({ kind, at, top: at * 100, bottom: at * 100 + 90 }));
+  const carry = (at: number, by: number, among = rows) =>
+    dropPlace(among, at, { top: at * 100 + by, bottom: at * 100 + 90 + by });
+
+  it('passes another row when its edge reaches the middle of that', () => {
+    expect(carry(2, 0)).toBeUndefined();
+    expect(carry(2, 54)).toBeUndefined();
+    expect(carry(2, 55)).toBe(3);
+    expect(carry(3, -55)).toBeUndefined();
+    expect(carry(3, -56)).toBe(1);
+    expect(carry(2, 9999)).toBe(5);
+  });
+
+  it('never lands between a heading and its picture', () => {
+    expect(carry(5, -9999)).toBe(1);
+  });
+
+  it('lands below the heading while the pictures are not shown', () => {
+    const lines = rows.filter(({ kind }) => kind !== 'picture');
+    expect(carry(3, -9999, lines)).toBe(0);
+    expect(carry(2, -9999, lines)).toBeUndefined();
+  });
+
+  it('takes the place of another picture with a picture', () => {
+    expect(carry(1, 254)).toBeUndefined();
+    expect(carry(1, 255)).toBe(4);
+    expect(carry(4, -200)).toBeUndefined();
+    expect(carry(4, -260)).toBe(1);
+  });
+
+  it('makes way by the space it takes', () => {
+    expect(makeWay(rows, 2, undefined)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(makeWay(rows, 2, 4)).toEqual([0, 0, 200, -100, -100, 0]);
+    expect(makeWay(rows, 5, 1)).toEqual([0, 0, 100, 100, 100, -300]);
+  });
+
+  it('makes way for a taller picture among the pictures only', () => {
+    const uneven = rows.map((row, at) => (at === 4 ? { ...row, bottom: 520 } : at > 4 ? { ...row, top: 530, bottom: 620 } : row));
+    expect(makeWay(uneven, 4, 1)).toEqual([0, 330, 30, 30, -300, 0]);
+  });
+
+  it('leaves no space between two sounds, and gives it back beside a line', () => {
+    const tight = [
+      { kind: 'chapter', at: 0, top: 0, bottom: 40 },
+      { kind: 'picture', at: 1, top: 50, bottom: 90 },
+      { kind: 'music', at: 2, top: 90, bottom: 130 },
+      { kind: 'ambience', at: 3, top: 130, bottom: 170 },
+      { kind: 'line', at: 4, top: 176, bottom: 216 },
+    ];
+    expect(makeWay(tight, 4, 2)).toEqual([0, 0, 0, 52, -40]);
   });
 });

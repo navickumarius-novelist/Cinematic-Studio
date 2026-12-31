@@ -26,3 +26,92 @@ export function sectionOnScreen(tops: readonly number[], scroll: Scroll): number
   if (scrollTop > 0 && scrollTop + clientHeight >= scrollHeight - ROUNDING) return tops.length - 1;
   return Math.max(0, tops.findLastIndex((top) => top <= scrollTop + REACHED));
 }
+
+/** Free space kept around the row being edited. */
+const MARGIN = 8;
+
+/**
+ * How far to scroll so that a row can be seen. Of one taller than the screen, the place where the
+ * cursor is: `read` says how much of its words comes before it, from 0 to 1.
+ */
+export function scrollToShow(row: View, view: View, read: number): number {
+  const tall = row.bottom - row.top + 2 * MARGIN > view.bottom - view.top;
+  if (tall) {
+    const cursor = row.top + (row.bottom - row.top) * read;
+    const middle = (view.top + view.bottom) / 2;
+    // Not to and fro with every letter: only when the cursor comes near an edge.
+    const near = (view.bottom - view.top) / 4;
+    return Math.abs(cursor - middle) > near ? cursor - middle : 0;
+  }
+  if (row.top < view.top + MARGIN) return row.top - view.top - MARGIN;
+  return Math.max(0, row.bottom + MARGIN - view.bottom);
+}
+
+export interface Placed extends View {
+  at: number;
+  kind: string;
+}
+
+/**
+ * Where a carried row lands when it is let go: the place it goes below, or for a picture the place
+ * of the picture it takes. `rows` stand where they did before; `now` is where the carried one is.
+ * It passes another one when its edge reaches the middle of that. Undefined where nothing would change.
+ */
+export function dropPlace(rows: readonly Placed[], at: number, now: View): number | undefined {
+  const middle = ({ top, bottom }: View) => (top + bottom) / 2;
+  const carried = rows.findIndex((row) => row.at === at);
+  if (rows[carried]?.kind === 'picture') {
+    const pictures = rows.filter(({ kind }) => kind === 'picture');
+    const up = pictures.find((other) => other.at < at && middle(other) > now.top);
+    return (up ?? pictures.findLast((other) => other.at > at && middle(other) <= now.bottom))?.at;
+  }
+  const passed = (row: Placed) => row.at !== at && middle(row) <= (row.at < at ? now.top : now.bottom);
+  let above = Math.max(0, rows.findLastIndex(passed));
+  // Nothing stands between a heading and its first picture.
+  if (rows[above]?.kind === 'chapter' && rows[above + 1]?.kind === 'picture') above += 1;
+  return above === carried || above === carried - 1 ? undefined : rows[above]?.at;
+}
+
+/** Cues, which is all but lines, are one block when they follow each other, and a heading has more space around it. */
+function neighbours(above: Placed, below: Placed): string {
+  const kinds = [above.kind, below.kind];
+  if (kinds.includes('chapter')) return kinds[0] === kinds[1] ? 'headings' : 'heading';
+  return kinds.includes('line') ? 'line' : 'cues';
+}
+
+/** How far each row moves to make way, when the carried one is about to land at `onto`. */
+export function makeWay(rows: readonly Placed[], at: number, onto: number | undefined): number[] {
+  const order = rows.map((_, index) => index);
+  const carried = rows.findIndex((row) => row.at === at);
+  const target = rows.findIndex((row) => row.at === onto);
+  if (carried < 0 || target < 0) return rows.map(() => 0);
+
+  if (rows[carried]!.kind === 'picture') {
+    // Only the pictures change places among themselves.
+    const slots = order.filter((index) => rows[index]!.kind === 'picture');
+    const pictures = slots.filter((index) => index !== carried);
+    pictures.splice(slots.indexOf(target), 0, carried);
+    slots.forEach((slot, index) => {
+      order[slot] = pictures[index]!;
+    });
+  } else {
+    order.splice(carried, 1);
+    order.splice(order.indexOf(target) + 1, 0, carried);
+  }
+
+  const gaps = new Map([['cues', 0]]);
+  rows.slice(1).forEach((row, index) => {
+    const above = rows[index]!;
+    gaps.set(neighbours(above, row), row.top - above.bottom);
+  });
+  const shifts = rows.map(() => 0);
+  let end = rows[0]!.top;
+  order.forEach((index, place) => {
+    const { top, bottom } = rows[index]!;
+    const above = rows[order[place - 1] ?? -1];
+    const start = end + (above ? (gaps.get(neighbours(above, rows[index]!)) ?? 0) : 0);
+    shifts[index] = start - top;
+    end = start + bottom - top;
+  });
+  return shifts;
+}
