@@ -21,7 +21,7 @@
   height: 40px;
   display: flex;
   align-items: center;
-  padding-left: 20px;
+  padding: 0 6px 0 20px;
   border-bottom: var(--hairline) solid var(--ink);
 }
 
@@ -30,13 +30,6 @@
   margin: 0;
   font-size: var(--text);
   font-weight: 600;
-}
-
-.close {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
 }
 
 .content {
@@ -57,16 +50,17 @@
 
   .top {
     height: 48px;
-    padding-left: 16px;
+    padding: 0 0 0 16px;
   }
 
   .top h2 {
     font-size: var(--text-phone);
   }
 
-  .close {
+  .top button {
     width: 48px;
     height: 48px;
+    border: 0;
   }
 
   .content {

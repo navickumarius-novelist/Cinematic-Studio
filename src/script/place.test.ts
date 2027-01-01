@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { dropPlace, makeWay, rowBeingRead, scrollToShow, sectionOnScreen } from './place';
+import { sampleCinematic } from '../data/sample';
+import {
+  dropPlace,
+  hasJumped,
+  makeWay,
+  rowAtTime,
+  rowBeingRead,
+  scrollToShow,
+  sectionOnScreen,
+} from './place';
+import { listEntries, toScript, wordsOf } from './script';
 
 describe('the row being read', () => {
   const view = { top: 100, bottom: 600 };
@@ -83,8 +93,19 @@ describe('carrying a row', () => {
   it('takes the place of another picture with a picture', () => {
     expect(carry(1, 254)).toBeUndefined();
     expect(carry(1, 255)).toBe(4);
-    expect(carry(4, -200)).toBeUndefined();
     expect(carry(4, -260)).toBe(1);
+  });
+
+  it('passes the rows next to it with a picture, but not with the first one of a chapter', () => {
+    expect(carry(4, 54)).toBeUndefined();
+    expect(carry(4, 55)).toBe(5);
+    expect(carry(4, -55)).toBeUndefined();
+    expect(carry(4, -56)).toBe(3);
+    expect(carry(4, -200)).toBe(2);
+    expect(carry(1, 200)).toBeUndefined();
+    expect(makeWay(rows, 4, 5)).toEqual([0, 0, 0, 0, 100, -100]);
+    // Two pictures stand closer together than a picture and a line.
+    expect(makeWay(rows, 4, 2)).toEqual([0, 0, 90, 90, -210, -10]);
   });
 
   it('makes way by the space it takes', () => {
@@ -107,5 +128,35 @@ describe('carrying a row', () => {
       { kind: 'line', at: 4, top: 176, bottom: 216 },
     ];
     expect(makeWay(tight, 4, 2)).toEqual([0, 0, 0, 52, -40]);
+  });
+});
+
+describe('the row that is played', () => {
+  const entries = listEntries(toScript(sampleCinematic));
+  const at = (time: number, cues = true) => {
+    const place = rowAtTime(entries, time, cues);
+    return place === undefined ? undefined : wordsOf(entries[place]!);
+  };
+
+  it('is the picture until its words begin, and never the music or a sound', () => {
+    expect(at(0)).toMatch(/^An empty harbour/);
+    expect(at(1)).toBe('The harbour had been quiet for years.');
+    expect(at(12.5)).toMatch(/^Ona stands/);
+  });
+
+  it('is a line while the cues are hidden, and the heading before the first one of a chapter', () => {
+    expect(at(0, false)).toBe('The harbour');
+    expect(at(12.5, false)).toBe('Only one lamp was still lit every night.');
+    for (const { start, title } of sampleCinematic.chapters) expect(at(start, false)).toBe(title);
+  });
+});
+
+describe('going to another moment', () => {
+  it('is told apart from the clock running', () => {
+    expect(hasJumped(5, 5.02, true)).toBe(false);
+    expect(hasJumped(5, 5, false)).toBe(false);
+    expect(hasJumped(5, 5.02, false)).toBe(true);
+    expect(hasJumped(5, 9, true)).toBe(true);
+    expect(hasJumped(5, 4.9, true)).toBe(true);
   });
 });

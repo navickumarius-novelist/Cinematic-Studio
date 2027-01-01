@@ -1,16 +1,18 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 
-import { Icon } from './Icon';
+import { CloseButton } from './CloseButton';
 import css from './Window.module.css';
 
 interface WindowProps {
   title: string;
   onClose: () => void;
+  /** Something is typed in it, so a click outside does not close it and lose that. */
+  typed?: boolean;
   children: ReactNode;
 }
 
-/** A window over the main area. The side menu stays as it is. */
-export function Window({ title, onClose, children }: WindowProps) {
+/** A window over the main area. The side menu stays as it is. A click outside closes it. */
+export function Window({ title, onClose, typed = false, children }: WindowProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -21,6 +23,29 @@ export function Window({ title, onClose, children }: WindowProps) {
     element?.querySelector('input')?.focus();
     return () => element?.close();
   }, []);
+
+  useEffect(() => {
+    if (typed) return;
+    const outside = ({ target }: Event) =>
+      target === dialog.current || !dialog.current?.contains(target as Node);
+    // Pressed outside as well: a drag that began inside, or the click that opened it, is not one.
+    let pressed = false;
+    const press = (event: Event) => {
+      pressed = outside(event);
+    };
+    const click = (event: MouseEvent) => {
+      // The second of a double click that opened it is not one either. Closed by the browser, it gives the
+      // cursor back to the words behind it.
+      if (pressed && outside(event) && event.detail < 2) dialog.current?.close();
+      pressed = false;
+    };
+    window.addEventListener('pointerdown', press);
+    window.addEventListener('click', click);
+    return () => {
+      window.removeEventListener('pointerdown', press);
+      window.removeEventListener('click', click);
+    };
+  }, [typed]);
 
   return (
     <dialog
@@ -36,9 +61,7 @@ export function Window({ title, onClose, children }: WindowProps) {
     >
       <div className={css.top}>
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className={css.close} aria-label="Close" onClick={onClose}>
-          <Icon name="close" />
-        </button>
+        <CloseButton onClose={() => dialog.current?.close()} />
       </div>
       <div className={css.content}>{children}</div>
     </dialog>

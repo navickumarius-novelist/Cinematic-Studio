@@ -14,10 +14,12 @@ interface SaveStatusProps {
   state: SaveState;
   /** False when waiting work would be lost with the window. */
   safe: boolean;
+  /** Says nothing while all is well. */
+  quiet?: boolean;
   onConflict?: () => void;
 }
 
-export function SaveStatus({ state, safe, onConflict }: SaveStatusProps) {
+export function SaveStatus({ state, safe, quiet, onConflict }: SaveStatusProps) {
   if (state === 'conflict') {
     return (
       <button type="button" className={css.conflict} onClick={onConflict}>
@@ -30,7 +32,7 @@ export function SaveStatus({ state, safe, onConflict }: SaveStatusProps) {
   return (
     <span className={`${css.status} ${calm ? css.calm : ''}`} role="status">
       {!calm && <span className={css.dot} />}
-      {safe ? words[state] : 'Not saved yet. Keep this window open'}
+      {!(quiet && calm) && (safe ? words[state] : 'Not saved yet. Keep this window open')}
       {state === 'signedOut' && <SignIn safe={safe} className={css.link} />}
     </span>
   );

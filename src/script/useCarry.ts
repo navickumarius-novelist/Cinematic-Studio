@@ -6,7 +6,7 @@ import { type Placed, dropPlace, makeWay } from './place';
 
 /** How long a finger rests on a row before it comes along, in milliseconds. */
 const HOLD = 350;
-/** A finger that moves further than this before that is scrolling. In pixels. */
+/** A finger that moves further than this before that is scrolling, and a mouse is carrying. In pixels. */
 const STILL = 8;
 /** This close to an edge the script scrolls by itself. */
 const EDGE = 56;
@@ -19,6 +19,10 @@ export const KIND = 'data-kind';
 
 interface Held {
   pointer: number;
+  /** The place of the row under it. */
+  at: number;
+  /** The cinematic in which that is its place. */
+  seen: Cinematic;
   /** Where the finger came down, and how far down the screen it is now. */
   from: { x: number; y: number };
   y: number;
@@ -38,7 +42,7 @@ interface Carried {
   onto?: number;
 }
 
-/** Moving rows with a finger: hold one, carry it while the others make way, let go. */
+/** Moving rows: hold one with a finger or drag it with the mouse, the others make way, let go. */
 export function useCarry(
   view: RefObject<HTMLElement | null>,
   active: boolean,
@@ -115,23 +119,33 @@ export function useCarry(
     if (event.button !== 0) return;
     const at = Number(row.getAttribute(PLACE));
     const { pointerId: pointer, clientX: x, clientY: y } = event;
-    const timer = window.setTimeout(() => {
-      if (!now.current) return;
-      const element = view.current;
-      if (!element) return;
-      const { scrollTop: scrolled, scrollHeight, clientHeight } = element;
-      const furthest = scrollHeight - clientHeight;
-      now.current.carry = { at, rows: standing(element), scrolled, furthest };
-      element.setPointerCapture(pointer);
+    const hold = () => {
+      lift();
       navigator.vibrate?.(15);
-      setState({ at, seen: cinematic });
-    }, HOLD);
-    now.current = { pointer, from: { x, y }, y, timer };
+    };
+    // A mouse does not scroll by dragging, so it need not wait.
+    const timer = event.pointerType === 'mouse' ? 0 : window.setTimeout(hold, HOLD);
+    now.current = { pointer, at, seen: cinematic, from: { x, y }, y, timer };
+  };
+  const lift = () => {
+    const held = now.current;
+    const element = view.current;
+    if (!held || !element) return;
+    const { scrollTop: scrolled, scrollHeight, clientHeight } = element;
+    const furthest = scrollHeight - clientHeight;
+    held.carry = { at: held.at, rows: standing(element), scrolled, furthest };
+    element.setPointerCapture(held.pointer);
+    setState({ at: held.at, seen: held.seen });
   };
   const track = (event: PointerEvent) => {
     const held = now.current;
     if (!held || event.pointerId !== held.pointer) return;
-    if (!held.carry && Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > STILL) return stop();
+    // The button was let go outside the script, which then heard nothing of it.
+    if (event.pointerType === 'mouse' && !(event.buttons & 1)) return stop();
+    if (!held.carry && Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > STILL) {
+      if (event.pointerType !== 'mouse') return stop();
+      lift();
+    }
     if (held.carry) held.y = event.clientY;
   };
   const end = () => {

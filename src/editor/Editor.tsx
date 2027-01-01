@@ -3,6 +3,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { type Cinematic, lastStarted } from '../data/cinematic';
 import { useUndoKey } from '../lib/undoKey';
 import { usePlayback } from '../lib/usePlayback';
+import { keepsCursor } from '../script/OpenRow';
+import { ScriptWindow, type ScriptView } from '../script/ScriptWindow';
+import { listEntries, toScript } from '../script/script';
+import { useEditing } from '../script/useEditing';
 import { Sidebar } from '../parts/Sidebar';
 import { type Item, sameContent } from '../saving/studio';
 import { useHistory } from '../saving/useHistory';
@@ -29,8 +33,10 @@ import {
   splitChapter,
 } from './shots';
 
-/** What is open on the right: the shot at the playhead, or the chapter that begins with this shot. */
-type Panel = 'shot' | { chapter: string };
+/** What is open: the shot at the playhead, the chapter that begins with this shot, or the script. */
+type Panel = 'shot' | 'script' | { chapter: string };
+
+const SCRIPT_VIEW = 'studio.script';
 
 /** Where somebody was when making a change. */
 interface Mark {
@@ -42,6 +48,9 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const editable = !item.sample;
   const history = useHistory<Mark>(item);
   const [panel, setPanel] = useState<Panel>();
+  const [scriptView, setScriptView] = useState<ScriptView>(() =>
+    localStorage.getItem(SCRIPT_VIEW) === 'middle' ? 'middle' : 'beside',
+  );
   /** A length that is being dragged and not saved yet. */
   const [stretched, setStretched] = useState<{ shot: string; length: number }>();
   /** The shot or chapter that was just added and gets the cursor. */
@@ -62,7 +71,8 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const chosen = typeof panel === 'object' ? panel.chapter : undefined;
   const scene = scenes.find((one) => chosen !== undefined && one.shots[0]?.key === chosen);
   const chapterAt = scene && scenes.indexOf(scene);
-  const shotOpen = panel !== undefined && chapterAt === undefined && shot !== undefined;
+  const scriptOpen = panel === 'script';
+  const shotOpen = panel !== undefined && !scriptOpen && chapterAt === undefined && shot !== undefined;
 
   // Undo in the message means this change, so the message goes when something else has changed.
   const said = useMemo(
@@ -75,14 +85,21 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     const leave = (event: PointerEvent) => {
       const field = document.activeElement;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
-      if (event.target !== field) field.blur();
+      if (event.target !== field && !keepsCursor(event.target)) field.blur();
     };
     window.addEventListener('pointerdown', leave, true);
     return () => window.removeEventListener('pointerdown', leave, true);
   }, []);
 
+  const mark = { time, panel };
+  const script = useEditing(item.data, history, mark);
+  /** The chosen row of the script gives way to the moment that somebody goes to. */
+  const leaveRow = () => script.setOpen(undefined);
+  /** The script stays open beside the timeline, and only goes along with it. */
+  const openPanel = (next: Panel | undefined) => setPanel(scriptOpen ? 'script' : next);
+
   const make = (next: Cinematic, written?: string) =>
-    history.change(next, { time, panel }, written) !== 'refused';
+    history.change(next, mark, written) !== 'refused';
 
   /** Makes a change and goes to the shot it is about. */
   const act = (changed: Changed | undefined, next: Panel | undefined = panel): boolean => {
@@ -91,7 +108,8 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     const target = now.shots.find((one) => one.key === key);
     // The playhead stays where it is as long as that is in the shot.
     if (target && lastStarted(now.shots, time) !== target) seek(target.start, now.duration);
-    setPanel(next);
+    leaveRow();
+    openPanel(next);
     setMessage((last) => (say ? { text: say, about: now, count: (last?.count ?? 0) + 1 } : undefined));
     return true;
   };
@@ -105,7 +123,9 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     const before = history.undo();
     if (!before) return;
     setAdded(undefined);
-    setPanel(before.mark.panel);
+    leaveRow();
+    // The script opens and closes only when somebody does that.
+    if (!scriptOpen && before.mark.panel !== 'script') setPanel(before.mark.panel);
     seek(before.mark.time, before.cinematic.duration);
     setMessage(undefined);
   };
@@ -113,35 +133,59 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   /** Somebody goes to another moment, which also leaves the chosen chapter. */
   const look = (to: number) => {
     setAdded(undefined);
+    leaveRow();
     if (chapterAt !== undefined) setPanel('shot');
     seek(to);
   };
   const open = (next: Panel, to: number) => {
     pause();
     setAdded(undefined);
-    setPanel(next);
+    leaveRow();
+    openPanel(next);
     seek(to);
   };
 
   /** The playhead can come back to a shot that was just added, which then must not take the cursor. */
   const play = () => {
     setAdded(undefined);
+    leaveRow();
     toggle();
   };
   const controls = { ...playback, seek: look, toggle: play };
 
-  const close = () => setPanel(undefined);
+  const close = () => {
+    leaveRow();
+    setPanel(undefined);
+  };
+  const openScript = () => {
+    setAdded(undefined);
+    setPanel('script');
+  };
+  const showScript = (view: ScriptView) => {
+    setScriptView(view);
+    try {
+      localStorage.setItem(SCRIPT_VIEW, view);
+    } catch {
+      // Without room to remember it, it only lasts until the cinematic is closed.
+    }
+  };
+  const goToRow = (now: Cinematic, at: number) => {
+    const row = listEntries(toScript(now))[at];
+    pause();
+    if (row) seek(row.item.start, now.duration);
+  };
   const chapterOf = scenes.findIndex((scene) => scene.shots.some(({ key }) => key === shot?.key));
 
   return (
     <div className={css.editor}>
-      <Sidebar inCinematic />
+      <Sidebar inCinematic script={{ open: scriptOpen, onOpen: openScript }} />
       <main className={css.main}>
         <Header
           item={item}
           safe={safe}
           overlaps={overlaps.size}
           onUndo={history.canUndo ? undo : undefined}
+          covered={scriptOpen && scriptView === 'middle'}
           onDetails={(seen, data) => sameContent(seen, item.data) && make(data)}
         />
         <div className={css.middle}>
@@ -183,6 +227,21 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
               onRemove={
                 scenes.length > 1 ? () => act(removeChapter(item.data, chapterAt), 'shot') : undefined
               }
+              onClose={close}
+            />
+          )}
+          {scriptOpen && (
+            <ScriptWindow
+              cinematic={item.data}
+              editable={editable}
+              editing={script}
+              view={scriptView}
+              onView={showScript}
+              time={time}
+              playing={playback.playing}
+              onGo={goToRow}
+              onSeek={look}
+              onUndo={history.canUndo ? undo : undefined}
               onClose={close}
             />
           )}

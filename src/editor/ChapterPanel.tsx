@@ -2,12 +2,13 @@ import { useId } from 'react';
 
 import type { KeyedShot } from '../data/belonging';
 import { MAX_NAME } from '../data/check';
+import { secondsOf } from '../lib/time';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { Panel } from './Panel';
 import css from './Panel.module.css';
 import type { Scene } from './shots';
-import { numberOf, secondsOf } from './words';
+import { numberOf } from './words';
 
 interface ChapterPanelProps {
   scene: Scene;
