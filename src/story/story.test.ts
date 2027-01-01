@@ -458,6 +458,52 @@ describe('changing shots and chapters', () => {
     expect(moved.ambience[0]!.start + moved.ambience[0]!.duration).toBeCloseTo(moved.duration, 5);
   });
 
+  it('lets sounds play to the end of their chapter, whichever shot is the last there by now', () => {
+    const sound = (text: string) => [{ kind: 'music' as const, text }, { kind: 'ambience' as const, text }];
+    const story = fromStory({
+      name: 'A',
+      chapters: [
+        { title: 'One', shots: [{ rows: sound('A') }] },
+        { title: 'Two', shots: [{ rows: sound('B') }, {}] },
+        { title: 'Three', shots: [{}] },
+      ],
+    });
+    const spans = (cinematic: Cinematic) =>
+      [cinematic.music, cinematic.ambience].map((track) => track.map((one) => [one.name, one.start, one.start + one.duration]));
+    const both = (...track: unknown[]) => [track, track];
+    const move = (shot: string, after: string) => spans(shots({ move_shots: [{ shot, after }] }, story));
+    // Another shot is the last, one came in, one went out, and only the border moved.
+    expect(move('s2', 's3')).toEqual(both(['A', 0, 4], ['B', 8, 12]));
+    expect(move('s4', 's2')).toEqual(both(['A', 0, 4], ['B', 4, 16]));
+    expect(move('s3', 's4')).toEqual(both(['A', 0, 4], ['B', 4, 8]));
+    expect(move('s4', 's3')).toEqual(both(['A', 0, 4], ['B', 4, 16]));
+    expect(move('s1', 's3')).toEqual(both(['B', 0, 8], ['A', 8, 12]));
+  });
+
+  it('keeps several sounds under a shot that gets very short', () => {
+    const rows = ['A', 'B', 'C'].map((text) => ({ kind: 'music' as const, text }));
+    const next = { rows: [{ kind: 'music' as const, text: 'D' }] };
+    const story = fromStory({ name: 'A', chapters: [{ title: '', shots: [{ length: 9, rows }, next] }] });
+    for (const length of [0.5, 1, 2, 3]) {
+      for (const from of [story, removed({ shots: ['s2'] }, story)]) {
+        const short = shots({ change_shots: [{ shot: 's1', length }] }, from);
+        expect(short.shots[0]!.duration).toBe(length);
+        expect(told(short).filter((line) => line.startsWith('s1.'))).toEqual([
+          's1.1 music: A', 's1.2 music: B', 's1.3 music: C',
+        ]);
+      }
+    }
+  });
+
+  it('takes along music left behind after the last shot', () => {
+    const late = removeShot(fromStory({
+      name: 'A',
+      chapters: [{ title: '', shots: [{}, {}, {}, { rows: [{ kind: 'music', text: 'M' }] }] }],
+    }), '4')!.cinematic;
+    expect(told(late)).toContain('s3.1 music: M');
+    expect(told(shots({ move_shots: [{ shot: 's3', after: 's1' }] }, late))).toContain('s3.1 music: M');
+  });
+
   it('lets music play on when a chapter is split under it', () => {
     const split = shots({ split_chapters: [{ shot: 's2', title: 'Waiting' }], change_shots: [{ shot: 's2', length: 30 }] });
     expect(split.ambience[0]!.duration).toBeCloseTo(split.chapters[2]!.start, 5);

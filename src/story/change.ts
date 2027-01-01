@@ -258,7 +258,9 @@ function moveShots(cinematic: Cinematic, moves: ShotChanges['move_shots'] = [], 
  */
 function withSounds(cinematic: Cinematic, work: (cinematic: Cinematic) => Cinematic): Cinematic {
   const changed = work(cinematic);
-  const times = ({ shots }: Cinematic) => shots.map(({ key, start, duration }) => `${key} ${start} ${duration}`).join();
+  // Chapters count too: a sound plays to the end of its own.
+  const times = ({ shots, chapters }: Cinematic) =>
+    JSON.stringify([shots.map(({ key, start, duration }) => [key, start, duration]), chapters.map(({ start }) => start)]);
   return times(changed) === times(cinematic) ? changed : soundsFollow(cinematic, changed);
 }
 

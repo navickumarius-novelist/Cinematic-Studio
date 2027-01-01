@@ -518,18 +518,32 @@ export function soundsFollow(before: Cinematic, after: Cinematic): Cinematic {
       const left = heard.filter(now);
       const under = left[0] && now(left[0]);
       if (!under) continue;
-      const silent = row.start >= part.duration;
-      const start = now(part) ? (silent ? row.start : Math.min(row.start, latestStart(under.duration))) : 0;
 
       const { part: last, at, beyond } = row.end;
       const lastNow = now(last);
       let end: Place = { part: lastNow ?? now(left.at(-1)!)!, ...(lastNow && { at, beyond }) };
       // What played to the end of its chapter still does, whichever picture is the last there by now.
-      if (at === undefined && beyond === undefined && chapterEnd(old, last) === last) {
+      if (at === undefined && !beyond && chapterEnd(old, last) === last) {
         end = { part: chapterEnd(board, chapterEnd(old, part) === last ? under : end.part) };
       }
-      under.rows.push({ ...row, start, end });
+      under.rows.push({ ...row, start: now(part) ? row.start : 0, end });
     }
   }
+  for (const part of board) {
+    fitSounds(part, 'music', part === board.at(-1));
+    fitSounds(part, 'ambience', part === board.at(-1));
+  }
   return putTogether(after, board).cinematic;
+}
+
+/** Lets every sound of one kind start while its picture is shown, in the same order, however short that is. */
+function fitSounds(part: Part, kind: 'music' | 'ambience', isLast: boolean) {
+  // One left behind after the end of the last picture is silent, and stays so.
+  const own = part.rows.filter((row) => row.kind === kind && !(isLast && row.start >= part.duration));
+  const others = own.length - 1;
+  const limit = others > 0 ? Math.max(latestStart(part.duration), part.duration / 2) : latestStart(part.duration);
+  const gap = others > 0 ? Math.min(SHORTEST_SOUND, limit / others) : 0;
+  own.forEach((row, index) => {
+    row.start = round(Math.min(row.start, limit - (others - index) * gap));
+  });
 }
