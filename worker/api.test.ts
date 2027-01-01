@@ -3,8 +3,9 @@ import { getPlatformProxy, type PlatformProxy } from 'wrangler';
 
 import { type Cinematic, newCinematic } from '../src/data/cinematic';
 import type { SaveRequest, Stored } from '../src/saving/messages';
-import { handle, MAX_BYTES } from './api';
+import { handle } from './api';
 import { type Database, KEEP_EVERY } from './database';
+import { MAX_BYTES } from './http';
 
 // The real database software, running on this computer and forgotten afterwards.
 let platform: PlatformProxy<{ DB: Database }>;

@@ -21,8 +21,9 @@ const tables = [
     changed_at INTEGER NOT NULL,
     save_id TEXT NOT NULL
   )`,
-  // Earlier states, for version history (#19). "picked" marks those kept because of a choice
-  // between two versions; they do not count towards the ten minutes.
+  // Earlier states, for version history (#19). "picked" marks those kept on purpose: because of a
+  // choice between two versions, or before a change made by an assistant. They do not count
+  // towards the ten minutes.
   `CREATE TABLE IF NOT EXISTS states (
     id TEXT PRIMARY KEY,
     cinematic_id TEXT NOT NULL,
@@ -58,6 +59,27 @@ async function rows<T>(db: Database, sql: string, ...values: unknown[]): Promise
 
 export const listVersions = (db: Database): Promise<Version[]> =>
   rows(db, 'SELECT id, rev, save_id AS saveId FROM cinematics');
+
+export interface Summary {
+  id: string;
+  rev: number;
+  name: string;
+  description: string;
+  /** In seconds. */
+  duration: number;
+  shots: number;
+  changedAt: number;
+}
+
+/** What a list of cinematics says about each, newest change first. */
+export const listSummaries = (db: Database): Promise<Summary[]> =>
+  rows(
+    db,
+    `SELECT id, rev, changed_at AS changedAt, data ->> '$.name' AS name,
+       data ->> '$.description' AS description, data ->> '$.duration' AS duration,
+       json_array_length(data, '$.shots') AS shots
+     FROM cinematics ORDER BY changed_at DESC`,
+  );
 
 export async function read(db: Database, id: string): Promise<Stored | undefined> {
   const [row] = await rows<Omit<Stored, 'data'> & { data: string }>(
