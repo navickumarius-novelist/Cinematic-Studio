@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { type Cinematic, lastStarted } from '../data/cinematic';
+import { useUndoKey } from '../lib/undoKey';
 import { usePlayback } from '../lib/usePlayback';
 import { Sidebar } from '../parts/Sidebar';
 import { type Item, sameContent } from '../saving/studio';
@@ -108,6 +109,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     seek(before.mark.time, before.cinematic.duration);
     setMessage(undefined);
   };
+  useUndoKey(history.canUndo ? undo : undefined);
   /** Somebody goes to another moment, which also leaves the chosen chapter. */
   const look = (to: number) => {
     setAdded(undefined);

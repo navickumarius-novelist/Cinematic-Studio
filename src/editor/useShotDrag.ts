@@ -1,6 +1,7 @@
 import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { KeyedShot } from '../data/belonging';
+import { isUndoKey } from '../lib/undoKey';
 import { LENGTH_STEP, type Place, SHORTEST_SHOT, type Scene, placeAt } from './shots';
 
 /** What a shot on the timeline says about itself: its key, and that this part of it is its edge. */
@@ -119,11 +120,13 @@ export function useShotDrag(view: RefObject<HTMLElement | null>, actions: Action
     });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') run.current.stop(false);
+      // The shot in hand could be one that Undo takes away.
+      else if (isUndoKey(event)) event.preventDefault();
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
     };
   }, [active, view]);
 

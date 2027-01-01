@@ -5,6 +5,7 @@ import { isCinematic } from '../data/check';
 import { type Cinematic, type InShot, newCinematic } from '../data/cinematic';
 import { sampleCinematic } from '../data/sample';
 import { type Edited, add, moveTo, remove, setText, startScript } from '../script/edit';
+import { sameContent } from '../saving/studio';
 import { listEntries, toScript } from '../script/script';
 import {
   type Changed,
@@ -148,6 +149,16 @@ describe('words', () => {
     const renamed = renameChapter(titled, 1, 'Light');
     expect(titles(renamed)[1]).toMatch(/^Light \| Glass/);
     expectSound(renamed);
+  });
+
+  it('leaves no trace of words that were all removed again', () => {
+    const before = complete(sampleCinematic);
+    const key = keyOf(before, '01C');
+    const plain = describeShot(before, key, { title: '', note: '' });
+    const written = describeShot(describeShot(plain, key, { title: 'Glass' }), key, { note: 'Slowly' });
+    const emptied = describeShot(describeShot(written, key, { title: '' }), key, { note: '' });
+    expect(sameContent(emptied, plain)).toBe(true);
+    expect(isCinematic(emptied)).toBe(true);
   });
 });
 

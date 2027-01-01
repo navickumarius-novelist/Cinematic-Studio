@@ -171,7 +171,12 @@ export function describeShot(
   words: { title?: string; note?: string },
 ): Cinematic {
   const cinematic = complete(original);
-  const shots = cinematic.shots.map((shot) => (shot.key === key ? { ...shot, ...words } : shot));
+  const shots = cinematic.shots.map((shot) => {
+    if (shot.key !== key) return shot;
+    const { title, note } = { ...shot, ...words };
+    // Words that were all removed leave the shot as it was before there were any.
+    return { ...shot, ...words, ...(!title && { title: undefined }), ...(!note && { note: undefined }) };
+  });
   return { ...cinematic, shots };
 }
 

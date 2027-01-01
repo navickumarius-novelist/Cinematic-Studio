@@ -39,6 +39,12 @@ export function useHistory<Mark>({ id, data }: Item) {
       if (sameContent(cinematic, data) || sameContent(cinematic, complete(data))) return 'same';
       if (!studio.change(id, data, cinematic, written !== undefined)) return 'refused';
       const goesOn = written !== undefined && written === writing;
+      const first = goesOn ? past.at(-1)?.cinematic : undefined;
+      if (first && (sameContent(cinematic, first) || sameContent(cinematic, complete(first)))) {
+        // Everything written was taken back again, so there is nothing left to undo.
+        setState({ seen: cinematic, past: past.slice(0, -1) });
+        return 'made';
+      }
       setState({
         seen: cinematic,
         past: goesOn ? past : [...past, { cinematic: data, mark }].slice(-UNDO),
