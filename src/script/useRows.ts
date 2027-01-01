@@ -1,7 +1,7 @@
 import { type MouseEvent, useMemo, useState } from 'react';
 
 import type { Cinematic } from '../data/cinematic';
-import { sameContent } from '../saving/studio';
+import { sameRows } from '../saving/studio';
 import type { Cursor, Tool } from './OpenRow';
 import { type Addable, type Edited, add, moveTo, remove, setContinues, setSpeaker, setText } from './edit';
 import { tappedLetter } from './Rows';
@@ -34,7 +34,7 @@ export function useRows(cinematic: Cinematic, editing: Editing, { onCue, onGo }:
   const [cursor, setCursor] = useState<Cursor>({});
   const [asked, setAsked] = useState<{ question: Question; seen: Cinematic }>();
   // A question names a row by its place. After a change from another device that can be another row.
-  const question = asked && sameContent(asked.seen, cinematic) ? asked.question : undefined;
+  const question = asked && sameRows(asked.seen, cinematic) ? asked.question : undefined;
 
   const opened = open === undefined ? undefined : entries[open];
   const writing = typing && opened !== undefined && !goesOn(opened);

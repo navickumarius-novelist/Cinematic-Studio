@@ -1,7 +1,7 @@
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import css from './OverPicture.module.css';
-import type { Upload } from './useUploads';
+import type { Upload } from './uploadDesk';
 
 /** What stands over the big picture when there is something to do or to wait for. */
 

@@ -106,8 +106,8 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   /** The script stays open beside the timeline, and only goes along with it. */
   const openPanel = (next: Panel | undefined) => setPanel(scriptOpen ? 'script' : next);
 
-  const make = (next: Cinematic, written?: string) =>
-    history.change(next, mark, written) !== 'refused';
+  const make = (next: Cinematic, written?: string, keep?: (before: Cinematic) => Cinematic) =>
+    history.change(next, mark, written, keep) !== 'refused';
 
   /** Makes a change and goes to the shot it is about. */
   const act = (changed: Changed | undefined, next: Panel | undefined = panel): boolean => {
@@ -188,13 +188,22 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     if (target.key !== shot?.key) look(target.start);
   };
 
+  const openPictures = () => {
+    pause();
+    setPicturesOpen(true);
+  };
+
   const uploads = useUploads(item.id, item.data, make);
   const dragged = useFileDrop(
     editable
       ? (files, landing) => {
           const on = landing === 'here' ? shot : shots.find(({ key }) => key === landing?.shot);
           // Several only go into Pictures, because nobody said which one is for the shot.
-          if (files.length > 1 || picturesOpen || !on) return void uploads.upload(files);
+          if (files.length > 1 || picturesOpen || !on) {
+            // Opened, so that it is seen where they went.
+            openPictures();
+            return void uploads.upload(files);
+          }
           visit(on);
           void uploads.upload(files, { shot: on.key });
         }
@@ -205,7 +214,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const overPicture = () => {
     if (!editable || playback.playing) return undefined;
     if (dragged) {
-      const on = typeof landing === 'object' ? shots.find(({ key }) => key === landing.shot) : shot;
+      const on = landing === 'here' ? shot : shots.find(({ key }) => key === landing?.shot);
       const through = shot !== undefined && !isEmpty(cinematic.pictures, shot);
       return <DropHere shot={on?.id} several={dragged.several} through={through} />;
     }
@@ -228,10 +237,6 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
       />
     );
   };
-  const openPictures = () => {
-    pause();
-    setPicturesOpen(true);
-  };
 
   const chapterOf = scenes.findIndex((scene) => scene.shots.some(({ key }) => key === shot?.key));
 
@@ -249,9 +254,11 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           overlaps={overlaps.size}
           onUndo={history.canUndo ? undo : undefined}
           covered={picturesOpen || (scriptOpen && scriptView === 'middle')}
-          onDetails={(seen, data) => sameContent(seen, item.data) && make(data)}
+          onDetails={make}
         />
-        {!picturesOpen && <Refused uploads={uploads} />}
+        {!picturesOpen && (
+          <Refused uploads={uploads} failed={uploads.uploads.filter((one) => one.failed && one !== arriving)} />
+        )}
         <div className={css.middle}>
           <Player
             cinematic={cinematic}

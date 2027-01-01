@@ -42,7 +42,8 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
   const [editing, setEditing] = useState(false);
   const [settling, setSettling] = useState(false);
 
-  const change = (next: Cinematic, written?: string) => history.change(next, undefined, written) !== 'refused';
+  const change = (next: Cinematic, written?: string, keep?: (before: Cinematic) => Cinematic) =>
+    history.change(next, undefined, written, keep) !== 'refused';
   const uploads = useUploads(item.id, cinematic, change);
   /** The `key` of the shot whose picture is open. */
   const [pictured, setPictured] = useState<string>();
@@ -190,7 +191,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
           </nav>
         )}
       </header>
-      {!shot && <Refused uploads={uploads} />}
+      {!shot && <Refused uploads={uploads} failed={uploads.uploads.filter((one) => one.failed)} />}
       {scenes.length > 0 ? (
         <main
           className={`${css.view} ${editing ? css.room : ''} ${listLook(editing, carried !== undefined)}`}

@@ -45,6 +45,15 @@ const sample: Item = {
 
 export const sameContent = (a: Cinematic, b: Cinematic) => JSON.stringify(a) === JSON.stringify(b);
 
+const withoutPictures = (cinematic: Cinematic): Cinematic => ({
+  ...cinematic,
+  pictures: undefined,
+  shots: cinematic.shots.map((shot) => ({ ...shot, picture: undefined })),
+});
+/** Whether the rows of two scripts are the same. A picture that arrives does not change them. */
+export const sameRows = (a: Cinematic, b: Cinematic) =>
+  a === b || sameContent(withoutPictures(a), withoutPictures(b));
+
 /** Writing is sent in pauses like this one, not letter by letter. On this device it is kept at once. */
 export const SEND_AFTER = 1000;
 

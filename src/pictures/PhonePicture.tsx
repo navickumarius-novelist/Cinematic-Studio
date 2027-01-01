@@ -30,8 +30,10 @@ interface PhonePictureProps {
 /** The picture of one shot on a phone: choosing it, or what is known about it. */
 export function PhonePicture({ cinematic, shot, uploads, onChange, onWritten, onUndo, onClose }: PhonePictureProps) {
   const picture = pictureOf(cinematic.pictures, shot);
-  /** The picture that another one is being chosen for. Once the shot has that, this is over by itself. */
+  /** The picture that another one is being chosen for. */
   const [instead, setInstead] = useState<string>();
+  // The shot has another one, so this is over, also when Undo brings the first one back.
+  if (instead !== undefined && picture?.id !== instead) setInstead(undefined);
   const choosing = !picture || picture.id === instead;
 
   const upload = () =>

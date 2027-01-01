@@ -142,6 +142,7 @@ export function FilterWindow<Row>({ column, button, offered, filter, onFilter, o
         {dates ? (
           <select
             aria-label="How to choose dates"
+            autoFocus={!touch}
             value={rule?.rule ?? 'pick'}
             onChange={({ target }) => {
               const chosen = target.value as DateRule['rule'] | 'pick';

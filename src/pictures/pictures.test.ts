@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { complete } from '../data/belonging';
 import { isCinematic } from '../data/check';
 import { type Cinematic, NO_PICTURE, type Picture, newCinematic } from '../data/cinematic';
 import { sampleCinematic } from '../data/sample';
 import { addShot, moveShot, removeShot } from '../editor/shots';
 import { moveTo, setText } from '../script/edit';
+import { keeping } from '../saving/steps';
+import { sameRows } from '../saving/studio';
 import { bringIn, isEmpty, nextEmpty, pictureOf, putInShot, removePicture, setPrompt, shotsWith } from './pictures';
 
 const made = (name: string, more: Partial<Picture> = {}): Picture => ({
@@ -51,6 +54,33 @@ describe('pictures', () => {
     const now = bringIn(story(), made('late.jpg'), { shot: '9' });
     expect(shown(now)).toEqual([undefined, undefined, undefined]);
     expect(bringIn(now, made('later.jpg'), { replaces: 'gone' }).pictures).toHaveLength(2);
+  });
+
+  it('does not take the place of a picture that was chosen meanwhile', () => {
+    const chosen = bringIn(story(), made('chosen.jpg'), { shot: '1' });
+    const late = bringIn(chosen, made('late.jpg'), { shot: '1' });
+    expect(shown(late)[0]).toBe('chosen.jpg');
+    expect(late.pictures).toHaveLength(2);
+    const again = bringIn(chosen, made('asked.jpg'), { shot: '1', was: chosen.shots[0]!.picture });
+    expect(shown(again)[0]).toBe('asked.jpg');
+  });
+
+  it('stays in Pictures when Undo takes it out of its shot', () => {
+    const before = story();
+    const boat = made('boat.jpg');
+    const keep = (one: Cinematic) => bringIn(one, boat, {});
+    const [step, ...more] = keeping([{ cinematic: before, mark: 0 }], bringIn(before, boat, { shot: '1' }), keep);
+    expect(more).toEqual([]);
+    expect(shown(step!.cinematic)[0]).toBeUndefined();
+    expect(step!.cinematic.pictures).toEqual([boat]);
+    // Only added, it is no step at all.
+    expect(keeping([{ cinematic: before, mark: 0 }], keep(before), keep)).toEqual([]);
+  });
+
+  it('does not change the rows of the script when it arrives', () => {
+    const before = complete(story());
+    expect(sameRows(before, bringIn(before, made('boat.jpg'), { shot: '1' }))).toBe(true);
+    expect(sameRows(before, removeShot(before, '1')!.cinematic)).toBe(false);
   });
 
   it('leaves its shots without a picture when it is removed', () => {

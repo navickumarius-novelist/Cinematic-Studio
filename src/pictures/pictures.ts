@@ -30,22 +30,25 @@ export function putInShot(original: Cinematic, key: string, id: string | undefin
 export interface Goal {
   /** The `key` of the shot that a new picture is for. */
   shot?: string;
+  /** The `id` of the picture that shot had then. */
+  was?: string;
   /** The `id` of the picture that it takes the place of. */
   replaces?: string;
 }
 
 /**
  * Brings in a picture that was just stored. When the shot or the picture it was meant for is gone
- * by then, it is only added.
+ * by then, or the shot was given another picture meanwhile, it is only added.
  */
-export function bringIn(cinematic: Cinematic, added: Picture, { shot, replaces }: Goal): Cinematic {
+export function bringIn(cinematic: Cinematic, added: Picture, { shot, was, replaces }: Goal): Cinematic {
   const { pictures = [] } = cinematic;
   if (replaces !== undefined && pictures.some(({ id }) => id === replaces)) {
     // The old prompt did not make this one.
     return { ...cinematic, pictures: pictures.map((one) => (one.id === replaces ? { ...added, id: replaces } : one)) };
   }
   const result = { ...cinematic, pictures: [...pictures, added] };
-  return shot === undefined ? result : putInShot(result, shot, added.id);
+  const waits = keyed(cinematic.shots).some(({ key, picture }) => key === shot && picture === was);
+  return shot !== undefined && waits ? putInShot(result, shot, added.id) : result;
 }
 
 /** Removes a picture, also from the shots that show it. */

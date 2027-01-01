@@ -10,8 +10,8 @@ import css from './DetailsForm.module.css';
 
 interface DetailsFormProps {
   item?: Item;
-  /** Saves the change where it can be undone. False when it was not `seen` that would be changed. */
-  onChange?: (seen: Cinematic, data: Cinematic) => boolean;
+  /** Saves the change where it can be undone. False when something else was changed first. */
+  onChange?: (data: Cinematic) => boolean;
   onClose: () => void;
 }
 
@@ -25,14 +25,19 @@ export function DetailsForm({ item, onChange, onClose }: DetailsFormProps) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const change = onChange ?? ((from: Cinematic, to: Cinematic) => !!item && studio.change(item.id, from, to));
     const details = { name: name.trim(), description: description.trim() };
     if (!details.name) return;
     if (!item || !seen) {
       studio.create(details.name, details.description);
-    } else if (!change(seen, { ...item.data, ...details })) {
+      return onClose();
+    }
+    const { data } = item;
+    const change = onChange ?? ((to: Cinematic) => studio.change(item.id, data, to));
+    // Anything else may have changed, such as a picture that arrived.
+    const same = seen.name === data.name && seen.description === data.description;
+    if (!same || !change({ ...data, ...details })) {
       // Another window or device was faster. Saving a second time is then a decision.
-      setSeen(item.data);
+      setSeen(data);
       setChangedMeanwhile(true);
       return;
     }

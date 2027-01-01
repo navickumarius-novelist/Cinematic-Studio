@@ -25,7 +25,7 @@ function look({ target, dataTransfer }: DragEvent): Dragged {
 }
 
 /**
- * Files dragged in from the computer. One that misses does nothing: the browser would open it and
+ * Files dragged in from the computer, wherever they are let go: the browser would open them and
  * leave the studio. `onDrop` is missing where nothing can be added.
  */
 export function useFileDrop(onDrop: ((files: File[], landing: Landing | undefined) => void) | undefined) {
