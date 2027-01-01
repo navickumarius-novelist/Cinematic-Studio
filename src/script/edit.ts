@@ -510,6 +510,8 @@ export function soundsFollow(before: Cinematic, after: Cinematic): Cinematic {
   const { board } = takeApart({ ...after, music: [], ambience: [] });
   const byKey = new Map(board.map((part) => [part.shot.key, part]));
   const now = (part: Part) => byKey.get(part.shot.key);
+  // What was left behind after the last picture, and so was not heard before either.
+  const silent = new Set<Part['rows'][number]>();
   for (const [index, part] of old.entries()) {
     for (const row of part.rows) {
       if (!('end' in row)) continue;
@@ -526,22 +528,27 @@ export function soundsFollow(before: Cinematic, after: Cinematic): Cinematic {
       if (at === undefined && !beyond && chapterEnd(old, last) === last) {
         end = { part: chapterEnd(board, chapterEnd(old, part) === last ? under : end.part) };
       }
-      under.rows.push({ ...row, start: now(part) ? row.start : 0, end });
+      const moved = { ...row, start: now(part) ? row.start : 0, end };
+      if (now(part) && row.start >= part.duration) silent.add(moved);
+      under.rows.push(moved);
     }
   }
   for (const part of board) {
-    fitSounds(part, 'music', part === board.at(-1));
-    fitSounds(part, 'ambience', part === board.at(-1));
+    // Only after the last picture is there room for it to stay silent.
+    const stays = (row: Part['rows'][number]) =>
+      part === board.at(-1) && silent.has(row) && row.start >= part.duration;
+    const heard = part.rows.filter((row) => !stays(row));
+    for (const kind of ['music', 'ambience']) {
+      fitSounds(heard.filter((row) => row.kind === kind), part.duration);
+    }
   }
   return putTogether(after, board).cinematic;
 }
 
 /** Lets every sound of one kind start while its picture is shown, in the same order, however short that is. */
-function fitSounds(part: Part, kind: 'music' | 'ambience', isLast: boolean) {
-  // One left behind after the end of the last picture is silent, and stays so.
-  const own = part.rows.filter((row) => row.kind === kind && !(isLast && row.start >= part.duration));
+function fitSounds(own: Part['rows'], duration: number) {
   const others = own.length - 1;
-  const limit = others > 0 ? Math.max(latestStart(part.duration), part.duration / 2) : latestStart(part.duration);
+  const limit = others > 0 ? Math.max(latestStart(duration), duration / 2) : latestStart(duration);
   const gap = others > 0 ? Math.min(SHORTEST_SOUND, limit / others) : 0;
   own.forEach((row, index) => {
     row.start = round(Math.min(row.start, limit - (others - index) * gap));

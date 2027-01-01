@@ -488,11 +488,26 @@ describe('changing shots and chapters', () => {
       for (const from of [story, removed({ shots: ['s2'] }, story)]) {
         const short = shots({ change_shots: [{ shot: 's1', length }] }, from);
         expect(short.shots[0]!.duration).toBe(length);
+        for (const { start } of short.music.slice(0, 3)) expect(start).toBeLessThan(length);
         expect(told(short).filter((line) => line.startsWith('s1.'))).toEqual([
           's1.1 music: A', 's1.2 music: B', 's1.3 music: C',
         ]);
       }
     }
+  });
+
+  it('keeps late music heard when the last shot gets shorter', () => {
+    const rows = [
+      { kind: 'line' as const, text: 'The harbour had been quiet.' },
+      { kind: 'music' as const, text: 'M' },
+    ];
+    const story = fromStory({ name: 'A', chapters: [{ title: '', shots: [{ rows }] }] });
+    expect(story.music[0]!.start).toBeGreaterThan(2);
+    const change_shots = [{ shot: 's1', length: 2 }];
+    expect(shots({ change_shots }, story).music[0]!.start).toBeLessThan(2);
+    const longer = shots({ change_shots, add_shots: [{ shots: [{}] }] }, story);
+    expect(longer.music[0]!.start).toBeLessThan(2);
+    expect(told(longer)).toContain('s1.2 music: M');
   });
 
   it('takes along music left behind after the last shot', () => {
