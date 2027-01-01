@@ -237,9 +237,11 @@
 
   .buttons {
     flex-wrap: wrap;
+    gap: 6px;
   }
 
   .button {
+    padding: 0 8px;
     font-size: var(--text);
   }
 

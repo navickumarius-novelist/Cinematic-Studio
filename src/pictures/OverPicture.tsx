@@ -32,11 +32,19 @@ export function EmptyShot({ shot, onUpload, onChoose }: EmptyShotProps) {
   );
 }
 
+interface DropHereProps {
+  /** The number of the shot where they would land. */
+  shot: string | undefined;
+  several: boolean;
+  /** The picture stays visible under it. */
+  through: boolean;
+}
+
 /** While files from the computer are held over the editor. */
-export function DropHere({ shot, several }: { shot: string | undefined; several: boolean }) {
+export function DropHere({ shot, several, through }: DropHereProps) {
   const only = several || shot === undefined;
   return (
-    <div className={`${css.over} ${css.through}`}>
+    <div className={`${css.over} ${through ? css.through : ''}`}>
       <Icon name="upload" size={40} />
       <h2>{only ? 'Add to Pictures' : `Use in shot ${shot}`}</h2>
       {!only && <p>Or drop it on any shot in the timeline</p>}

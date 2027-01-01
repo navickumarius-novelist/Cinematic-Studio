@@ -204,7 +204,11 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const arriving = uploads.uploads.find((one) => one.shot !== undefined && one.shot === shot?.key);
   const overPicture = () => {
     if (!editable || playback.playing) return undefined;
-    if (dragged) return <DropHere shot={shot?.id} several={dragged.several} />;
+    if (dragged) {
+      const on = typeof landing === 'object' ? shots.find(({ key }) => key === landing.shot) : shot;
+      const through = shot !== undefined && !isEmpty(cinematic.pictures, shot);
+      return <DropHere shot={on?.id} several={dragged.several} through={through} />;
+    }
     if (!shot) return undefined;
     if (arriving) {
       return (
