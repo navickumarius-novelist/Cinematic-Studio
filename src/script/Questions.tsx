@@ -1,9 +1,9 @@
 import type { Line } from '../data/cinematic';
 import { AddMenu } from './AddMenu';
-import { MusicWindow } from './MusicWindow';
 import { RemoveWindow } from './RemoveWindow';
+import { SoundWindow } from './SoundWindow';
 import { SpeakerWindow } from './SpeakerWindow';
-import { goesOn, wordsOf } from './script';
+import { goesOn, isLong, wordsOf } from './script';
 import type { Rows } from './useRows';
 
 /** The window that asks about a row, whichever it is. */
@@ -34,13 +34,15 @@ export function Questions({ rows, lines }: { rows: Rows; lines: readonly Line[] 
       <RemoveWindow kind={entry.kind} words={wordsOf(entry)} onRemove={() => rows.remove(at)} onClose={answered} />
     );
   }
-  /** Without music before it there is nothing that could go on. */
-  const before = entries.slice(0, at).findLast(({ kind }) => kind === 'music');
+  if (!isLong(entry)) return null;
+  /** Without one of its kind before it there is nothing that could go on. */
+  const before = entries.slice(0, at).findLast(({ kind }) => kind === entry.kind);
   return (
-    <MusicWindow
+    <SoundWindow
+      kind={entry.kind}
       continues={goesOn(entry)}
       earlier={before && wordsOf(before)}
-      onPick={(continues) => rows.changeMusic(at, continues)}
+      onPick={(continues) => rows.changeSound(at, continues)}
       onClose={answered}
     />
   );

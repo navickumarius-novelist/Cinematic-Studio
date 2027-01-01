@@ -358,12 +358,14 @@ describe('any changes one after another, on both devices', () => {
       if (!next) continue;
       now = next.cinematic;
       expectSound(now);
-      now.music.forEach((clip, index) => {
-        if (!clip.continues) return;
-        const earlier = now.music[index - 1]!;
-        expect(earlier.name).toBe(clip.name);
-        expect(earlier.start + earlier.duration).toBeCloseTo(clip.start, 5);
-      });
+      for (const track of [now.music, now.ambience]) {
+        track.forEach((clip, index) => {
+          if (!clip.continues) return;
+          const earlier = track[index - 1]!;
+          expect(earlier.name).toBe(clip.name);
+          expect(earlier.start + earlier.duration).toBeCloseTo(clip.start, 5);
+        });
+      }
       if (action < 8) expect([now.music, now.ambience]).toEqual([before.music, before.ambience]);
     }
   });

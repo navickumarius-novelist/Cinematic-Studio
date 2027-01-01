@@ -11,6 +11,7 @@ import {
   putTogether,
   takeApart,
 } from './board';
+import { isLong } from './script';
 
 /**
  * The rules of editing a script, the same on the phone and on the computer. Each takes a cinematic
@@ -51,7 +52,6 @@ export const speakingTime = (text: string): number =>
 const rank = { music: 1, ambience: 2, effect: 3, pause: 4, line: 5 };
 
 const isSpeech = ({ kind }: BoardRow) => kind === 'line' || kind === 'pause';
-const isLong = ({ kind }: BoardRow) => kind === 'music' || kind === 'ambience';
 const endOf = ({ start, duration }: BoardRow) => start + duration;
 const latest = (times: number[]) => Math.max(0, ...times);
 
@@ -211,7 +211,7 @@ export const setText = (cinematic: Cinematic, at: number, text: string) =>
           if (later.start >= end - SLACK) later.start = round(later.start + moved);
         }
       });
-    } else if (target.row.kind === 'music' && target.row.item.continues) return undefined;
+    } else if (isLong(target.row) && target.row.item.continues) return undefined;
     else target.row.item = { ...target.row.item, name: text };
     return target;
   });
@@ -225,14 +225,14 @@ export const setSpeaker = (cinematic: Cinematic, at: number, speaker: string) =>
   });
 
 /**
- * Lets the music before a row go on there, or other music start. What goes on takes its name from
- * the music before it, so other music begins without one.
+ * Lets the music or ambience before a row go on there, or another one start. What goes on takes its
+ * name from the one before it, so another one begins without a name.
  */
 export const setContinues = (cinematic: Cinematic, at: number, continues: boolean) =>
   edit(cinematic, at, (board, target) => {
-    if (target.kind !== 'row' || target.row.kind !== 'music') return undefined;
+    if (target.kind !== 'row' || !isLong(target.row)) return undefined;
     const { row } = target;
-    if (continues && allRows(board).find(({ kind }) => kind === 'music') === row) return undefined;
+    if (continues && allRows(board).find(({ kind }) => kind === row.kind) === row) return undefined;
     if (continues !== Boolean(row.item.continues)) {
       row.item = continues ? { ...row.item, continues } : { ...none, name: '' };
     }
@@ -254,12 +254,13 @@ function newRow(board: Board, part: Part, kind: Exclude<Addable, 'picture' | 'ch
 
 const allRows = (board: Board) => board.flatMap(({ rows }) => rows);
 
-/** Other music that starts where the earlier one was going on leaves no silence before it. */
+/** Other music or ambience that starts where the earlier one was going on leaves no silence before it. */
 function takeOver(board: Board, part: Part, row: BoardRow) {
-  const songs = allRows(board).filter((one) => one.kind === 'music');
-  const index = songs.findIndex((song) => song === row);
-  const before = songs[index - 1];
-  if (before && songs[index + 1]?.item.continues) before.end = { part: chapterEnd(board, part) };
+  if (!isLong(row)) return;
+  const track = allRows(board).filter(isLong).filter(({ kind }) => kind === row.kind);
+  const index = track.indexOf(row);
+  const before = track[index - 1];
+  if (before && track[index + 1]?.item.continues) before.end = { part: chapterEnd(board, part) };
 }
 
 /** Puts a new picture after `part`; the rows from `index` on go under it. */
