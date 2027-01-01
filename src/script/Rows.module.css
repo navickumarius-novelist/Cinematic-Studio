@@ -185,7 +185,7 @@
   box-shadow: inset 3px 0 var(--music);
 }
 
-/* Its name is written where the music starts. */
+/* Its name is written where the music or ambience starts. */
 .same .text {
   color: var(--text-muted);
 }

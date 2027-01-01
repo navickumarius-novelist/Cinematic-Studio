@@ -4,14 +4,13 @@ import {
   type Cinematic,
   type Effect,
   type Line,
-  type Music,
+  type LongSound,
   NO_PICTURE,
   type Pause,
   type Shot,
-  type SoundClip,
-  nameMusic,
+  nameSounds,
 } from '../data/cinematic';
-import { listEntries, toScript } from './script';
+import { type LongKind, isLong, listEntries, toScript } from './script';
 
 /**
  * A cinematic taken apart for editing. Everything is timed from the start of the picture it stands
@@ -38,8 +37,7 @@ export type BoardRow = {
   | { kind: 'pause'; item: Pause }
   | { kind: 'effect'; item: Effect }
   /** Music and ambience play over several pictures, so where they end is kept as a place too. */
-  | { kind: 'music'; item: Music; end: Place }
-  | { kind: 'ambience'; item: SoundClip; end: Place }
+  | { kind: LongKind; item: LongSound; end: Place }
 );
 
 /** A moment inside a part, or its very end when `at` is missing. */
@@ -101,7 +99,7 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
     const part = latest && !chapter ? latest : begin({ ...newPart().shot, start: chapter?.start ?? 0 });
     const times = { start: round(start - part.shot.start), duration: entry.item.duration };
     let row: BoardRow;
-    if (entry.kind === 'music' || entry.kind === 'ambience') {
+    if (isLong(entry)) {
       const long = { ...times, ...entry, end: { part } };
       row = long;
       ends.push({ row: long, under: part, time: start + entry.item.duration });
@@ -126,7 +124,7 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
     // Cut off by the next one of its kind. If that one moves away, it plays on, as a new one would.
     if (next) {
       // One that goes on carried it there. Without that, it ends with its own chapter.
-      const goesOn = next.row.kind === 'music' && next.row.item.continues;
+      const goesOn = next.row.item.continues;
       row.end = { part: chapterEnd(board, goesOn ? under : part) };
     } else if (inside < part.duration - SLACK) row.end = { part, at: inside };
     else row.end = { part, beyond: round(inside - part.duration) };
@@ -167,8 +165,8 @@ export function putTogether(
   const shots: Shot[] = [];
   const lines: Line[] = [];
   const pauses: Pause[] = [];
-  const music: Music[] = [];
-  const ambience: SoundClip[] = [];
+  const music: LongSound[] = [];
+  const ambience: LongSound[] = [];
   const effects: Effect[] = [];
   const lists = { line: lines, pause: pauses, music, ambience, effect: effects };
   let found: object | undefined;
@@ -194,7 +192,7 @@ export function putTogether(
       const times = { start: round(start + row.start), duration: row.duration };
       // One that starts after all pictures have ended is silent for now, and keeps its length.
       const silent = part === board.at(-1) && row.start >= part.duration;
-      if ((row.kind === 'music' || row.kind === 'ambience') && !silent) {
+      if (isLong(row) && !silent) {
         const end = endOf(row.end);
         const until = end > times.start + SLACK ? end : endOf({ part: chapterEnd(board, part) });
         // One that starts after its chapter has ended, because shots before it went away, also keeps it.
@@ -207,7 +205,7 @@ export function putTogether(
   }
 
   // Each of these has one track, so a clip plays at most until the next one begins.
-  for (const track of [music, ambience]) {
+  const settle = (track: LongSound[]): LongSound[] => {
     // One left behind after the end of its picture may start later than what stands under the next.
     track.sort((a, b) => a.start - b.start);
     track.forEach((clip, index) => {
@@ -218,23 +216,22 @@ export function putTogether(
         next.start = round(clip.start + SHORTEST_SOUND);
         next.duration = Math.max(SHORTEST_SOUND, round(end - next.start));
       }
-      clip.duration = Math.min(clip.duration, round(next.start - clip.start));
+      const until = round(next.start - clip.start);
+      // And exactly until then when that one only lets it go on.
+      clip.duration = next.continues ? until : Math.min(clip.duration, until);
     });
-  }
-
-  music.forEach((clip, index) => {
-    const before = music[index - 1];
-    if (before && clip.continues) before.duration = round(clip.start - before.start);
-  });
-  const named = nameMusic(music);
-  const renamed = music.findIndex((clip) => clip === found);
-  if (renamed >= 0) found = named[renamed];
+    const named = nameSounds(track);
+    const renamed = track.findIndex((clip) => clip === found);
+    if (renamed >= 0) found = named[renamed];
+    return named;
+  };
+  const settled = { music: settle(music), ambience: settle(ambience) };
 
   duration = lengthWith(duration, lines);
   const last = chapters.at(-1);
   if (last) last.duration = round(duration - last.start);
 
-  const result: Cinematic = { ...cinematic, duration, chapters, shots, lines, music: named, ambience, effects };
+  const result: Cinematic = { ...cinematic, duration, chapters, shots, lines, ...settled, effects };
   if (pauses.length > 0 || cinematic.pauses) result.pauses = pauses;
   const at = found && listEntries(toScript(result)).findIndex(({ item }) => item === found);
   return { cinematic: complete(result), at };

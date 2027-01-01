@@ -1,10 +1,10 @@
 import { complete } from '../data/belonging';
 import { MAX_DESCRIPTION, MAX_NAME, MAX_SECONDS, MAX_SPEAKER, isCinematic } from '../data/check';
-import { type Cinematic, nameMusic, newCinematic } from '../data/cinematic';
+import { type Cinematic, nameSounds, newCinematic } from '../data/cinematic';
 import { LONGEST_SHOT, SHORTEST_SHOT } from '../editor/shots';
 import { putTogether, takeApart } from '../script/board';
 import { NARRATOR, type NewPicture, type NewRow, writePictures } from '../script/edit';
-import { type Entry, listEntries, toScript } from '../script/script';
+import { type Entry, goesOn, isLong, listEntries, toScript } from '../script/script';
 import { Refused, type Shape, fields } from './shape';
 
 /**
@@ -73,7 +73,7 @@ export const rowWords = {
   continues: {
     type: 'boolean',
     description:
-      'Only for music: true when the music before goes on here instead of other music starting. Leave "text" out then.',
+      'Only for music and ambience: true when the one before goes on here instead of another one starting. Leave "text" out then.',
   } satisfies Shape,
 };
 
@@ -135,9 +135,9 @@ export const oneLine = (text: string) => text.trim().replace(/\s+/g, ' ');
 /** Checks that the fields fit the kind of row, which a shape alone cannot say. */
 export function toRow({ kind, text, speaker, continues }: StoryRow): NewRow {
   if (speaker !== undefined && kind !== 'line') throw new Refused(`Only a line has a speaker, not a row of kind "${kind}".`);
-  if (continues !== undefined && kind !== 'music') throw new Refused(`Only music can continue, not a row of kind "${kind}".`);
+  if (continues !== undefined && !isLong({ kind })) throw new Refused(`Only music and ambience can continue, not a row of kind "${kind}".`);
   if (continues) {
-    if (text?.trim()) throw new Refused('Music that continues has the name of the music before it: leave "text" out, or send "continues": false.');
+    if (text?.trim()) throw new Refused(`A row of ${kind} that continues has the name of the one before it: leave "text" out, or send "continues": false.`);
     return { kind, text: '', continues };
   }
   const spoken = kind === 'line' || kind === 'pause';
@@ -188,7 +188,7 @@ export function addPictures(cinematic: Cinematic, place: number, pictures: NewPi
   return written;
 }
 
-export const NOTHING_BEFORE = 'The first music of a cinematic cannot continue, because none plays before it.';
+export const NOTHING_BEFORE = 'The first music or ambience of a cinematic cannot continue, because none plays before it.';
 
 /** What is about to be saved has to pass the same check as everything else that is. */
 export function checked(cinematic: Cinematic): Cinematic {
@@ -239,7 +239,7 @@ function copy(cinematic: Cinematic, change: (item: object) => void): Cinematic {
 export function withRefs(original: Cinematic): Cinematic {
   const isWhole = toScript(original).every(({ chapter, rows }) => chapter && rows[0]?.kind === 'picture');
   const whole = isWhole ? complete(original) : putTogether(original, takeApart(original).board).cinematic;
-  const cinematic = copy({ ...whole, music: nameMusic(whole.music) }, () => undefined);
+  const cinematic = copy({ ...whole, music: nameSounds(whole.music), ambience: nameSounds(whole.ambience) }, () => undefined);
   let chapter = 0;
   let row = 0;
   let shot = '';
@@ -279,8 +279,7 @@ function tellRow(entry: Exclude<Entry, { kind: 'chapter' | 'picture' }>): ToldRo
   const row = refOf(entry.item) ?? '';
   if (entry.kind === 'line') return { row, kind: entry.kind, speaker: entry.item.speaker, text: entry.item.text };
   if (entry.kind === 'pause') return { row, kind: entry.kind, text: entry.item.text };
-  const continues = entry.kind === 'music' && entry.item.continues;
-  return { row, kind: entry.kind, text: entry.item.name, ...(continues && { continues }) };
+  return { row, kind: entry.kind, text: entry.item.name, ...(goesOn(entry) && { continues: true }) };
 }
 
 /** A cinematic `withRefs` as a story, in the same words in which a story is sent. */

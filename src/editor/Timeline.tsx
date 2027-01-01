@@ -1,6 +1,6 @@
 import { type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, memo, useLayoutEffect, useRef, useState } from 'react';
 
-import { type Cinematic, type Span, musicPieces } from '../data/cinematic';
+import { type Cinematic, type Span, soundPieces } from '../data/cinematic';
 import { followPlayhead } from '../lib/follow';
 import { DEFAULT_SCALE, rulerStep, zoomBy } from '../lib/scale';
 import { scrub } from '../lib/scrub';
@@ -237,7 +237,7 @@ const Lanes = memo(function Lanes(props: LanesProps) {
   const { lines, music, ambience, effects, duration } = cinematic;
   const place = (span: Span) => ({ left: span.start * scale, width: span.duration * scale });
   const shots = scenes.flatMap((scene) => scene.shots);
-  // Music stays in place when the pictures before its end get fewer. What lies past the end waits.
+  // Music and ambience stay in place when the pictures before its end get fewer. What lies past the end waits.
   const heard = <T extends Span>(clips: T[]) =>
     clips
       .filter(({ start }) => start < duration)
@@ -301,14 +301,14 @@ const Lanes = memo(function Lanes(props: LanesProps) {
         ))}
       </div>
       <div className={css.track}>
-        {heard(musicPieces(music)).map((clip, index) => (
+        {heard(soundPieces(music)).map((clip, index) => (
           <Clip key={index} look={css.music} style={place(clip)} wave={steadyWave}>
             {clip.name}
           </Clip>
         ))}
       </div>
       <div className={css.track}>
-        {heard(ambience).map((clip, index) => (
+        {heard(soundPieces(ambience)).map((clip, index) => (
           <Clip key={index} look={css.ambience} style={place(clip)} wave={steadyWave}>
             {clip.name}
           </Clip>

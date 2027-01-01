@@ -170,7 +170,9 @@ describe('a story from outside', () => {
       fromStory({ name: 'A', chapters: [{ title: 'A', shots: [{ rows: [row as never] }] }] });
     expect(withRow({ kind: 'line', text: '  ' })).toThrow('needs "text"');
     expect(withRow({ kind: 'effect', text: 'Horn', speaker: 'Ada' })).toThrow('Only a line has a speaker');
-    expect(withRow({ kind: 'ambience', text: 'Rain', continues: true })).toThrow('Only music can continue');
+    expect(withRow({ kind: 'effect', text: 'Horn', continues: true })).toThrow('Only music and ambience can continue');
+    expect(withRow({ kind: 'ambience', text: 'Rain', continues: true })).toThrow('leave "text" out');
+    expect(withRow({ kind: 'ambience', continues: true })).toThrow('first music or ambience');
     expect(withRow({ kind: 'music', continues: true })).toThrow('first music');
     expect(withRow({ kind: 'music', text: 'Other', continues: true })).toThrow('leave "text" out');
     expect(withRow({ kind: 'pause' })).not.toThrow();
@@ -374,6 +376,41 @@ describe('changing rows', () => {
     expect(() => rows({ change: [{ row: 's2.1', text: ' ' }] })).toThrow('needs "text"');
     expect(() => rows({ change: [{ row: 's2.2', speaker: 'Ada' }] })).toThrow('Only a line');
     expect(() => rows({ add: [{ after: 's1', rows: [{ kind: 'music', continues: true }] }] })).toThrow('first music');
+  });
+});
+
+describe('ambience that goes on', () => {
+  const ambience = (text: string) => ({ kind: 'ambience' as const, text });
+  const story = fromStory({
+    name: 'A',
+    chapters: [
+      { title: 'One', shots: [{ rows: [ambience('Rain')] }, {}] },
+      { title: 'Two', shots: [{}, { rows: [{ kind: 'ambience', continues: true }] }] },
+    ],
+  });
+  const heard = (cinematic: Cinematic) => told(cinematic).filter((line) => line.includes('ambience'));
+
+  it('is written and read like music, without a gap', () => {
+    expect(heard(story)).toEqual(['s1.1 ambience: Rain', 's4.1 ambience: Rain (goes on)']);
+    expect(story.ambience.map(({ start, duration }) => [start, duration])).toEqual([[0, 12], [12, 4]]);
+  });
+
+  it('can become another one, and go on again', () => {
+    const other = changeRows(story, { change: [{ row: 's4.1', continues: false, text: 'Wind' }] });
+    expect(heard(other)).toEqual(['s1.1 ambience: Rain', 's4.1 ambience: Wind']);
+    expect(heard(changeRows(other, { change: [{ row: 's4.1', continues: true }] }))).toEqual(heard(story));
+    expect(() => changeRows(story, { change: [{ row: 's4.1', text: 'Wind' }] })).toThrow('"continues": false');
+    expect(() => changeRows(story, { change: [{ row: 's1.1', continues: true }] })).toThrow('first music or ambience');
+  });
+
+  it('follows its shot, and becomes the first when none is left before it', () => {
+    const longer = changeShots(story, { change_shots: [{ shot: 's1', length: 20 }] });
+    expect(heard(longer)).toEqual(heard(story));
+    expect(longer.ambience.map(({ start, duration }) => [start, duration])).toEqual([[0, 28], [28, 4]]);
+    expect(heard(changeRows(story, { change: [{ row: 's1.1', text: 'Sea' }] }))).toEqual([
+      's1.1 ambience: Sea', 's4.1 ambience: Sea (goes on)',
+    ]);
+    expect(heard(removeParts(story, { shots: ['s1', 's2', 's3'] }))).toEqual(['s4.1 ambience: Rain']);
   });
 });
 

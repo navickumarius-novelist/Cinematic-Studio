@@ -5,7 +5,7 @@ import { sameContent } from '../saving/studio';
 import type { Cursor, Tool } from './OpenRow';
 import { type Addable, type Edited, add, moveTo, remove, setContinues, setSpeaker, setText } from './edit';
 import { tappedLetter } from './Rows';
-import { type Entry, goesOn, listEntries, toScript } from './script';
+import { type Entry, goesOn, isLong, listEntries, toScript } from './script';
 import type { Editing } from './useEditing';
 
 /** What is being asked, and about which place in `listEntries`. */
@@ -13,7 +13,7 @@ export type Question =
   /** `beside` is the button that was pressed, where the answer stands next to it. */
   | { about: 'kind'; below: number; beside?: DOMRect }
   | { about: 'speaker'; below: number }
-  | { about: 'speaker' | 'music'; at: number }
+  | { about: 'speaker' | 'sound'; at: number }
   | { about: 'removing'; at: number };
 
 interface Options {
@@ -76,15 +76,18 @@ export function useRows(cinematic: Cinematic, editing: Editing, { onCue, onGo }:
     question,
     ask,
     answered,
-    /** Who says a line, or what the music does. */
-    askLabel: (at: number) => ask({ about: entries[at]?.kind === 'music' ? 'music' : 'speaker', at }),
+    /** Who says a line, or what the music or ambience does. */
+    askLabel(at: number) {
+      const entry = entries[at];
+      ask({ about: entry && isLong(entry) ? 'sound' : 'speaker', at });
+    },
     start,
     choose,
     write,
     /** The first tap on a row chooses it, the next one goes into its words. */
     tap(at: number, event: MouseEvent) {
       if (at !== open) choose(at);
-      else if (goesOn(entries[at])) ask({ about: 'music', at });
+      else if (goesOn(entries[at])) ask({ about: 'sound', at });
       // Among words being written a tap only moves the cursor, and the browser does that.
       else if (!writing) write(at, tappedLetter(event));
     },
@@ -131,7 +134,7 @@ export function useRows(cinematic: Cinematic, editing: Editing, { onCue, onGo }:
       if (writing) setCursor({});
       apply(setSpeaker(cinematic, at, speaker));
     },
-    changeMusic(at: number, continues: boolean) {
+    changeSound(at: number, continues: boolean) {
       answered();
       if (writing) setCursor({});
       if (continues === goesOn(entries[at])) return;

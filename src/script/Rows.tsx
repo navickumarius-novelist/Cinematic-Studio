@@ -6,7 +6,7 @@ import { Icon } from '../parts/Icon';
 import { ShotPicture } from '../parts/ShotPicture';
 import { NARRATOR } from './edit';
 import css from './Rows.module.css';
-import { type Entry, type Row, type Scene, goesOn, wordsOf } from './script';
+import { type Entry, type Row, type Scene, goesOn, isLong, wordsOf } from './script';
 import { STAYS } from './useCues';
 import { KIND, PLACE } from './useCarry';
 
@@ -35,7 +35,7 @@ export function tappedLetter({ clientX, clientY, target }: MouseEvent): number |
   return place && words?.contains(place.offsetNode) ? place.offset : undefined;
 }
 
-const names = { music: 'Music, new', ambience: 'Ambience', effect: 'Effect', pause: 'No speech' };
+const names = { music: 'Music', ambience: 'Ambience', effect: 'Effect', pause: 'No speech' };
 
 export const hints: Record<Entry['kind'], string> = {
   chapter: 'Chapter title',
@@ -69,7 +69,7 @@ interface SceneRowsProps {
   wide?: boolean;
   /** Missing while the script is only read. */
   onTap?: (at: number, event: MouseEvent) => void;
-  /** The label of a line or of music was picked. */
+  /** The label of a line, or of music or ambience, was picked. */
   onLabel?: (at: number) => void;
 }
 
@@ -86,7 +86,7 @@ export const SceneRows = memo(function SceneRows(props: SceneRowsProps) {
     wide,
     onTap: onTap && ((event) => onTap(at, event)),
     onLabel:
-      onLabel && (wide || at === open) && (entry.kind === 'line' || entry.kind === 'music')
+      onLabel && (wide || at === open) && (entry.kind === 'line' || isLong(entry))
         ? () => onLabel(at)
         : undefined,
     marks: {
@@ -176,14 +176,14 @@ function ScriptRow({ row, chosen, wide, onTap, onLabel, marks }: RowProps & { ro
     );
   }
   const same = goesOn(row);
-  const name = same ? 'Music, continues' : names[row.kind];
+  const does = same ? 'continues' : 'new';
   return (
     <div className={`${css.cue} ${css[row.kind]} ${same ? css.same : ''}`} {...common}>
       {words(
-        <Label name={`What the music does: ${same ? 'continues' : 'new'}`} onPick={onLabel}>
-          {name}
+        <Label name={`What the ${row.kind} does: ${does}`} onPick={onLabel}>
+          {isLong(row) ? `${names[row.kind]}, ${does}` : names[row.kind]}
         </Label>,
-        same ? 'The same music goes on' : undefined,
+        same ? `The same ${row.kind} goes on` : undefined,
       )}
     </div>
   );

@@ -20,6 +20,7 @@ import {
   soundsFollow,
   writeRows,
 } from '../script/edit';
+import { goesOn } from '../script/script';
 import { Refused } from './shape';
 import {
   NOTHING_BEFORE,
@@ -135,13 +136,13 @@ function changeRow(
     now = { cinematic: edited.cinematic, at: edited.at };
   };
   const entry = entries[now.at]!;
-  const goesOn = entry.kind === 'music' && Boolean(entry.item.continues);
+  const wentOn = goesOn(entry);
   // What holds for a new row holds for the changed one. Words that are not sent stay, whatever they are.
   const wanted = toRow({
     kind: entry.kind as StoryRow['kind'],
-    text: text ?? (goesOn || continues ? undefined : 'unchanged'),
+    text: text ?? (wentOn || continues ? undefined : 'unchanged'),
     speaker,
-    continues: continues ?? (goesOn || undefined),
+    continues: continues ?? (wentOn || undefined),
   });
   if (continues !== undefined) take(setContinues(now.cinematic, now.at, continues), NOTHING_BEFORE);
   if (text !== undefined && !wanted.continues) {

@@ -1,25 +1,28 @@
 import { Icon } from '../parts/Icon';
 import { Window } from '../parts/Window';
 import css from './WindowList.module.css';
+import type { LongKind } from './script';
 
-interface MusicWindowProps {
+interface SoundWindowProps {
+  kind: LongKind;
   continues: boolean;
-  /** The music before this one, which would go on. The first music has none and can only be new. */
+  /** The one before it, which would go on. The first one has none and can only be new. */
   earlier: string | undefined;
   onPick: (continues: boolean) => void;
   onClose: () => void;
 }
 
-/** Asks whether other music starts at a row, or the earlier one goes on. */
-export function MusicWindow({ continues, earlier, onPick, onClose }: MusicWindowProps) {
+/** Asks whether other music or ambience starts at a row, or the earlier one goes on. */
+export function SoundWindow({ kind, continues, earlier, onPick, onClose }: SoundWindowProps) {
+  const starts = earlier === undefined ? kind[0]!.toUpperCase() + kind.slice(1) : `Other ${kind}`;
   const choices = [
-    { value: false, name: 'New', note: earlier === undefined ? 'Music starts here' : 'Other music starts here' },
+    { value: false, name: 'New', note: `${starts} starts here` },
     ...(earlier === undefined
       ? []
-      : [{ value: true, name: 'Continues', note: `${earlier || 'The same music'} goes on` }]),
+      : [{ value: true, name: 'Continues', note: `${earlier || `The same ${kind}`} goes on` }]),
   ];
   return (
-    <Window title="What does the music do?" onClose={onClose}>
+    <Window title={`What does the ${kind} do?`} onClose={onClose}>
       <div className={css.list}>
         {choices.map(({ value, name, note }) => (
           <button
