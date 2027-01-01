@@ -49,7 +49,7 @@ A cinematic has chapters. A chapter has shots, and each shot is one picture. Und
 
 To write a new story, send all of it with create_cinematic in one call. To change one, call read_cinematic first, then send the "revision" you read with the change, and put as many changes as you can into one call. Every change answers with the new revision, which the next change needs, the shots of each chapter in order, and in full only the shots that changed. There is no need to read again after it.
 
-Things are called by names such as "c2" (chapter), "s5" (shot) and "s5.3" (row). A shot keeps its name when it moves. Chapters and the rows under a shot are counted again after each change. Under a shot that is not in the answer, the rows kept their names.
+Things are called by names such as "c2" (chapter), "s5" (shot) and "s5.3" (row). A shot keeps its name when it moves. Chapters and the rows under a shot are counted again after each change. Under a shot that is not in the answer, the rows kept their names. The number of a shot is only its place: "02A" is the first shot of the second chapter.
 
 Music and ambience belong to the shot they stand under, like everything else there. Music that continues goes on from whatever music comes before it.
 
