@@ -79,27 +79,25 @@ const unknown = (what: string, ref: string) =>
 
 /** Things put after the same one stand in the order in which they were put there. */
 class Order {
-  private readonly next = new Map<string, string>();
+  private readonly below = new Map<string, string[]>();
 
   /** The last of those already put after this one, or itself. */
   end(ref: string): string {
-    let last = ref;
-    for (let next = this.next.get(last); next; next = this.next.get(last)) last = next;
-    return last;
+    const last = this.below.get(ref)?.at(-1);
+    return last === undefined ? ref : this.end(last);
   }
 
   put(ref: string, after: string) {
-    this.next.set(this.end(after), ref);
+    this.below.set(after, [...(this.below.get(after) ?? []), ref]);
   }
 
   /** It moves away, and what was put after it stays behind. */
   leave(ref: string) {
-    const own = this.next.get(ref);
-    const before = [...this.next].find(([, next]) => next === ref)?.[0];
-    this.next.delete(ref);
-    if (before === undefined) return;
-    if (own === undefined) this.next.delete(before);
-    else this.next.set(before, own);
+    const own = this.below.get(ref) ?? [];
+    this.below.delete(ref);
+    for (const [after, refs] of this.below) {
+      this.below.set(after, refs.flatMap((one) => (one === ref ? own : [one])));
+    }
   }
 }
 

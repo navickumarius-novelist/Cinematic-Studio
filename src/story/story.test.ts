@@ -377,6 +377,34 @@ describe('changing rows', () => {
   });
 });
 
+describe('several changes in one call', () => {
+  const pauses = (...names: string[]) => names.map((text) => ({ kind: 'pause' as const, text }));
+  const story = fromStory({
+    name: 'A',
+    chapters: [{ title: '', shots: [{ title: '1', rows: pauses('a', 'b', 'c', 'd') }, { title: '2' }, { title: '3' }, { title: '4' }] }],
+  });
+  const names = (changes: RowChanges) =>
+    told(changeRows(story, changes)).filter((line) => line.includes('pause')).map((line) => line.at(-1)).join('');
+
+  it('puts a row right below one that was itself moved', () => {
+    const move = [{ row: 's1.3', after: 's1.1' }, { row: 's1.4', after: 's1.1' }];
+    expect(names({ move })).toBe('acdb');
+    expect(names({ move, add: [{ after: 's1.3', rows: pauses('e') }] })).toBe('acedb');
+    expect(names({ move, add: [{ after: 's1.1', rows: pauses('e') }] })).toBe('acdeb');
+  });
+
+  it('leaves behind what was put after a row that moves again', () => {
+    const move = [{ row: 's1.4', after: 's1.1' }, { row: 's1.3', after: 's1.4' }, { row: 's1.4', after: 's1.2' }];
+    expect(names({ move })).toBe('acbd');
+  });
+
+  it('does the same for shots', () => {
+    const move_shots = [{ shot: 's3', after: 's1' }, { shot: 's4', after: 's1' }];
+    const changed = changeShots(story, { move_shots, add_shots: [{ after: 's3', shots: [{ title: '5' }] }] });
+    expect(changed.shots.map(({ title }) => title).join('')).toBe('13542');
+  });
+});
+
 describe('changing shots and chapters', () => {
   it('describes shots and sets their length', () => {
     const changed = shots({
