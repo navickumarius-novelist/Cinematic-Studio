@@ -55,7 +55,9 @@ export function ScriptWindow(props: ScriptWindowProps) {
         <div className={css.top}>
           <h2>Script</h2>
           {editable && (
-            <button type="button" className={css.action}
+            <button
+              type="button"
+              className={css.action}
               aria-label="Undo"
               title="Undo (Ctrl+Z)"
               disabled={!onUndo}
