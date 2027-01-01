@@ -1,15 +1,11 @@
 import { isCinematic } from '../src/data/check';
 import type { KeepRequest, SaveRequest } from '../src/saving/messages';
 import { type Database, keep, listVersions, read, save } from './database';
-
-/** The database takes at most 2 MB in one row. */
-export const MAX_BYTES = 1_900_000;
+import { MAX_BYTES, answer, readJson } from './http';
+import { handleMcp } from './mcp';
 
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
-
-export const answer = (status: number, body: unknown): Response =>
-  Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
 const isSave = (body: Partial<SaveRequest>): body is SaveRequest =>
   Number.isSafeInteger(body.baseRev) &&
@@ -25,6 +21,7 @@ const isKeep = (body: Partial<KeepRequest>): body is KeepRequest =>
 export async function handle(request: Request, db: Database, now = Date.now()): Promise<Response> {
   const [, , collection, id, part, ...rest] = new URL(request.url).pathname.split('/');
   const route = `${request.method} ${part ?? ''}`;
+  if (collection === 'mcp' && id === undefined) return handleMcp(request, db, now);
   if (collection !== 'cinematics' || rest.length > 0) return answer(404, { error: 'Not found' });
 
   if (id === undefined) {
@@ -39,22 +36,8 @@ export async function handle(request: Request, db: Database, now = Date.now()): 
   }
   if (route !== 'PUT ' && route !== 'POST states') return answer(405, { error: 'Not allowed' });
 
-  // Another website cannot send this type without the browser asking first, and it is refused then.
-  if (!request.headers.get('Content-Type')?.startsWith('application/json')) {
-    return answer(415, { error: 'Expected JSON' });
-  }
-  // Turned away before it is read, when the sender says how much it is.
-  if (Number(request.headers.get('Content-Length')) > MAX_BYTES) {
-    return answer(413, { error: 'Too large' });
-  }
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_BYTES) return answer(413, { error: 'Too large' });
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    body = undefined;
-  }
+  const body = await readJson(request, MAX_BYTES);
+  if (body instanceof Response) return body;
   if (typeof body !== 'object' || body === null) return answer(400, { error: 'Not valid' });
 
   if (route === 'POST states') {

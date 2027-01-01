@@ -10,9 +10,13 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 async function toRequest(message: IncomingMessage): Promise<Request> {
   const chunks: Buffer[] = [];
   for await (const chunk of message) chunks.push(chunk);
+  const headers = new Headers({ 'Content-Type': message.headers['content-type'] ?? '' });
+  for (const [name, value] of Object.entries(message.headers)) {
+    if (/^(origin|mcp-.*)$/.test(name) && typeof value === 'string') headers.set(name, value);
+  }
   return new Request(`http://localhost${message.url}`, {
     method: message.method,
-    headers: { 'Content-Type': message.headers['content-type'] ?? '' },
+    headers,
     body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
   });
 }

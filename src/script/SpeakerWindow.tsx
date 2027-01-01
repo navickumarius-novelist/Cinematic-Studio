@@ -1,13 +1,12 @@
 import { type FormEvent, useState } from 'react';
 
+import { MAX_SPEAKER } from '../data/check';
 import type { Line } from '../data/cinematic';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { Window } from '../parts/Window';
 import { NARRATOR } from './edit';
 import css from './WindowList.module.css';
-
-const MAX_SPEAKER = 60;
 
 interface SpeakerWindowProps {
   lines: readonly Line[];

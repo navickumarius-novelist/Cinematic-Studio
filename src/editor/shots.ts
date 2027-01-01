@@ -13,7 +13,7 @@ import { SHORTEST_PICTURE } from '../script/edit';
 
 /** All in seconds. */
 export const SHORTEST_SHOT = 0.5;
-const LONGEST_SHOT = 600;
+export const LONGEST_SHOT = 600;
 export const LENGTH_STEP = 0.5;
 
 /** A chapter with its shots. Its place in the list is what names it. */
@@ -164,18 +164,31 @@ export function removeChapter(original: Cinematic, at: number): Changed | undefi
   };
 }
 
+/** Moves a chapter with its shots to right after another one, or to the very start. */
+export function moveChapter(original: Cinematic, at: number, after: number | undefined): Cinematic | undefined {
+  const cinematic = complete(original);
+  const scenes = scenesOf(cinematic);
+  const moved = scenes[at];
+  const before = after === undefined ? undefined : scenes[after];
+  if (!moved || moved === before || (after !== undefined && !before)) return undefined;
+  scenes.splice(at, 1);
+  scenes.splice(before ? scenes.indexOf(before) + 1 : 0, 0, moved);
+  return inOrder(cinematic, scenes);
+}
+
 /** Changes the words of a shot. */
 export function describeShot(
   original: Cinematic,
   key: string,
-  words: { title?: string; note?: string },
+  words: { title?: string; note?: string; description?: string },
 ): Cinematic {
   const cinematic = complete(original);
   const shots = cinematic.shots.map((shot) => {
     if (shot.key !== key) return shot;
     const { title, note } = { ...shot, ...words };
     // Words that were all removed leave the shot as it was before there were any.
-    return { ...shot, ...words, ...(!title && { title: undefined }), ...(!note && { note: undefined }) };
+    const gone = { ...(!title && { title: undefined }), ...(!note && { note: undefined }) };
+    return { ...shot, ...words, ...gone, ...(words.description === '' && { description: undefined }) };
   });
   return { ...cinematic, shots };
 }

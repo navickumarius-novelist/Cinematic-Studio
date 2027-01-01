@@ -1,10 +1,11 @@
-import { SLACK, round } from '../data/belonging';
+import { SLACK, latestStart, round } from '../data/belonging';
 import type { Cinematic } from '../data/cinematic';
 import {
   type Board,
   type BoardRow,
   type Part,
   type Place,
+  SHORTEST_SOUND,
   type Target,
   chapterEnd,
   newPart,
@@ -41,8 +42,6 @@ const GAP = 0.5;
 const TAIL = 1;
 /** Keeps two things in their order when the earlier one would otherwise be listed second. */
 const STEP = 0.1;
-/** The least that music or ambience plays before another one takes over. */
-const SHORTEST_SOUND = 1;
 
 /** How long the words take to say: a calm voice says about 14 letters a second. */
 export const speakingTime = (text: string): number =>
@@ -58,29 +57,45 @@ const latest = (times: number[]) => Math.max(0, ...times);
 /** Until when, counted from the start of this part, words from an earlier picture still sound. */
 function carriedInto(board: Board, part: Part): number {
   let carried = 0;
-  for (const earlier of board.slice(0, board.indexOf(part))) {
-    carried = Math.max(carried, latest(earlier.rows.filter(isSpeech).map(endOf))) - earlier.duration;
+  for (const earlier of board) {
+    if (earlier === part) break;
+    carried = Math.max(carried, speechEnd(earlier)) - earlier.duration;
   }
   return round(Math.max(0, carried));
 }
 
-const speechEnd = ({ rows }: Part) => latest(rows.filter(isSpeech).map(endOf));
+/** Asked for every picture before another one, so it makes no lists on the way. */
+function speechEnd({ rows }: Part): number {
+  let end = 0;
+  for (const row of rows) if (isSpeech(row)) end = Math.max(end, endOf(row));
+  return end;
+}
 const effectEnd = ({ rows }: Part) => latest(rows.filter(({ kind }) => kind === 'effect').map(endOf));
 
-/** Notes what lies over something else before the change, so that the change does not pull it apart. */
-function noteOverlaps(board: Board, part: Part) {
-  let spokenUntil = carriedInto(board, part);
-  let effectUntil = 0;
-  for (const row of part.rows) {
-    if (isSpeech(row)) {
-      row.over = Math.max(0, spokenUntil - row.start);
-      spokenUntil = Math.max(spokenUntil, endOf(row));
-    } else if (row.kind === 'effect') {
-      row.over = Math.max(0, effectUntil - row.start);
-      effectUntil = endOf(row);
-    }
+/** Goes through all parts, each with what `carriedInto` says of it, without counting anew for each. */
+function eachCarried(board: Board, visit: (part: Part, carried: number) => void) {
+  let carried = 0;
+  for (const part of board) {
+    visit(part, round(Math.max(0, carried)));
+    carried = Math.max(carried, speechEnd(part)) - part.duration;
   }
 }
+
+/** Notes what lies over something else before the change, so that the change does not pull it apart. */
+const noteOverlaps = (board: Board) =>
+  eachCarried(board, (part, carried) => {
+    let spokenUntil = carried;
+    let effectUntil = 0;
+    for (const row of part.rows) {
+      if (isSpeech(row)) {
+        row.over = Math.max(0, spokenUntil - row.start);
+        spokenUntil = Math.max(spokenUntil, endOf(row));
+      } else if (row.kind === 'effect') {
+        row.over = Math.max(0, effectUntil - row.start);
+        effectUntil = endOf(row);
+      }
+    }
+  });
 
 /** Moves rows later where they would overlap, or be listed in another order than they stand in. */
 function straighten(board: Board, part: Part) {
@@ -179,16 +194,19 @@ function edit(
 ): Edited | undefined {
   const { board, targets } = takeApart(cinematic);
   const target = targets[at];
-  for (const part of board) noteOverlaps(board, part);
+  noteOverlaps(board);
   const next = target && change(board, target, targets);
   if (!next) return undefined;
-  // Words that sound on over the next picture may now reach the first ones there.
-  for (const part of board) {
-    const first = part.rows.find(isSpeech);
-    if (first && first.start < carriedInto(board, part) - (first.over ?? 0) - SLACK) adapt(board, part, () => undefined);
-  }
+  settleCarried(board);
   return putTogether(cinematic, board, next === 'none' ? undefined : next);
 }
+
+/** Words that sound on over the next picture may by now reach the first ones there. */
+const settleCarried = (board: Board) =>
+  eachCarried(board, (part, carried) => {
+    const first = part.rows.find(isSpeech);
+    if (first && first.start < carried - (first.over ?? 0) - SLACK) adapt(board, part, () => undefined);
+  });
 
 /** Changes the words of any row: a line, a cue, a description or a chapter's title. */
 export const setText = (cinematic: Cinematic, at: number, text: string) =>
@@ -443,4 +461,155 @@ export function startScript(cinematic: Cinematic): Edited {
   const row = newRow(board, part, 'line');
   insert(board, part, 0, row);
   return putTogether(cinematic, board, { kind: 'row', part, row });
+}
+
+/** A row with its words, for writing many at once. `text` is the words or the name of the cue. */
+export interface NewRow {
+  kind: BoardRow['kind'];
+  text: string;
+  /** Only for lines. The narrator when missing. */
+  speaker?: string;
+  /** Only for music and ambience: the one before goes on here, and `text` is not used. */
+  continues?: boolean;
+}
+
+/** A picture with what stands under it. */
+export interface NewPicture {
+  /** The title of the chapter that begins with this picture. */
+  chapter?: string;
+  title?: string;
+  note?: string;
+  description?: string;
+  /** At least this long, in seconds. It gets longer when the words need it. */
+  length?: number;
+  rows: readonly NewRow[];
+}
+
+function writeRow(board: Board, part: Part, index: number, { kind, text, speaker, continues }: NewRow): BoardRow {
+  const row = newRow(board, part, kind);
+  if (row.kind === 'line') {
+    row.item = { ...row.item, speaker: speaker ?? NARRATOR, text };
+    row.duration = speakingTime(text);
+  } else if (row.kind === 'pause') row.item = { ...row.item, text };
+  else if (isLong(row) && continues) row.item = { ...row.item, continues };
+  else row.item = { ...row.item, name: text };
+  insert(board, part, index, row);
+  takeOver(board, part, row);
+  return row;
+}
+
+/** Without one of its kind before it, nothing can go on. */
+const beginsByGoingOn = (board: Board) => {
+  const long = allRows(board).filter(isLong);
+  const first = [long.find(({ kind }) => kind === 'music'), long.find(({ kind }) => kind === 'ambience')];
+  return first.some((row) => row?.item.continues);
+};
+
+/** Adds rows with their words right below a row, in this order. `at` is then the last of them. */
+export const writeRows = (cinematic: Cinematic, at: number, rows: readonly NewRow[]) =>
+  edit(cinematic, at, (board, target) => {
+    const { part } = target;
+    let next: Target = target;
+    let index = target.kind === 'row' ? part.rows.indexOf(target.row) + 1 : 0;
+    for (const row of rows) next = { kind: 'row', part, row: writeRow(board, part, index++, row) };
+    return beginsByGoingOn(board) ? undefined : next;
+  });
+
+/**
+ * Adds whole pictures before the one at `place`, or at the end. `first` puts them into the chapter
+ * that begins at that place, and not into the one before it.
+ */
+export function writePictures(
+  cinematic: Cinematic,
+  place: number,
+  pictures: readonly NewPicture[],
+  first = false,
+): Cinematic | undefined {
+  const { board } = takeApart(cinematic);
+  noteOverlaps(board);
+  const before = board[place - 1];
+  const after = board[place];
+  const added = pictures.map(({ chapter, title, note, description, length = SHORTEST_PICTURE }) => {
+    const part = newPart(chapter);
+    part.shot = { ...part.shot, title, note, description };
+    part.duration = length;
+    return part;
+  });
+  if (first && after && added[0]) {
+    added[0].chapter = after.chapter;
+    after.chapter = undefined;
+  } else if (before) {
+    // What played to the end of the chapter still does.
+    const begins = added.findIndex(({ chapter }) => chapter);
+    const last = added.at(begins < 0 ? -1 : begins - 1);
+    if (begins !== 0 && last && chapterEnd(board, before) === before) {
+      for (const row of allRows(board)) {
+        if ('end' in row && row.end.part === before && row.end.at === undefined) row.end = { part: last };
+      }
+    }
+  }
+  board.splice(place, 0, ...added);
+  added.forEach((part, index) => {
+    const { rows, length = 0 } = pictures[index]!;
+    for (const row of rows) writeRow(board, part, part.rows.length, row);
+    part.duration = Math.max(part.duration, length);
+  });
+  if (beginsByGoingOn(board)) return undefined;
+  settleCarried(board);
+  return putTogether(cinematic, board).cinematic;
+}
+
+/**
+ * Moves music and ambience along with the pictures they start under, after something else has moved
+ * only the pictures. What began under a picture that is gone begins with the next one it played
+ * over, and goes away when there is none. Every shot needs its key.
+ */
+export function soundsFollow(before: Cinematic, after: Cinematic): Cinematic {
+  const old = takeApart(before).board;
+  const { board } = takeApart({ ...after, music: [], ambience: [] });
+  const byKey = new Map(board.map((part) => [part.shot.key, part]));
+  const now = (part: Part) => byKey.get(part.shot.key);
+  // What was left behind after the last picture, and so was not heard before either.
+  const silent = new Set<Part['rows'][number]>();
+  for (const [index, part] of old.entries()) {
+    for (const row of part.rows) {
+      if (!('end' in row)) continue;
+      const until = row.item.start + row.item.duration;
+      const heard = old.slice(index).filter((one) => one === part || one.shot.start < until - SLACK);
+      const left = heard.filter(now);
+      const under = left[0] && now(left[0]);
+      if (!under) continue;
+
+      const { part: last, at, beyond } = row.end;
+      const lastNow = now(last);
+      let end: Place = { part: lastNow ?? now(left.at(-1)!)!, ...(lastNow && { at, beyond }) };
+      // What played to the end of its chapter still does, whichever picture is the last there by now.
+      if (at === undefined && !beyond && chapterEnd(old, last) === last) {
+        end = { part: chapterEnd(board, chapterEnd(old, part) === last ? under : end.part) };
+      }
+      const moved = { ...row, start: now(part) ? row.start : 0, end };
+      if (now(part) && row.start >= part.duration) silent.add(moved);
+      under.rows.push(moved);
+    }
+  }
+  for (const part of board) {
+    // Only after the last picture is there room for it to stay silent.
+    const stays = (row: Part['rows'][number]) =>
+      part === board.at(-1) && silent.has(row) && row.start >= part.duration;
+    const heard = part.rows.filter((row) => !stays(row));
+    for (const kind of ['music', 'ambience']) {
+      fitSounds(heard.filter((row) => row.kind === kind), part.duration);
+    }
+  }
+  return putTogether(after, board).cinematic;
+}
+
+/** Lets every sound of one kind start while its picture is shown, in the same order, however short that is. */
+function fitSounds(own: Part['rows'], duration: number) {
+  const others = own.length - 1;
+  const limit = others > 0 ? Math.max(latestStart(duration), duration / 2) : latestStart(duration);
+  const gap = others > 0 ? Math.min(SHORTEST_SOUND, limit / others) : 0;
+  own.forEach((row, index) => {
+    row.start = round(Math.min(row.start, limit - (others - index) * gap));
+  });
 }

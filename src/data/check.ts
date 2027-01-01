@@ -2,12 +2,13 @@ import type { Cinematic } from './cinematic';
 
 export const MAX_NAME = 200;
 export const MAX_DESCRIPTION = 5000;
+export const MAX_SPEAKER = 60;
 
 type Check = (value: unknown) => boolean;
 
 const text: Check = (value) => typeof value === 'string';
 /** A day is far more than any cinematic, and little enough for a timeline to be drawn. */
-const MAX_SECONDS = 24 * 60 * 60;
+export const MAX_SECONDS = 24 * 60 * 60;
 const yesOrNo: Check = (value) => typeof value === 'boolean';
 const optional =
   (check: Check): Check =>

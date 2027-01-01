@@ -56,6 +56,9 @@ export type Target =
 
 const newChapter = (title: string): Chapter => ({ title, start: 0, duration: 0 });
 
+/** The least that music or ambience plays before another one takes over, in seconds. */
+export const SHORTEST_SOUND = 1;
+
 export const newPart = (chapterTitle?: string): Part => ({
   chapter: chapterTitle === undefined ? undefined : newChapter(chapterTitle),
   shot: { id: '', start: 0, duration: 0, palette: NO_PICTURE },
@@ -106,7 +109,7 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
     part.rows.push(row);
     targets[index] = { kind: 'row', part, row };
   });
-  if (chapter) begin({ ...newPart().shot, start: chapter.start });
+  if (chapter) begin({ ...newPart().shot, start: chapter.start, duration: chapter.duration });
 
   board.forEach((part, index) => {
     const next = board[index + 1];
@@ -191,9 +194,9 @@ export function putTogether(
       const silent = part === board.at(-1) && row.start >= part.duration;
       if (isLong(row) && !silent) {
         const end = endOf(row.end);
-        times.duration = round(
-          (end > times.start + SLACK ? end : endOf({ part: chapterEnd(board, part) })) - times.start,
-        );
+        const until = end > times.start + SLACK ? end : endOf({ part: chapterEnd(board, part) });
+        // One that starts after its chapter has ended, because shots before it went away, also keeps it.
+        if (until > times.start + SLACK) times.duration = round(until - times.start);
       }
       const item = { ...row.item, ...times };
       (lists[row.kind] as object[]).push(item);
@@ -203,9 +206,16 @@ export function putTogether(
 
   // Each of these has one track, so a clip plays at most until the next one begins.
   const settle = (track: LongSound[]): LongSound[] => {
+    // One left behind after the end of its picture may start later than what stands under the next.
+    track.sort((a, b) => a.start - b.start);
     track.forEach((clip, index) => {
       const next = track[index + 1];
       if (!next) return;
+      if (next.start < clip.start + SLACK) {
+        const end = next.start + next.duration;
+        next.start = round(clip.start + SHORTEST_SOUND);
+        next.duration = Math.max(SHORTEST_SOUND, round(end - next.start));
+      }
       const until = round(next.start - clip.start);
       // And exactly until then when that one only lets it go on.
       clip.duration = next.continues ? until : Math.min(clip.duration, until);

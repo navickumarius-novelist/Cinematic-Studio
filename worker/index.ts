@@ -1,6 +1,7 @@
 import { type AccessSettings, isSignedIn } from './access';
-import { answer, handle } from './api';
+import { handle } from './api';
 import type { Database } from './database';
+import { answer } from './http';
 
 interface Settings extends AccessSettings {
   DB: Database;
