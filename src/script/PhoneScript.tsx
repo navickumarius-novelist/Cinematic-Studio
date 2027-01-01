@@ -11,6 +11,7 @@ import { SaveStatus } from '../parts/SaveStatus';
 import { ShotPicture } from '../parts/ShotPicture';
 import { type Item, sameContent } from '../saving/studio';
 import { AddMenu } from './AddMenu';
+import { MusicWindow } from './MusicWindow';
 import { type Cursor, RowTools, WordsField } from './OpenRow';
 import { RemoveWindow } from './RemoveWindow';
 import { SpeakerWindow } from './SpeakerWindow';
@@ -21,6 +22,7 @@ import {
   add,
   moveTo,
   remove,
+  setContinues,
   setSpeaker,
   setText,
   startScript,
@@ -42,6 +44,7 @@ type Question =
   | { about: 'kind'; below: number }
   | { about: 'speaker'; below: number }
   | { about: 'speaker'; at: number }
+  | { about: 'music'; at: number }
   | { about: 'removing'; at: number };
 
 /** The whole script on a phone: layout F in issue #1, changed in an edit mode as agreed in #8. */
@@ -70,7 +73,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
 
   const entries = listEntries(scenes);
   const opened = open === undefined ? undefined : entries[open];
-  const writing = typing && opened !== undefined;
+  const writing = typing && opened !== undefined && !goesOn(opened);
   const area = useVisibleArea();
   // Where the browser lays the keyboard over the page, instead of making room for it.
   const covered = writing && area ? Math.max(0, window.innerHeight - area.height) : 0;
@@ -86,6 +89,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
   };
   const tapRow = (at: number, event: MouseEvent) => {
     if (at !== open) choose(at);
+    else if (goesOn(entries[at])) ask({ about: 'music', at });
     // Among words being written a tap only moves the cursor, and the browser does that.
     else if (!writing) write(at, tappedLetter(event));
   };
@@ -132,6 +136,16 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
     apply(setSpeaker(cinematic, at, speaker));
     if (writing) setCursor({});
   };
+  const changeMusic = (at: number, continues: boolean) => {
+    setAsked(undefined);
+    if (continues === goesOn(entries[at])) return;
+    const edited = setContinues(cinematic, at, continues);
+    if (!continues) return start(edited);
+    setTyping(false);
+    apply(edited);
+  };
+  /** The music before a row. Without one there is nothing that could go on. */
+  const musicBefore = (at: number) => entries.slice(0, at).findLast(({ kind }) => kind === 'music');
   const without = (at: number) => remove(cinematic, at);
 
   // The words being written always stay above the keyboard. Otherwise nothing scrolls by itself.
@@ -282,12 +296,17 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
                 tools: (
                   <RowTools
                     writing={writing}
-                    onWrite={() => (writing ? choose(at) : write(at))}
+                    onWrite={goesOn(entry) ? undefined : () => (writing ? choose(at) : write(at))}
                     onAdd={() => ask({ about: 'kind', below: at })}
                     onRemove={without(at) && (() => ask({ about: 'removing', at }))}
                   />
                 ),
-                onSpeaker: () => ask({ about: 'speaker', at }),
+                onLabel:
+                  entry.kind === 'line'
+                    ? () => ask({ about: 'speaker', at })
+                    : entry.kind === 'music' && musicBefore(at)
+                      ? () => ask({ about: 'music', at })
+                      : undefined,
               })}
             />
           ))}
@@ -322,6 +341,14 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
           onPick={(speaker) =>
             'at' in question ? recast(question.at, speaker) : addLine(question.below, speaker)
           }
+          onClose={() => setAsked(undefined)}
+        />
+      )}
+      {question?.about === 'music' && (
+        <MusicWindow
+          continues={goesOn(entries[question.at])}
+          earlier={wordsOf(musicBefore(question.at))}
+          onPick={(continues) => changeMusic(question.at, continues)}
           onClose={() => setAsked(undefined)}
         />
       )}
@@ -368,11 +395,16 @@ const hints: Record<Entry['kind'], string> = {
   effect: 'What sound happens',
 };
 
-function wordsOf({ kind, item }: Entry): string {
+function wordsOf(entry: Entry | undefined): string {
+  if (!entry) return '';
+  const { kind, item } = entry;
   if (kind === 'chapter') return item.title;
   if (kind === 'picture') return item.description ?? '';
   return kind === 'line' || kind === 'pause' ? item.text : item.name;
 }
+
+/** Whether a row lets the music before it go on. */
+const goesOn = (entry: Entry | undefined) => entry?.kind === 'music' && entry.item.continues === true;
 
 const speakerOf = (entry: Entry | undefined) => (entry?.kind === 'line' ? entry.item.speaker : undefined);
 
@@ -381,7 +413,8 @@ interface Chosen {
   /** Missing while the words are only read. */
   words: ReactNode;
   tools: ReactNode;
-  onSpeaker: () => void;
+  /** Missing where the label has nothing to choose. */
+  onLabel?: () => void;
 }
 
 interface SceneRowsProps {
@@ -464,22 +497,9 @@ function ScriptRow({ row, chosen, onTap, marks }: RowProps & { row: Row }) {
     return (
       <div className={css.line} {...common}>
         {words(
-          chosen ? (
-            <button
-              type="button"
-              className={css.speaker}
-              aria-label={`Character: ${speaker}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                chosen.onSpeaker();
-              }}
-            >
-              {name}
-              <Icon name="more" size={12} />
-            </button>
-          ) : (
-            name
-          ),
+          <Label name={`Character: ${speaker}`} onPick={chosen?.onLabel}>
+            {name}
+          </Label>,
         )}
       </div>
     );
@@ -499,10 +519,36 @@ function ScriptRow({ row, chosen, onTap, marks }: RowProps & { row: Row }) {
       </div>
     );
   }
+  const same = goesOn(row);
+  const name = same ? 'Music, continues' : names[row.kind];
   return (
-    <div className={`${css.cue} ${css[row.kind]}`} {...common}>
-      {words(names[row.kind])}
+    <div className={`${css.cue} ${css[row.kind]} ${same ? css.same : ''}`} {...common}>
+      {words(
+        <Label name={`What the music does: ${same ? 'continues' : 'new'}`} onPick={chosen?.onLabel}>
+          {name}
+        </Label>,
+        same ? 'The same music goes on' : undefined,
+      )}
     </div>
+  );
+}
+
+/** What a row is, or a button where that can be chosen. */
+function Label({ name, onPick, children }: { name: string; onPick?: () => void; children: ReactNode }) {
+  if (!onPick) return children;
+  return (
+    <button
+      type="button"
+      className={css.pick}
+      aria-label={name}
+      onClick={(event) => {
+        event.stopPropagation();
+        onPick();
+      }}
+    >
+      {children}
+      <Icon name="more" size={12} />
+    </button>
   );
 }
 

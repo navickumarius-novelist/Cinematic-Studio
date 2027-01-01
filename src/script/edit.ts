@@ -176,7 +176,8 @@ export const setText = (cinematic: Cinematic, at: number, text: string) =>
           if (later.start >= end - SLACK) later.start = round(later.start + moved);
         }
       });
-    } else target.row.item = { ...target.row.item, name: text };
+    } else if (target.row.kind === 'music' && target.row.item.continues) return undefined;
+    else target.row.item = { ...target.row.item, name: text };
     return target;
   });
 
@@ -185,6 +186,21 @@ export const setSpeaker = (cinematic: Cinematic, at: number, speaker: string) =>
   edit(cinematic, at, (_, target) => {
     if (target.kind !== 'row' || target.row.kind !== 'line') return undefined;
     target.row.item = { ...target.row.item, speaker };
+    return target;
+  });
+
+/**
+ * Lets the music before a row go on there, or other music start. What goes on takes its name from
+ * the music before it, so other music begins without one.
+ */
+export const setContinues = (cinematic: Cinematic, at: number, continues: boolean) =>
+  edit(cinematic, at, (board, target) => {
+    if (target.kind !== 'row' || target.row.kind !== 'music') return undefined;
+    const { row } = target;
+    if (continues && allRows(board).find(({ kind }) => kind === 'music') === row) return undefined;
+    if (continues !== Boolean(row.item.continues)) {
+      row.item = continues ? { ...row.item, continues } : { ...none, name: '' };
+    }
     return target;
   });
 

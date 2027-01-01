@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { isCinematic } from '../data/check';
-import { type Cinematic, newCinematic } from '../data/cinematic';
+import { type Cinematic, musicPieces, newCinematic } from '../data/cinematic';
 import { sampleCinematic } from '../data/sample';
 import { putTogether, takeApart } from './board';
 import {
@@ -10,6 +10,7 @@ import {
   add,
   moveTo,
   remove,
+  setContinues,
   setSpeaker,
   setText,
   speakingTime,
@@ -241,6 +242,50 @@ describe('music and what follows it', () => {
   });
 });
 
+describe('music that goes on', () => {
+  const before = write('~Theme', 'One', '# Next', 'Two', '~Other', 'Three');
+  const { cinematic: on, at } = done(setContinues(before, find(before, '~Other'), true));
+  const ends = ({ music }: Cinematic) => music.map(({ start, duration }) => start + duration);
+
+  it('is one piece from the first chapter through the second', () => {
+    expect(ends(before)[0]).toBeCloseTo(before.chapters[1]!.start);
+    expect(ends(on)[0]).toBeCloseTo(on.music[1]!.start);
+    const [piece, ...others] = musicPieces(on.music);
+    expect(others).toEqual([]);
+    expect(piece).toMatchObject({ name: '~Theme', start: 0 });
+    expect(piece!.duration).toBeCloseTo(on.duration);
+    expectSound(on);
+  });
+
+  it('takes the name of the music before it, and keeps up with it', () => {
+    expect(on.music[1]!.name).toBe('~Theme');
+    const { cinematic } = done(setText(on, find(on, '~Theme'), 'Renamed'));
+    expect(cinematic.music.map(({ name }) => name)).toEqual(['Renamed', 'Renamed']);
+    expect(setText(on, at, 'Its own')).toBeUndefined();
+  });
+
+  it('gives way to other music, and the first ends with its own chapter again', () => {
+    const { cinematic } = done(setContinues(on, at, false));
+    expect(cinematic.music[1]).toMatchObject({ name: '' });
+    expect(cinematic.music[1]).not.toHaveProperty('continues');
+    expect(ends(cinematic)).toEqual(ends(before));
+    expect(ends(remove(on, at)!.cinematic)).toEqual([ends(before)[0]]);
+  });
+
+  it('starts by itself once nothing is before it', () => {
+    const { cinematic } = remove(on, find(on, '~Theme'))!;
+    expect(cinematic.music).toHaveLength(1);
+    expect(cinematic.music[0]).toMatchObject({ name: '~Theme' });
+    expect(cinematic.music[0]).not.toHaveProperty('continues');
+    expect(setContinues(before, find(before, '~Theme'), true)).toBeUndefined();
+  });
+
+  it('changes nothing when the same is chosen again', () => {
+    expect(done(setContinues(on, at, true)).cinematic).toEqual(on);
+    expect(done(setContinues(before, find(before, '~Other'), false)).cinematic).toEqual(before);
+  });
+});
+
 describe('moving', () => {
   it('puts a line into another shot, and back', () => {
     const before = write('One', '[Sea]', 'Two');
@@ -391,5 +436,36 @@ describe('any edits one after another', () => {
       }
       expectSound(now);
     }
+  });
+
+  it.each([1, 2, 3, 4])('keep music going on without a break (%i)', (seed) => {
+    const roll = dice(seed);
+    const pick = (count: number) => Math.floor(roll() * count);
+    let now = sampleCinematic;
+    let going = 0;
+    for (let turn = 0; turn < 200; turn++) {
+      const all = entries(now);
+      const at = pick(all.length);
+      const songs = all.flatMap(({ kind }, index) => (kind === 'music' ? [index] : []));
+      const song = songs[pick(songs.length)] ?? at;
+      const next = [
+        () => setContinues(now, song, pick(3) > 0),
+        () => add(now, at, kinds[pick(kinds.length)]!),
+        () => moveTo(now, roll() < 0.5 ? song : at, pick(all.length)),
+        () => remove(now, at),
+      ][pick(4)]!();
+      if (!next) continue;
+      now = next.cinematic;
+      expectSound(now);
+      now.music.forEach((clip, index) => {
+        if (!clip.continues) return;
+        going += 1;
+        const before = now.music[index - 1]!;
+        expect(clip.name).toBe(before.name);
+        expect(before.start + before.duration).toBeCloseTo(clip.start);
+      });
+      expect(putTogether(now, takeApart(now).board).cinematic).toEqual(now);
+    }
+    expect(going).toBeGreaterThan(20);
   });
 });

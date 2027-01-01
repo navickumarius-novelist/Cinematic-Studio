@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, memo, useLayoutEffect, useRef, useState } from 'react';
 
-import { type Cinematic, type Span, lastStarted } from '../data/cinematic';
+import { type Cinematic, type Span, lastStarted, musicPieces } from '../data/cinematic';
 import { followPlayhead } from '../lib/follow';
 import { DEFAULT_SCALE, rulerStep, zoomBy } from '../lib/scale';
 import { scrub } from '../lib/scrub';
@@ -181,7 +181,7 @@ const Lanes = memo(function Lanes({ cinematic, scale, currentShot }: LanesProps)
         ))}
       </div>
       <div className={css.track}>
-        {music.map((clip) => (
+        {musicPieces(music).map((clip) => (
           <Clip key={clip.start} look={css.music} style={place(clip)} wave={steadyWave}>
             {clip.name}
           </Clip>

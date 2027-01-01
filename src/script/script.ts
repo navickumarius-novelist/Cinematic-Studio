@@ -1,8 +1,8 @@
-import type { Chapter, Cinematic, Line, Pause, Shot, SoundClip } from '../data/cinematic';
+import type { Chapter, Cinematic, Line, Music, Pause, Shot, SoundClip } from '../data/cinematic';
 
 export type Row =
   | { kind: 'picture'; item: Shot }
-  | { kind: 'music'; item: SoundClip }
+  | { kind: 'music'; item: Music }
   | { kind: 'ambience'; item: SoundClip }
   | { kind: 'effect'; item: SoundClip }
   | { kind: 'pause'; item: Pause }

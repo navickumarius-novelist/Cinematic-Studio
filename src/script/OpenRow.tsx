@@ -45,7 +45,8 @@ export function WordsField({ value, hint, cursor, single = false, onChange }: Wo
 
 interface RowToolsProps {
   writing: boolean;
-  onWrite: () => void;
+  /** Missing where the words are not written here. */
+  onWrite?: () => void;
   onAdd: () => void;
   /** Missing where the row cannot be removed. */
   onRemove?: () => void;
@@ -67,7 +68,7 @@ export function RowTools({ writing, onWrite, onAdd, onRemove }: RowToolsProps) {
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) => event.stopPropagation()}
     >
-      {writing ? button('check', 'Done writing', onWrite) : button('edit', 'Write', onWrite)}
+      {onWrite && (writing ? button('check', 'Done writing', onWrite) : button('edit', 'Write', onWrite))}
       {button('plus', 'Add below', onAdd)}
       {onRemove && button('remove', 'Remove', onRemove)}
     </div>
