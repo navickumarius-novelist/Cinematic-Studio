@@ -18,6 +18,8 @@ import {
   type StoryRow,
   type StoryShot,
   addPictures,
+  checkAmount,
+  checkGrowth,
   checked,
   entriesOf,
   oneLine,
@@ -94,7 +96,9 @@ class Order {
 
 /** Applies changes to a copy in which everything has its name. */
 function change(original: Cinematic, work: (cinematic: Cinematic) => Cinematic): Cinematic {
-  return checked(withoutRefs(work(withRefs(original))));
+  const changed = withoutRefs(work(withRefs(original)));
+  checkGrowth(original, changed);
+  return checked(changed);
 }
 
 /** The place of a row in the script. With `orShot`, also of a shot, which stands above its rows. */
@@ -106,7 +110,7 @@ function placeOf(cinematic: Cinematic, ref: string, orShot = false, entries = en
   return at;
 }
 
-/** Some changes make a row anew, and then it needs its name again. */
+/** A row that is new, or was made anew, needs its name. */
 function keepRef({ cinematic, at }: Edited, ref: string): Cinematic {
   const entry = at === undefined ? undefined : entriesOf(cinematic)[at];
   if (entry) setRef(entry.item, ref);
@@ -144,6 +148,7 @@ function changeRow(
 
 export const changeRows = (original: Cinematic, { change: changes = [], move = [], add = [] }: RowChanges) =>
   change(original, (cinematic) => {
+    checkAmount([], add.flatMap(({ rows }) => rows));
     let now = cinematic;
     const order = new Order();
     for (const one of changes) now = changeRow(now, one);
@@ -155,7 +160,7 @@ export const changeRows = (original: Cinematic, { change: changes = [], move = [
       const moved = moveTo(now, at, placeOf(now, order.end(after), true));
       order.put(row, after);
       // Nothing to do when it already stands there.
-      if (moved) now = keepRef(moved, row);
+      if (moved) now = moved.cinematic;
     }
     add.forEach(({ after, rows }, index) => {
       placeOf(now, after, true);
@@ -213,6 +218,8 @@ function shotPlace(cinematic: Cinematic, after: string) {
 
 export const changeShots = (original: Cinematic, changes: ShotChanges) =>
   change(original, (cinematic) => {
+    const { add_shots: more = [], add_chapters: others = [] } = changes;
+    checkAmount([...more, ...others.flatMap(({ chapters }) => chapters)].flatMap(({ shots }) => shots));
     let now = cinematic;
     for (const { chapter, title } of changes.change_chapters ?? []) {
       now = renameChapter(now, findChapter(now, chapter), oneLine(title));
@@ -245,7 +252,7 @@ export const changeShots = (original: Cinematic, changes: ShotChanges) =>
       now = moveShot(now, key, shotPlace(now, shotOrder.end(after)))?.cinematic ?? now;
       shotOrder.put(shot, after);
     }
-    for (const { after, shots } of changes.add_shots ?? []) {
+    for (const { after, shots } of more) {
       if (after !== undefined) shotPlace(now, after);
       const last = after === undefined ? undefined : shotOrder.end(after);
       const to = last === undefined ? undefined : shotPlace(now, last);
@@ -254,7 +261,7 @@ export const changeShots = (original: Cinematic, changes: ShotChanges) =>
       if (after !== undefined) shotOrder.put(shotRef(now.shots[place + shots.length - 1]?.key), after);
     }
 
-    for (const [index, { after, chapters }] of (changes.add_chapters ?? []).entries()) {
+    for (const [index, { after, chapters }] of others.entries()) {
       if (after !== undefined && after !== START) findChapter(now, after);
       const last = after === undefined ? undefined : chapterOrder.end(after);
       const at =
@@ -275,11 +282,7 @@ export const removeParts = (original: Cinematic, { rows = [], shots = [], chapte
     for (const shot of shots) findShot(cinematic, shot);
     for (const chapter of chapters) findChapter(cinematic, chapter);
     let now = cinematic;
-    // From the end: music that goes on is made anew when the music before it is removed.
-    const places = new Map(rows.map((row) => [row, placeOf(cinematic, row)]));
-    for (const [row] of [...places].sort((a, b) => b[1] - a[1])) {
-      now = remove(now, placeOf(now, row))!.cinematic;
-    }
+    for (const row of new Set(rows)) now = remove(now, placeOf(now, row))!.cinematic;
     for (const shot of new Set(shots)) {
       const removed = removeShot(now, findShot(now, shot).key);
       if (!removed) throw new Refused('The last shot of a cinematic cannot be removed.');

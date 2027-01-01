@@ -68,6 +68,20 @@ const sound = (cinematic: Cinematic) => {
     expect(start).toBeCloseTo(end, 5);
     end = start + duration;
   }
+  const { chapters, lines, effects, pauses = [], music, ambience } = cinematic;
+  for (const { duration } of [...chapters, ...cinematic.shots, ...lines, ...effects, ...pauses, ...music, ...ambience]) {
+    expect(duration).toBeGreaterThan(0);
+  }
+  for (const track of [chapters, music, ambience]) {
+    track.slice(1).forEach(({ start }, index) => {
+      const before = track[index]!;
+      expect(start).toBeGreaterThanOrEqual(before.start + before.duration - 0.005);
+    });
+  }
+  for (const { start, shot: key } of [...lines, ...effects, ...pauses]) {
+    const shot = cinematic.shots.find((one) => one.key === key)!;
+    expect(start).toBeGreaterThanOrEqual(shot.start);
+  }
   return cinematic;
 };
 const rows = (changes: RowChanges, from = made) => sound(changeRows(from, changes));
@@ -164,9 +178,24 @@ describe('a story from outside', () => {
   it('is refused when it is far too much', () => {
     const many = Array.from({ length: 100 }, () => ({ title: '', shots: Array.from({ length: 6 }, () => ({})) }));
     expect(() => fromStory({ name: 'A', chapters: many })).toThrow('Too much for one call');
-    const long = Array.from({ length: 200 }, () => ({ length: 600 }));
+    const long = Array.from({ length: 200 }, () => ({ length: 600, rows: [] }));
     expect(() => fromStory({ name: 'A', chapters: [{ title: '', shots: long }] })).toThrow('24 hours');
+    // Also when it comes in parts.
+    const shots200 = { shots: Array.from({ length: 200 }, () => ({})) };
+    expect(() => shots({ add_shots: [shots200, shots200, shots200] })).toThrow('Too much for one call');
+    const rows200 = { after: 's1', rows: Array.from({ length: 200 }, () => ({ kind: 'pause' as const })) };
+    expect(() => rows({ add: Array(6).fill(rows200) })).toThrow('Too much for one call');
   });
+});
+
+it('a cinematic can only grow so far, but a large one can still be cut', () => {
+  const some = { shots: Array.from({ length: 200 }, () => ({})) };
+  let large = made;
+  for (let times = 0; times < 2; times += 1) large = shots({ add_shots: [some] }, large);
+  expect(() => shots({ add_shots: [some] }, large)).toThrow('too large');
+  const extra = Array.from({ length: 300 }, (_, index) => ({ ...large.shots.at(-1)!, key: `x${index}`, start: large.duration + index * 4 }));
+  const huge = { ...large, shots: [...large.shots, ...extra], duration: large.duration + 1200 };
+  expect(removed({ shots: ['s1'] }, huge).shots).toHaveLength(huge.shots.length - 1);
 });
 
 describe('the shape of what is sent', () => {
@@ -320,6 +349,18 @@ describe('changing rows', () => {
     ]);
   });
 
+  it('finds music again that has become the first', () => {
+    const away = { row: 's1.1', after: 's4.1' };
+    expect(words(rows({ move: [away, { row: 's3.1', after: 's4' }] })).slice(-4)).toEqual([
+      '[On board]',
+      'music: Slow strings',
+      'Ada: You were right.',
+      'music: Slow strings',
+    ]);
+    const added = rows({ move: [away], add: [{ after: 's3.1', rows: [{ kind: 'pause', text: 'P' }] }] });
+    expect(words(added)).toContain('pause: P');
+  });
+
   it('leaves everything when a row already stands there', () => {
     expect(rows({ move: [{ row: 's2.2', after: 's2.1' }] })).toEqual(made);
   });
@@ -436,6 +477,23 @@ describe('removing', () => {
     expect(words(removed({ chapters: ['c2'], shots: ['s3', 's4'] })).filter((line) => /^[#[]/.test(line))).toEqual([
       '# The pier', '[Fog]', '[]',
     ]);
+  });
+
+  it('can be followed by a new ending, also when music was left behind after the old one', () => {
+    const shot = (name: string) => ({ rows: [{ kind: 'line' as const, text: 'Words.' }, { kind: 'music' as const, text: name }] });
+    const story = fromStory({ name: 'A', chapters: [{ title: '', shots: [{}, shot('M'), shot('N'), shot('O')] }] });
+    for (const gone of [['s2', 's3', 's4'], ['s3', 's4'], ['s4']]) {
+      const cut = removed({ shots: gone }, story);
+      for (const after of [undefined, 's1']) {
+        for (const added of [{}, { length: 20 }, { rows: [{ kind: 'music' as const, text: 'New' }] }]) {
+          const ended = shots({ add_shots: [{ after, shots: [added] }] }, cut);
+          expect(ended.music.filter(({ name }) => name !== 'New')).toHaveLength(3);
+          shots({ add_chapters: [{ chapters: [{ title: 'B', shots: [added] }] }] }, cut);
+        }
+      }
+    }
+    const short = ['s1', 's2', 's3', 's4'].map((one) => ({ shot: one, length: 0.5 }));
+    shots({ change_shots: short, add_shots: [{ shots: [{}] }] }, story);
   });
 
   it('never removes the last shot or the only chapter', () => {

@@ -27,6 +27,7 @@ import {
   summaryShape,
   toStory,
   withRefs,
+  withoutRefs,
 } from '../src/story/story';
 import { type Database, listSummaries, read, save } from './database';
 import { MAX_BYTES, sizeOf } from './http';
@@ -125,7 +126,8 @@ async function edit(db: Database, { cinematic: id, revision }: Edit, now: number
   const stored = await find(db, id);
   if (stored.rev !== revision) throw changedMeanwhile();
   const data = work(stored.data);
-  if (sameContent(data, stored.data)) return { ...facts(stored), saved: 'Nothing to save: it already was like this.' };
+  // An older cinematic gets more details with any change, and those alone are not one.
+  if (sameContent(data, withoutRefs(withRefs(stored.data)))) return { ...facts(stored), saved: 'Nothing to save: it already was like this.' };
   const saved = await store(db, id, revision, data, now);
   if (!saved) throw changedMeanwhile();
   const before = new Set(toStory(withRefs(stored.data)).map((told) => JSON.stringify(told)));
@@ -217,7 +219,7 @@ const all: Tool[] = [
     name: 'edit_shots',
     title: 'Edit shots and chapters',
     description:
-      'Renames, describes, moves and adds shots and chapters, and sets how long a shot is. All names are those of the revision you read, for the whole call. Everything in the call is saved together, or nothing. Lines, pauses and effects move with their shot. Music and ambience keep their time when shots are moved or get another length, so look in the answer where they start by then, and move them with edit_script if they should start elsewhere. A chapter without shots goes away. To remove shots or chapters, use remove_parts.',
+      'Renames, describes, moves and adds shots and chapters, and sets how long a shot is. All names are those of the revision you read, for the whole call. Everything in the call is saved together, or nothing. Lines, pauses and effects move with their shot. Music and ambience keep their time when shots are moved or get another length, so look in the answer where they start by then, and move them with edit_script if they should start elsewhere. A chapter whose last shot is moved out goes away at once, and its name with it. To remove shots or chapters, use remove_parts.',
     inputSchema: edits({
       change_chapters: list('Renames chapters.', fields({ chapter, title: chapterTitle }, ['chapter', 'title'])),
       change_shots: list(
@@ -259,7 +261,7 @@ const all: Tool[] = [
     name: 'remove_parts',
     title: 'Remove rows, shots or chapters',
     description:
-      'Removes parts of a story. A shot goes with its lines, pauses and effects; move the ones to keep to another shot first. Of a chapter only the heading goes, and its shots join the chapter before it; to remove the shots as well, name them too. The last shot and the only chapter stay. A whole cinematic cannot be deleted.',
+      'Removes parts of a story. A shot goes with its lines, pauses and effects; move the ones to keep to another shot first. Of a chapter only the heading goes, and its shots join the chapter before it; to remove the shots as well, name them too. Music and ambience keep their time, also when they stood under a removed shot, so look in the answer where they start by then. The last shot and the only chapter stay. A whole cinematic cannot be deleted.',
     inputSchema: edits({
       rows: list('Rows to remove.', row),
       shots: list('Shots to remove.', shot),

@@ -1,5 +1,5 @@
 import { complete } from '../data/belonging';
-import { MAX_DESCRIPTION, MAX_NAME, MAX_SPEAKER, isCinematic } from '../data/check';
+import { MAX_DESCRIPTION, MAX_NAME, MAX_SECONDS, MAX_SPEAKER, isCinematic } from '../data/check';
 import { type Cinematic, nameMusic, newCinematic } from '../data/cinematic';
 import { LONGEST_SHOT, SHORTEST_SHOT } from '../editor/shots';
 import { putTogether, takeApart } from '../script/board';
@@ -39,8 +39,11 @@ export interface StoryRow {
 
 const MAX_TEXT = MAX_DESCRIPTION;
 /** How much fits into one call, all chapters together. */
-const MAX_SHOTS = 500;
-const MAX_ROWS = 2000;
+const MAX_SHOTS = 300;
+const MAX_ROWS = 1000;
+/** How far a cinematic can grow from outside. Every change to a larger one would take too long. */
+const MOST_SHOTS = 600;
+const MOST_ROWS = 3000;
 
 const words = (description: string, maxLength = MAX_TEXT): Shape => ({ type: 'string', maxLength, description });
 const needed = (description: string, maxLength = MAX_TEXT): Shape => ({
@@ -145,14 +148,31 @@ export const toPictures = (shots: readonly StoryShot[], chapter?: string): NewPi
     rows: rows.map(toRow),
   }));
 
-/** Adds pictures to a cinematic, as `writePictures` does, and says why when it cannot. */
-export function addPictures(cinematic: Cinematic, place: number, pictures: NewPicture[], first = false): Cinematic {
-  const rows = pictures.reduce((count, picture) => count + picture.rows.length, 0);
-  if (pictures.length > MAX_SHOTS || rows > MAX_ROWS) {
+/** Refuses more than fits into one call, counted over everything that it adds. */
+export function checkAmount(shots: readonly StoryShot[], rows: readonly StoryRow[] = []) {
+  const count = shots.reduce((sum, shot) => sum + (shot.rows?.length ?? 0), rows.length);
+  if (shots.length > MAX_SHOTS || count > MAX_ROWS) {
     throw new Refused(
       `Too much for one call: at most ${MAX_SHOTS} shots and ${MAX_ROWS} rows. Send the rest in further calls.`,
     );
   }
+}
+
+const rowCount = ({ lines, pauses = [], music, ambience, effects }: Cinematic) =>
+  lines.length + pauses.length + music.length + ambience.length + effects.length;
+
+/** Refuses to let a cinematic grow too large. One that already is can still be changed and cut. */
+export function checkGrowth(before: Cinematic, after: Cinematic) {
+  const shots = after.shots.length > Math.max(MOST_SHOTS, before.shots.length);
+  if (shots || rowCount(after) > Math.max(MOST_ROWS, rowCount(before))) {
+    throw new Refused(
+      `The cinematic would be too large: at most ${MOST_SHOTS} shots and ${MOST_ROWS} rows. Split the story into several cinematics.`,
+    );
+  }
+}
+
+/** Adds pictures to a cinematic, as `writePictures` does, and says why when it cannot. */
+export function addPictures(cinematic: Cinematic, place: number, pictures: NewPicture[], first = false): Cinematic {
   const written = writePictures(cinematic, place, pictures, first);
   if (!written) throw new Refused(NOTHING_BEFORE);
   return written;
@@ -162,7 +182,8 @@ export const NOTHING_BEFORE = 'The first music of a cinematic cannot continue, b
 
 /** What is about to be saved has to pass the same check as everything else that is. */
 export function checked(cinematic: Cinematic): Cinematic {
-  if (!isCinematic(cinematic)) throw new Refused('The cinematic would not be valid. It can be at most 24 hours long.');
+  if (cinematic.duration > MAX_SECONDS) throw new Refused('The cinematic would be longer than 24 hours.');
+  if (!isCinematic(cinematic)) throw new Refused('The cinematic would not be valid after this change. Try it in smaller steps.');
   return cinematic;
 }
 
@@ -170,6 +191,7 @@ export function checked(cinematic: Cinematic): Cinematic {
 export function fromStory({ name, description = '', chapters = [] }: Story): Cinematic {
   const empty = newCinematic(oneLine(name), description.trim());
   if (chapters.length === 0) return checked(empty);
+  checkAmount(chapters.flatMap(({ shots }) => shots));
   const pictures = chapters.flatMap(({ title, shots }) => toPictures(shots, title));
   return checked(addPictures(empty, 0, pictures));
 }

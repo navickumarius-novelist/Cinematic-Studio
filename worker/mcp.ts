@@ -10,6 +10,7 @@ import { callTool, instructions, tools } from './tools';
  * began with "initialize". Assistants use both, so both are answered here.
  */
 const MODERN = ['2026-07-28'];
+/** The last of these also had messages sent in bundles, which no assistant is known to do. */
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const SERVER = { name: 'cinematic-studio', title: 'Cinematic Studio', version: '1.0.0' };
@@ -91,12 +92,14 @@ const unsupported = (requested: unknown) =>
 const CACHE = { ttlMs: 5 * 60 * 1000, cacheScope: 'private' };
 
 async function run(method: string, params: Fields, modern: boolean, db: Database, now: number): Promise<Fields> {
+  // Older assistants take any other status for a broken connection, and do not read why.
+  const wrong = modern ? 400 : 200;
   if (method === 'tools/list') return { tools, ...(modern && CACHE) };
   if (method === 'tools/call') {
     const { name, arguments: given = {} } = params;
-    if (typeof name !== 'string') throw new ProtocolError(INVALID_PARAMS, 'Missing tool name');
+    if (typeof name !== 'string') throw new ProtocolError(INVALID_PARAMS, 'Missing tool name', wrong);
     const result = await callTool(name, given, db, now);
-    if (!result) throw new ProtocolError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 40)}`);
+    if (!result) throw new ProtocolError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 40)}`, wrong);
     return { content: [{ type: 'text', text: result.text }], isError: result.isError };
   }
   if (modern && method === 'server/discover') {

@@ -225,6 +225,14 @@ describe('the tools', () => {
     expect(JSON.stringify((await stored(id)).data)).not.toContain('"ref"');
   });
 
+  it('save nothing when nothing changes in a cinematic from before', async () => {
+    const shots = sampleCinematic.shots.map((shot) => ({ ...shot, key: undefined }));
+    await put(id, 1, { ...sampleCinematic, name: id, shots });
+    const { data } = await call('edit_script', { cinematic: id, revision: 2, move: [{ row: 's1.3', after: 's1.2' }] });
+    expect(data).toMatchObject({ revision: 2, saved: expect.stringContaining('Nothing') });
+    expect((await stored(id)).rev).toBe(2);
+  });
+
   it('save nothing when nothing changes', async () => {
     const { data } = await call('edit_shots', { cinematic: id, revision: 1, change_shots: [{ shot: 's1', title: 'Empty harbour' }] });
     expect(data).toMatchObject({ revision: 1, saved: expect.stringContaining('Nothing') });
