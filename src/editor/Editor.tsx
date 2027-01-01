@@ -58,7 +58,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const [scriptView, setScriptView] = useState<ScriptView>(() =>
     localStorage.getItem(SCRIPT_VIEW) === 'middle' ? 'middle' : 'beside',
   );
-  const [picturesOpen, setPicturesOpen] = useState(false);
+  const [picturesOpen, setPicturesOpen] = useState<'here' | 'everywhere'>();
   /** A length that is being dragged and not saved yet. */
   const [stretched, setStretched] = useState<{ shot: string; length: number }>();
   /** The shot or chapter that was just added and gets the cursor. */
@@ -188,9 +188,9 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     if (target.key !== shot?.key) look(target.start);
   };
 
-  const openPictures = () => {
+  const openPictures = (from: 'here' | 'everywhere' = 'here') => {
     pause();
-    setPicturesOpen(true);
+    setPicturesOpen((now) => now ?? from);
   };
 
   const uploads = useUploads(item.id, item.data, make);
@@ -236,7 +236,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
       <EmptyShot
         shot={shot.id}
         onUpload={() => chooseFiles((files) => void uploads.upload(files, { shot: shot.key }))}
-        onChoose={() => setPicturesOpen(true)}
+        onChoose={() => openPictures('everywhere')}
       />
     );
   };
@@ -248,7 +248,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
       <Sidebar
         inCinematic
         script={{ open: scriptOpen && !picturesOpen, onOpen: openScript }}
-        pictures={{ open: picturesOpen, onOpen: openPictures }}
+        pictures={{ open: picturesOpen !== undefined, onOpen: () => openPictures() }}
       />
       <main className={css.main}>
         <Header
@@ -256,7 +256,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           safe={safe}
           overlaps={overlaps.size}
           onUndo={history.canUndo ? undo : undefined}
-          covered={picturesOpen || (scriptOpen && scriptView === 'middle')}
+          covered={picturesOpen !== undefined || (scriptOpen && scriptView === 'middle')}
           onDetails={make}
         />
         {!picturesOpen && (
@@ -352,6 +352,8 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
         />
         {picturesOpen && (
           <PicturesWindow
+            id={item.id}
+            everywhere={picturesOpen === 'everywhere'}
             cinematic={item.data}
             editable={editable}
             shot={shot}
@@ -365,7 +367,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
               if (next) look(next.start);
             }}
             onUndo={history.canUndo ? undo : undefined}
-            onClose={() => setPicturesOpen(false)}
+            onClose={() => setPicturesOpen(undefined)}
           />
         )}
       </main>

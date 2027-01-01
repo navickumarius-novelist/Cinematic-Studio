@@ -51,18 +51,24 @@ export function bringIn(cinematic: Cinematic, added: Picture, { shot, was, repla
     const now: Picture = { ...added, id: old.id, ...written };
     return { ...cinematic, pictures: pictures.map((one) => (one === old ? now : one)) };
   }
-  const result = { ...cinematic, pictures: [...pictures, added] };
+  // The same file is here already, so that picture is used and not added a second time.
+  const same = pictures.find(({ file }) => file === added.file);
+  const result = same ? cinematic : { ...cinematic, pictures: [...pictures, added] };
   const waits = keyed(cinematic.shots).some(({ key, picture }) => key === shot && picture === was);
-  return shot !== undefined && waits ? putInShot(result, shot, added.id) : result;
+  return shot !== undefined && waits ? putInShot(result, shot, (same ?? added).id) : result;
 }
 
-/** Removes a picture, also from the shots that show it. */
-export function removePicture(original: Cinematic, id: string): Cinematic {
-  const cinematic = shotsWith(original.shots, id).reduce(
+/** The shots that show any of these pictures, in order. */
+export const shotsWithAny = (shots: readonly Shot[], ids: readonly string[]): KeyedShot[] =>
+  keyed(shots).filter(({ picture }) => picture !== undefined && ids.includes(picture));
+
+/** Removes pictures, also from the shots that show them. */
+export function removePictures(original: Cinematic, ids: readonly string[]): Cinematic {
+  const cinematic = shotsWithAny(original.shots, ids).reduce(
     (now, { key }) => putInShot(now, key, undefined),
     original,
   );
-  return { ...cinematic, pictures: cinematic.pictures?.filter((one) => one.id !== id) };
+  return { ...cinematic, pictures: cinematic.pictures?.filter((one) => !ids.includes(one.id)) };
 }
 
 /** Long enough for any prompt, so that what is pasted is not cut. */

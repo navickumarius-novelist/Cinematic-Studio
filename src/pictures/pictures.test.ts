@@ -8,7 +8,7 @@ import { addShot, moveShot, removeShot } from '../editor/shots';
 import { moveTo, setText } from '../script/edit';
 import { keeping } from '../saving/steps';
 import { sameRows } from '../saving/studio';
-import { bringIn, isEmpty, nextEmpty, pictureOf, putInShot, removePicture, setPrompt, shotsWith } from './pictures';
+import { bringIn, isEmpty, nextEmpty, pictureOf, putInShot, removePictures, setPrompt, shotsWith } from './pictures';
 
 const made = (name: string, more: Partial<Picture> = {}): Picture => ({
   id: crypto.randomUUID(),
@@ -81,6 +81,23 @@ describe('pictures', () => {
     expect(keeping([{ cinematic: before, mark: 0 }], keep(before), keep)).toEqual([]);
   });
 
+  it('is not added a second time when the same file is there', () => {
+    const boat = made('boat.jpg');
+    const used = bringIn(story(), boat, { shot: '1' });
+    const again = bringIn(used, { ...made('copy.jpg'), file: boat.file }, { shot: '2' });
+    expect(shown(again)).toEqual(['boat.jpg', 'boat.jpg', undefined]);
+    expect(again.pictures).toHaveLength(1);
+  });
+
+  it('can be removed together with others', () => {
+    const [one, two, three] = [made('one.jpg'), made('two.jpg'), made('three.jpg')];
+    let now = bringIn(story(), one, { shot: '1' });
+    now = bringIn(bringIn(now, two, {}), three, { shot: '3' });
+    const left = removePictures(now, [one.id, two.id]);
+    expect(shown(left)).toEqual([undefined, undefined, 'three.jpg']);
+    expect(left.pictures).toEqual([three]);
+  });
+
   it('does not change the rows of the script when it arrives', () => {
     const before = complete(story());
     expect(sameRows(before, bringIn(before, made('boat.jpg'), { shot: '1' }))).toBe(true);
@@ -91,7 +108,7 @@ describe('pictures', () => {
     const boat = made('boat.jpg');
     const other = made('other.jpg');
     const used = bringIn(bringIn(story(), boat, { shot: '1' }), other, { shot: '2' });
-    const now = removePicture(used, boat.id);
+    const now = removePictures(used, [boat.id]);
     expect(shown(now)).toEqual([undefined, 'other.jpg', undefined]);
     expect(now.shots[0]).toMatchObject({ palette: NO_PICTURE });
     expect(now.shots[0]).not.toHaveProperty('picture');

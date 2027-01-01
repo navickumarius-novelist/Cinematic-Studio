@@ -3,7 +3,7 @@ import { MAX_NAME } from '../data/check';
 import type { Cinematic, Picture } from '../data/cinematic';
 import type { Studio } from '../saving/studio';
 import { type Goal, bringIn } from './pictures';
-import { Refused, inTurn, measure, refusalOf, refusals, send } from './upload';
+import { Refused, inTurn, isSame, measure, read, refusalOf, refusals, send } from './upload';
 
 export interface Upload extends Goal {
   id: string;
@@ -27,6 +27,8 @@ interface Job {
   /** Made once, so that trying again sends the same. */
   small?: Blob;
   measured: boolean;
+  /** The same file is stored already, so it is not sent. */
+  stored?: boolean;
 }
 
 /** What is on its way into one cinematic. */
@@ -60,7 +62,7 @@ export class UploadDesk {
 
   constructor(
     private readonly studio: Pick<Studio, 'getSnapshot' | 'change'>,
-    private readonly ways = { measure, send },
+    private readonly ways = { measure, send, read },
   ) {}
 
   subscribe = (listener: () => void) => {
@@ -97,6 +99,11 @@ export class UploadDesk {
       const why = await refusalOf(file);
       if (why) {
         this.refuse(id, file.name, why);
+        continue;
+      }
+      // Chosen twice at once, or again before the first has landed.
+      if (goal.shot === undefined && goal.replaces === undefined && (await this.isOnItsWay(id, file))) {
+        this.refuse(id, file.name, refusals.already);
         continue;
       }
       const data = this.dataOf(id);
@@ -141,6 +148,14 @@ export class UploadDesk {
     this.change(id, () => ({ refused: [] }));
   }
 
+  private async isOnItsWay(id: string, file: File) {
+    for (const { id: key } of this.of(id).uploads) {
+      const other = this.jobs.get(key)?.file;
+      if (other && (await isSame(file, other).catch(() => false))) return true;
+    }
+    return false;
+  }
+
   private find = (id: string, key: string) => this.of(id).uploads.find((one) => one.id === key);
 
   private dataOf = (id: string) =>
@@ -168,6 +183,19 @@ export class UploadDesk {
     const { file, picture } = job;
     try {
       if (!job.measured) {
+        const twin = await this.twinOf(id, file);
+        if (twin) {
+          const { shot, replaces } = this.find(id, key) ?? {};
+          if (twin.here && shot === undefined && (replaces === undefined || replaces === twin.picture.id)) {
+            throw new Refused(refusals.already);
+          }
+          const { file: same, small, width, height } = twin.picture;
+          Object.assign(picture, { file: same, width, height }, small && { small });
+          job.stored = true;
+          job.measured = true;
+        }
+      }
+      if (!job.measured) {
         try {
           const { small, ...size } = await this.ways.measure(file);
           Object.assign(picture, size, small && { small: crypto.randomUUID() });
@@ -180,8 +208,10 @@ export class UploadDesk {
       const { small } = job;
       const before = small?.size ?? 0;
       const sent = (bytes: number) => this.update(id, key, { progress: bytes / (before + file.size) });
-      if (small && picture.small) await this.ways.send(picture.small, small, sent);
-      await this.ways.send(picture.file, file, (bytes) => sent(before + bytes));
+      if (!job.stored) {
+        if (small && picture.small) await this.ways.send(picture.small, small, sent);
+        await this.ways.send(picture.file, file, (bytes) => sent(before + bytes));
+      }
       if (!(await this.land(id, key, { ...picture, addedAt: Date.now() }))) {
         throw new Error('The cinematic kept changing');
       }
@@ -194,6 +224,27 @@ export class UploadDesk {
         this.update(id, key, { failed: true });
       }
     }
+  }
+
+  /**
+   * The same file, where it is stored already: in this cinematic, or else in another one. Two files
+   * of exactly the same size are hardly ever different, so hardly any is read for nothing.
+   */
+  private async twinOf(id: string, file: File): Promise<{ picture: Picture; here: boolean } | undefined> {
+    const others = this.studio.getSnapshot().items.filter((item) => item.id !== id);
+    const inside = (data: Cinematic | undefined, here: boolean) =>
+      (data?.pictures ?? []).filter(({ size }) => size === file.size).map((picture) => ({ picture, here }));
+    const looked = new Set<string>();
+    for (const one of [...inside(this.dataOf(id), true), ...others.flatMap(({ data }) => inside(data, false))]) {
+      if (looked.has(one.picture.file)) continue;
+      looked.add(one.picture.file);
+      try {
+        if (await isSame(file, await this.ways.read(one.picture.file))) return one;
+      } catch {
+        // It cannot be compared, so it counts as another one.
+      }
+    }
+    return undefined;
   }
 
   /** Puts the picture into the cinematic as it is by now, on screen or wherever it was left. */

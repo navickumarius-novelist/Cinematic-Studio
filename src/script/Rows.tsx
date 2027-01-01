@@ -174,10 +174,11 @@ function ScriptRow({ row, pictures, chosen, wide, onTap, onLabel, onPicture, mar
     );
     return (
       <div className={`${css.cue} ${css.picture}`} {...common}>
-        {onPicture ? (
+        {onPicture && !(wide && empty) ? (
           <button
             type="button"
-            className={`${css.thumbnail} ${empty ? css.noPicture : ''}`}
+            className={`${css.thumbnail} ${empty ? css.noPicture : ''} ${wide ? css.enlarges : ''}`}
+            title={wide ? 'Enlarge' : undefined}
             aria-label={empty ? `Add picture ${id}` : `Picture ${id}`}
             onClick={(event) => {
               event.stopPropagation();
@@ -192,7 +193,7 @@ function ScriptRow({ row, pictures, chosen, wide, onTap, onLabel, onPicture, mar
         {words(
           <>
             {`Picture ${id}`}
-            {empty && !onPicture && !chosen && <span className={css.notMade}>No picture yet</span>}
+            {empty && wide && !chosen && <span className={css.notMade}>No picture yet</span>}
             {wide && <span className={css.times}>{timeOfPicture(row.item)}</span>}
           </>,
           wide ? undefined : range(row.item),

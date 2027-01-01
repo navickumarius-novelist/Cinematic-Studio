@@ -12,11 +12,15 @@ import { PictureList } from './PictureList';
 import { Prompt } from './Prompt';
 import { Refused } from './Refused';
 import { chooseFiles } from './chooseFiles';
+import { takeInto } from './columns';
 import { pictureOf, putInShot, setPrompt, shotsWith } from './pictures';
+import { useAllPictures } from './useAllPictures';
 import type { Uploads } from './useUploads';
 import { aboutShot, factsOf } from './words';
 
 interface PhonePictureProps {
+  /** The `id` of the cinematic. */
+  id: string;
   cinematic: Cinematic;
   shot: KeyedShot;
   uploads: Uploads;
@@ -28,7 +32,9 @@ interface PhonePictureProps {
 }
 
 /** The picture of one shot on a phone: choosing it, or what is known about it. */
-export function PhonePicture({ cinematic, shot, uploads, onChange, onWritten, onUndo, onClose }: PhonePictureProps) {
+export function PhonePicture(props: PhonePictureProps) {
+  const { cinematic, shot, uploads, onChange, onWritten, onUndo, onClose } = props;
+  const all = useAllPictures(props.id, cinematic);
   const picture = pictureOf(cinematic.pictures, shot);
   /** The picture that another one is being chosen for. */
   const [instead, setInstead] = useState<string>();
@@ -42,9 +48,11 @@ export function PhonePicture({ cinematic, shot, uploads, onChange, onWritten, on
       setInstead(picture?.id);
       void uploads.upload(files, { shot: shot.key });
     });
-  const choose = (id: string) => {
+  const choose = ([id]: string[]) => {
+    const row = all.rows.find((one) => one.id === id);
+    if (!row) return;
     setInstead(undefined);
-    onChange(putInShot(cinematic, shot.key, id));
+    onChange(takeInto(cinematic, shot, row));
   };
 
   return (
@@ -73,9 +81,11 @@ export function PhonePicture({ cinematic, shot, uploads, onChange, onWritten, on
           </div>
           <PictureList
             cinematic={cinematic}
+            all={all}
+            everywhere
             uploads={uploads}
             view="grid"
-            chosen={picture?.id}
+            chosen={picture ? [picture.id] : []}
             onChoose={choose}
             empty="No pictures yet."
           />

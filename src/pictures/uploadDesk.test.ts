@@ -7,21 +7,28 @@ import { bringIn } from './pictures';
 import { Refused } from './upload';
 import { UploadDesk } from './uploadDesk';
 
-const file = (name: string) => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array<number>(20).fill(0)])], name);
+const HEAD = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array<number>(20).fill(0)]);
+/** What is inside is its name, unless it is told. */
+const file = (name: string, inside = name) => new File([HEAD, inside.padEnd(20)], name);
 
 let data: Cinematic;
 let shot: string;
 /** Lets the uploads that are waiting go on, by the order they were sent in. */
 let sent: { done: () => void; fail: (error: Error) => void }[];
+/** What is stored, by its name there. */
+let stored: Map<string, Blob>;
+let others: Item[];
 let desk: UploadDesk;
 beforeEach(() => {
   const made = addShot(newCinematic('Boats', ''), undefined)!;
   data = made.cinematic;
   shot = made.shot;
   sent = [];
+  stored = new Map();
+  others = [];
   desk = new UploadDesk(
     {
-      getSnapshot: () => ({ items: [{ id: 'a', data } as Item], loaded: true, now: 0, safe: true }),
+      getSnapshot: () => ({ items: [{ id: 'a', data } as Item, ...others], loaded: true, now: 0, safe: true }),
       change: (_, seen, next) => {
         if (seen !== data) return false;
         data = next;
@@ -30,7 +37,12 @@ beforeEach(() => {
     },
     {
       measure: () => Promise.resolve({ width: 10, height: 10 }),
-      send: () => new Promise((done, fail) => sent.push({ done, fail })),
+      send: (id, content) =>
+        new Promise((done, fail) => {
+          stored.set(id, content);
+          sent.push({ done, fail });
+        }),
+      read: (id) => Promise.resolve(stored.get(id)!),
     },
   );
 });
@@ -151,4 +163,42 @@ it('names what was not taken until it is read, and takes the rest', async () => 
   expect(data.pictures?.map(({ name }) => name)).toEqual(['boat.jpg']);
   desk.dismiss('a');
   expect(desk.of('a').refused).toEqual([]);
+});
+
+it('does not store the same picture twice, whatever it is called', async () => {
+  await desk.upload('a', [file('boat.jpg')]);
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  await desk.upload('a', [file('copy.jpg', 'boat.jpg')]);
+  await settled(0);
+  await vi.waitFor(() => expect(desk.of('a').refused).toEqual([{ name: 'copy.jpg', why: 'is already in Pictures.' }]));
+  // Meant for a shot, the one that is there goes into it.
+  await desk.upload('a', [file('copy.jpg', 'boat.jpg')], { shot });
+  await settled(0);
+  await vi.waitFor(() => expect(shown()).toBe('boat.jpg'));
+  expect(data.pictures).toHaveLength(1);
+  expect(sent).toHaveLength(1);
+});
+
+it('uses the stored file of another cinematic', async () => {
+  const boat = { ...file('boat.jpg'), id: 'x', file: 'stored', small: 'less', name: 'boat.jpg', size: 44, width: 9, height: 5, addedAt: 1 };
+  others = [{ id: 'b', data: { ...newCinematic('Ships', ''), pictures: [boat] } } as unknown as Item];
+  stored.set('stored', file('boat.jpg'));
+  await desk.upload('a', [file('mine.jpg', 'boat.jpg')]);
+  await settled(0);
+  await vi.waitFor(() => expect(data.pictures).toHaveLength(1));
+  expect(data.pictures![0]).toMatchObject({ file: 'stored', small: 'less', width: 9, name: 'mine.jpg' });
+  expect(data.pictures![0]!.id).not.toBe('x');
+  expect(sent).toHaveLength(0);
+});
+
+it('takes the same file once when it is chosen twice, and another one of the same size', async () => {
+  await desk.upload('a', [file('boat.jpg'), file('copy.jpg', 'boat.jpg'), file('ship.jpg')]);
+  await waiting(2);
+  expect(desk.of('a').refused.map(({ name }) => name)).toEqual(['copy.jpg']);
+  sent.forEach(({ done }) => done());
+  await settled(0);
+  await desk.upload('a', [file('mast.jpg')]);
+  await waiting(3);
 });

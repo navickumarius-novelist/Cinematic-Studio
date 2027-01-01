@@ -247,6 +247,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
       {shot && (
         <PhonePicture
           key={shot.key}
+          id={item.id}
           cinematic={cinematic}
           shot={shot}
           uploads={uploads}

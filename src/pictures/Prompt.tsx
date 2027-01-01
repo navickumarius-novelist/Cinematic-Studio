@@ -10,7 +10,8 @@ const SAYS = 1600;
 
 interface PromptProps {
   picture: Picture;
-  onPrompt: (prompt: string) => void;
+  /** Missing where it is only read and copied. */
+  onPrompt?: (prompt: string) => void;
   onWritten: () => void;
 }
 
@@ -52,7 +53,8 @@ export function Prompt({ picture: { prompt = '' }, onPrompt, onWritten }: Prompt
         placeholder="Paste the prompt this picture was made with"
         maxLength={MAX_PROMPT}
         value={prompt}
-        onChange={({ target }) => onPrompt(target.value)}
+        readOnly={!onPrompt}
+        onChange={({ target }) => onPrompt?.(target.value)}
         onBlur={onWritten}
       />
     </>

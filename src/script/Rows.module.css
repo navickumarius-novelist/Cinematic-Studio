@@ -180,6 +180,10 @@
   flex: none;
 }
 
+.enlarges {
+  cursor: zoom-in;
+}
+
 .noPicture {
   display: grid;
   place-items: center;

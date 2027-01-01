@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { type Cinematic, newCinematic } from '../data/cinematic';
 import { addChapter, addShot, renameChapter } from '../editor/shots';
 import { see, sorted } from '../parts/list/look';
-import { pictureColumns, usedPictures } from './columns';
+import { allPictures, pictureColumns, takeInto, usedPictures } from './columns';
 import { bringIn, putInShot } from './pictures';
 
 const NOW = new Date(2027, 0, 5).getTime();
@@ -14,7 +14,7 @@ function story(): Cinematic {
   const second = addChapter(first.cinematic, first.shot)!;
   const picture = (name: string, day: number, prompt?: string) => ({
     id: name,
-    file: '',
+    file: `file of ${name}`,
     name,
     size: 5000,
     width: 1,
@@ -39,8 +39,9 @@ it('knows where each picture is used', () => {
 });
 
 it('finds and orders pictures by everything the list shows', () => {
-  const columns = pictureColumns(story(), NOW);
-  const rows = usedPictures(story());
+  const all = allPictures({ id: 'boats', data: story() }, []);
+  const columns = pictureColumns(story(), all, NOW);
+  const { rows } = all;
   const names = (found: typeof rows) => found.map(({ name }) => name);
   const search = (text: string) => names(see(rows, columns, { search: text, filters: {} }, '2027-01-05').rows);
   expect(search('the storm')).toEqual(['both.jpg', 'second.jpg']);
@@ -58,4 +59,30 @@ it('finds and orders pictures by everything the list shows', () => {
   expect(by('added', true)).toEqual(['second.jpg', 'spare.jpg', 'both.jpg']);
   expect(by('chapter')).toEqual(['both.jpg', 'second.jpg', 'spare.jpg']);
   expect(by('prompt')[0]).toBe('spare.jpg');
+});
+
+it('shows a picture of another cinematic once, and takes it into this one', () => {
+  const data = story();
+  const [both, spare] = data.pictures!;
+  const other = { ...newCinematic('Ships', ''), pictures: [{ ...both!, name: 'renamed.jpg' }, { ...spare!, file: 'else', prompt: 'A mast' }] };
+  const all = allPictures({ id: 'boats', data }, [{ id: 'ships', data: other }, { id: 'copy', data: other }]);
+  expect(all.rows.map(({ id, own, cinematics }) => [id, own, cinematics])).toEqual([
+    ['both.jpg', true, ['boats', 'ships', 'copy']],
+    ['spare.jpg', true, ['boats']],
+    ['second.jpg', true, ['boats']],
+    ['else', false, ['ships', 'copy']],
+  ]);
+  const columns = pictureColumns(data, all, NOW);
+  const only = see(all.rows, columns, { search: '', filters: { cinematic: ['boats'] } }, '');
+  expect(only.rows).toHaveLength(3);
+  expect(see(all.rows, columns, { search: 'ships', filters: {} }, '').rows).toHaveLength(2);
+
+  const shot = { ...data.shots[1]!, key: data.shots[1]!.key! };
+  const taken = takeInto(data, shot as Parameters<typeof takeInto>[1], all.rows[3]!);
+  expect(taken.pictures).toHaveLength(4);
+  const added = taken.pictures!.at(-1)!;
+  expect(added).toMatchObject({ file: 'else', prompt: 'A mast' });
+  expect(added.id).not.toBe('else');
+  expect(taken.shots[1]!.picture).toBe(added.id);
+  expect(added).not.toHaveProperty('own');
 });

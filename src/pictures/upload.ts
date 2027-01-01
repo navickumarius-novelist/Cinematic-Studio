@@ -18,6 +18,7 @@ export const refusals = {
     `is ${Math.ceil((bytes / MB) * 10) / 10} MB. A picture can be up to ${MAX_PICTURE / MB} MB.`,
   otherType: 'is not a picture. Use JPG, PNG or WebP.',
   damaged: 'cannot be opened. It may be damaged.',
+  already: 'is already in Pictures.',
   full: 'did not fit. The room for pictures and sound is full.',
 };
 
@@ -63,6 +64,20 @@ export async function measure(file: Blob): Promise<{ width: number; height: numb
   } finally {
     picture.close();
   }
+}
+
+/** Whether two files are the same inside, whatever they are called. */
+export async function isSame(a: Blob, b: Blob): Promise<boolean> {
+  if (a.size !== b.size) return false;
+  const [one, other] = (await Promise.all([a.arrayBuffer(), b.arrayBuffer()])).map((part) => new Uint8Array(part));
+  return one!.every((byte, index) => byte === other![index]);
+}
+
+/** A stored file. */
+export async function read(id: string): Promise<Blob> {
+  const answer = await fetch(fileAddress(id));
+  if (!answer.ok) throw new Error(`Reading a picture: ${answer.status}`);
+  return answer.blob();
 }
 
 /** The storage answered that it will not take the file, so trying again is of no use. */
