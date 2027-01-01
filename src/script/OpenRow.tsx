@@ -47,8 +47,7 @@ export function WordsField({ value, hint, cursor, single = false, onChange }: Wo
 export interface Tool {
   icon: IconName;
   name: string;
-  /** Missing where it cannot be done now. */
-  onClick?: (event: MouseEvent<HTMLElement>) => void;
+  onClick: (event: MouseEvent<HTMLElement>) => void;
 }
 
 /** Whether this is beside the words being written but in their row, where they keep the cursor. */
@@ -80,10 +79,9 @@ export function RowTools({ tools, small = false }: { tools: Tool[]; small?: bool
           aria-label={name}
           title={small ? name : undefined}
           data-removes={icon === 'remove' || undefined}
-          disabled={!onClick}
           onClick={onClick}
         >
-          <Icon name={icon} size={small ? 13 : 18} />
+          <Icon name={icon} size={small ? 16 : 18} />
         </button>
       ))}
     </div>

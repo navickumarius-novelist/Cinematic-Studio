@@ -13,11 +13,11 @@
 
 .middle {
   --script-gutter: 24px;
-  --script-picture: 112px;
+  --script-picture: 160px;
 
   /* Centred in the main area, beside the side menu. */
   left: var(--sidebar);
-  width: 940px;
+  width: 1240px;
   max-width: calc(100% - var(--sidebar) - 32px);
   height: calc(100% - 72px);
   max-height: none;
@@ -69,6 +69,24 @@
 
 .action:disabled {
   color: var(--text-muted);
+}
+
+/* Mint while it is on, as on the phone. */
+.edit {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: var(--hairline) solid var(--ink);
+}
+
+.edit:hover {
+  background: var(--fill-neutral);
+}
+
+.edit[aria-pressed='true'] {
+  background: var(--mint);
 }
 
 .box {

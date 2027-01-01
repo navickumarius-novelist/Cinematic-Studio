@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { type MouseEvent, useMemo, useState } from 'react';
 
 import type { Cinematic } from '../data/cinematic';
 import { sameContent } from '../saving/studio';
-import type { Cursor } from './OpenRow';
+import type { Cursor, Tool } from './OpenRow';
 import { type Addable, type Edited, add, moveTo, remove, setContinues, setSpeaker, setText } from './edit';
+import { tappedLetter } from './Rows';
 import { type Entry, goesOn, listEntries, toScript } from './script';
 import type { Editing } from './useEditing';
 
@@ -52,6 +53,20 @@ export function useRows(cinematic: Cinematic, editing: Editing, { onCue, onGo }:
     setTyping(true);
   };
 
+  const choose = (at: number | undefined) => {
+    setTyping(false);
+    setOpen(at);
+    if (at !== undefined) onGo?.(cinematic, at);
+  };
+  const write = (at: number, letter?: number) => {
+    setCursor({ at: letter });
+    setTyping(true);
+    if (at === open) return;
+    setOpen(at);
+    onGo?.(cinematic, at);
+  };
+  const canRemove = (at: number) => remove(cinematic, at) !== undefined;
+
   return {
     entries,
     open,
@@ -64,18 +79,34 @@ export function useRows(cinematic: Cinematic, editing: Editing, { onCue, onGo }:
     /** Who says a line, or what the music does. */
     askLabel: (at: number) => ask({ about: entries[at]?.kind === 'music' ? 'music' : 'speaker', at }),
     start,
-    choose(at: number | undefined) {
-      setTyping(false);
-      setOpen(at);
-      if (at !== undefined) onGo?.(cinematic, at);
+    choose,
+    write,
+    /** The first tap on a row chooses it, the next one goes into its words. */
+    tap(at: number, event: MouseEvent) {
+      if (at !== open) choose(at);
+      else if (goesOn(entries[at])) ask({ about: 'music', at });
+      // Among words being written a tap only moves the cursor, and the browser does that.
+      else if (!writing) write(at, tappedLetter(event));
     },
-    write(at: number, letter?: number) {
-      setCursor({ at: letter });
-      setTyping(true);
-      if (at === open) return;
-      setOpen(at);
-      onGo?.(cinematic, at);
-    },
+    /** What can be done with the chosen row. With `beside` the list of what to add stands at its button. */
+    toolsOf: (at: number, beside = false): Tool[] => [
+      ...(goesOn(entries[at])
+        ? []
+        : [
+            writing
+              ? { icon: 'check' as const, name: 'Done writing', onClick: () => choose(at) }
+              : { icon: 'edit' as const, name: 'Write', onClick: () => write(at) },
+          ]),
+      {
+        icon: 'plus',
+        name: 'Add below',
+        onClick: ({ currentTarget }) =>
+          ask({ about: 'kind', below: at, beside: beside ? currentTarget.getBoundingClientRect() : undefined }),
+      },
+      ...(canRemove(at)
+        ? [{ icon: 'remove' as const, name: 'Remove', onClick: () => ask({ about: 'removing', at }) }]
+        : []),
+    ],
     setWords: (at: number, text: string) => editing.apply(setText(cinematic, at, text), true),
     move(at: number, onto: number) {
       setTyping(false);
@@ -109,7 +140,6 @@ export function useRows(cinematic: Cinematic, editing: Editing, { onCue, onGo }:
       setTyping(false);
       apply(edited);
     },
-    canRemove: (at: number) => remove(cinematic, at) !== undefined,
     remove(at: number) {
       answered();
       setTyping(false);

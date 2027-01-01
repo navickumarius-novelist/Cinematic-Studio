@@ -1,4 +1,4 @@
-import { type CSSProperties, type MouseEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ConflictWindow } from '../library/ConflictWindow';
 import { ALL_CINEMATICS } from '../lib/address';
@@ -8,13 +8,13 @@ import { Icon } from '../parts/Icon';
 import { SaveStatus } from '../parts/SaveStatus';
 import type { Item } from '../saving/studio';
 import { useHistory } from '../saving/useHistory';
-import { RowTools, type Tool, WordsField } from './OpenRow';
+import { RowTools, WordsField } from './OpenRow';
 import css from './PhoneScript.module.css';
 import { Questions } from './Questions';
-import { type Chosen, OPEN, SceneRows, hints, listLook, tappedLetter } from './Rows';
+import { type Chosen, OPEN, SceneRows, hints, listLook } from './Rows';
 import { startScript } from './edit';
 import { scrollToShow, sectionOnScreen } from './place';
-import { goesOn, listEntries, toScript, wordsOf } from './script';
+import { listEntries, toScript, wordsOf } from './script';
 import { PLACE, useCarry } from './useCarry';
 import { useCues } from './useCues';
 import { useEditing } from './useEditing';
@@ -33,7 +33,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
 
   const history = useHistory<undefined>(item);
   const rows = useRows(cinematic, useEditing(cinematic, history, undefined), { onCue: showCues });
-  const { entries, open, opened, writing, question, ask, choose, write } = rows;
+  const { entries, open, opened, writing, question, ask, choose } = rows;
   const [editing, setEditing] = useState(false);
   const [settling, setSettling] = useState(false);
 
@@ -41,12 +41,6 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
   // Where the browser lays the keyboard over the page, instead of making room for it.
   const covered = writing && area ? Math.max(0, window.innerHeight - area.height) : 0;
 
-  const tapRow = (at: number, event: MouseEvent) => {
-    if (at !== open) choose(at);
-    else if (goesOn(entries[at])) ask({ about: 'music', at });
-    // Among words being written a tap only moves the cursor, and the browser does that.
-    else if (!writing) write(at, tappedLetter(event));
-  };
   const toggleEditing = () => {
     choose(undefined);
     setEditing(!editing);
@@ -66,19 +60,6 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
     ask({ about: 'kind', below });
   };
 
-  const toolsOf = (at: number): Tool[] => [
-    ...(goesOn(entries[at])
-      ? []
-      : [
-          writing
-            ? { icon: 'check' as const, name: 'Done writing', onClick: () => choose(at) }
-            : { icon: 'edit' as const, name: 'Write', onClick: () => write(at) },
-        ]),
-    { icon: 'plus', name: 'Add below', onClick: () => ask({ about: 'kind', below: at }) },
-    ...(rows.canRemove(at)
-      ? [{ icon: 'remove' as const, name: 'Remove', onClick: () => ask({ about: 'removing', at }) }]
-      : []),
-  ];
   const chosen: Chosen | undefined =
     editing && open !== undefined && opened
       ? {
@@ -91,7 +72,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
               onChange={(text) => rows.setWords(open, text)}
             />
           ),
-          tools: <RowTools tools={toolsOf(open)} />,
+          tools: <RowTools tools={rows.toolsOf(open)} />,
         }
       : undefined;
 
@@ -215,7 +196,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
               chosen={chosen}
               here={editing ? open : undefined}
               carried={carried}
-              onTap={editing ? tapRow : undefined}
+              onTap={editing ? rows.tap : undefined}
               onLabel={rows.askLabel}
             />
           ))}

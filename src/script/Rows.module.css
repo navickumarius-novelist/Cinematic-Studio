@@ -352,45 +352,20 @@
   background: var(--fill-neutral);
 }
 
-.wide .tools,
-.wide .rows .tools {
-  top: 1px;
-  right: 6px;
-  bottom: auto;
-  border: var(--hairline) solid var(--ink);
-  background: var(--paper);
-  color: var(--ink);
+.wide .tools button {
+  width: 34px;
+  height: 28px;
+}
+
+.wide .tools button:hover {
+  box-shadow: inset 0 -2px currentColor;
 }
 
 .wide .heading .tools {
-  top: 9px;
-  right: var(--script-gutter);
-}
-
-.wide .tools button {
-  width: 30px;
-  height: 22px;
-}
-
-/* Clear of the words, which begin higher here. */
-.wide .rows .line .tools {
-  top: -4px;
-}
-
-.wide .tools button:hover:enabled {
-  background: var(--fill-neutral);
-}
-
-.wide .tools button:disabled {
-  /* A click on it is one on the row, where the words keep the cursor. */
-  pointer-events: none;
-  color: var(--line-tick);
-}
-
-.wide .tools [data-removes] {
-  color: var(--rose);
+  top: calc(50% - 14px);
+  right: 8px;
 }
 
 .wide [data-open] .label {
-  padding-right: 128px;
+  padding-right: 108px;
 }

@@ -6,11 +6,13 @@ import css from './Window.module.css';
 interface WindowProps {
   title: string;
   onClose: () => void;
+  /** Something is typed in it, so a click outside does not close it and lose that. */
+  typed?: boolean;
   children: ReactNode;
 }
 
-/** A window over the main area. The side menu stays as it is. */
-export function Window({ title, onClose, children }: WindowProps) {
+/** A window over the main area. The side menu stays as it is. A click outside closes it. */
+export function Window({ title, onClose, typed = false, children }: WindowProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -21,6 +23,27 @@ export function Window({ title, onClose, children }: WindowProps) {
     element?.querySelector('input')?.focus();
     return () => element?.close();
   }, []);
+
+  useEffect(() => {
+    if (typed) return;
+    const outside = ({ target }: Event) =>
+      target === dialog.current || !dialog.current?.contains(target as Node);
+    // Pressed and let go outside. The click that opened it was pressed before it was here.
+    let pressed = false;
+    const press = (event: Event) => {
+      pressed = outside(event);
+    };
+    const click = (event: Event) => {
+      if (pressed && outside(event)) onClose();
+      pressed = false;
+    };
+    window.addEventListener('pointerdown', press);
+    window.addEventListener('click', click);
+    return () => {
+      window.removeEventListener('pointerdown', press);
+      window.removeEventListener('click', click);
+    };
+  }, [typed, onClose]);
 
   return (
     <dialog

@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { type MouseEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Cinematic } from '../data/cinematic';
 import { EDITS } from '../lib/undoKey';
@@ -6,13 +6,13 @@ import { Button } from '../parts/Button';
 import { CloseButton } from '../parts/CloseButton';
 import { Icon } from '../parts/Icon';
 import { ViewSwitch } from '../parts/ViewSwitch';
-import { RowTools, type Tool, WordsField, keepsCursor } from './OpenRow';
+import { RowTools, WordsField, keepsCursor } from './OpenRow';
 import { Questions } from './Questions';
 import { type Chosen, SceneRows, hints, listLook, range, tappedLetter } from './Rows';
 import css from './ScriptWindow.module.css';
-import { nextPlace, startScript } from './edit';
+import { startScript } from './edit';
 import { hasJumped, rowAtTime, scrollToShow } from './place';
-import { type Scene, goesOn, listEntries, toScript, wordsOf } from './script';
+import { type Scene, listEntries, toScript, wordsOf } from './script';
 import { PLACE, useCarry } from './useCarry';
 import { useCues } from './useCues';
 import type { Editing } from './useEditing';
@@ -45,6 +45,8 @@ export function ScriptWindow(props: ScriptWindowProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const { cues, showCues, toggleCues } = useCues(scroller);
   const rows = useRows(cinematic, props.editing, { onCue: showCues, onGo: props.onGo });
+  /** Read until Edit is pressed, as on the phone. */
+  const [changing, setChanging] = useState(false);
   const Frame = view === 'beside' ? Beside : Middle;
 
   return (
@@ -56,6 +58,20 @@ export function ScriptWindow(props: ScriptWindowProps) {
             <button type="button" className={css.action} title="Ctrl+Z" disabled={!onUndo} onClick={onUndo}>
               <Icon name="undo" />
               Undo
+            </button>
+          )}
+          {editable && rows.entries.length > 0 && (
+            <button
+              type="button"
+              className={css.edit}
+              aria-pressed={changing}
+              onClick={() => {
+                rows.choose(undefined);
+                setChanging(!changing);
+              }}
+            >
+              <Icon name={changing ? 'check' : 'edit'} />
+              Edit
             </button>
           )}
           {rows.entries.length > 0 && (
@@ -85,12 +101,18 @@ export function ScriptWindow(props: ScriptWindowProps) {
           <CloseButton onClose={onClose} />
         </div>
         {rows.entries.length > 0 ? (
-          <Script {...props} rows={rows} cues={cues} scroller={scroller} />
+          <Script {...props} editable={editable && changing} rows={rows} cues={cues} scroller={scroller} />
         ) : (
           <div className={css.empty}>
             <h3>This script is empty</h3>
             <p>Write the first line here. Pictures, sounds and more chapters can be added as you go.</p>
-            <Button main onClick={() => rows.start(startScript(cinematic))}>
+            <Button
+              main
+              onClick={() => {
+                setChanging(true);
+                rows.start(startScript(cinematic));
+              }}
+            >
               Start writing
             </Button>
           </div>
@@ -141,6 +163,8 @@ function Middle({ onClose, children }: FrameProps) {
 }
 
 interface ScriptProps extends ScriptWindowProps {
+  /** Also false until Edit is pressed. */
+  editable: boolean;
   rows: Rows;
   cues: boolean;
   scroller: RefObject<HTMLDivElement | null>;
@@ -148,7 +172,7 @@ interface ScriptProps extends ScriptWindowProps {
 
 /** The chapters and the rows. Drawn anew in the other view, where it goes to the current row again. */
 function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, scroller }: ScriptProps) {
-  const { entries, open, opened, writing, ask } = rows;
+  const { entries, open, opened, writing } = rows;
   const scenes = useMemo(() => toScript(cinematic), [cinematic]);
   /** Where in the whole script each scene begins. */
   const firsts = useMemo(
@@ -162,14 +186,12 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
 
   // The rows are not drawn again while it plays, so what they call has to find the newest state.
   const act = {
-    tap(at: number, letter: number | undefined) {
+    tap(at: number, event: MouseEvent) {
+      const left = at === open && writing && !(document.activeElement instanceof HTMLTextAreaElement);
       if (!editable) rows.choose(at);
-      else if (!goesOn(entries[at])) {
-        // Among words being written a click only moves the cursor, and the browser does that.
-        const written = writing && document.activeElement instanceof HTMLTextAreaElement;
-        if (at !== open || !written) rows.write(at, letter);
-      } else if (at === open) rows.askLabel(at);
-      else rows.choose(at);
+      // The cursor had gone somewhere else meanwhile.
+      else if (left) rows.write(at, tappedLetter(event));
+      else rows.tap(at, event);
     },
     label: rows.askLabel,
   };
@@ -179,33 +201,12 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
   });
   const stable = useMemo(
     () => ({
-      onTap: (at: number, event: MouseEvent) => latest.current.tap(at, tappedLetter(event)),
+      onTap: (at: number, event: MouseEvent) => latest.current.tap(at, event),
       onLabel: (at: number) => latest.current.label(at),
     }),
     [],
   );
 
-  const toolsOf = (at: number): Tool[] => {
-    const step = (by: 'up' | 'down') => {
-      const onto = nextPlace(entries, at, by, !cues);
-      return onto === undefined ? undefined : () => rows.move(at, onto);
-    };
-    return [
-      {
-        icon: 'plus',
-        name: 'Add below',
-        onClick: ({ currentTarget }) =>
-          ask({ about: 'kind', below: at, beside: currentTarget.getBoundingClientRect() }),
-      },
-      { icon: 'up', name: 'Move up', onClick: step('up') },
-      { icon: 'down', name: 'Move down', onClick: step('down') },
-      {
-        icon: 'remove',
-        name: 'Remove',
-        onClick: rows.canRemove(at) ? () => ask({ about: 'removing', at }) : undefined,
-      },
-    ];
-  };
   const chosen: Chosen | undefined =
     editable && open !== undefined && opened
       ? {
@@ -218,7 +219,7 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
               onChange={(text) => rows.setWords(open, text)}
             />
           ),
-          tools: <RowTools small tools={toolsOf(open)} />,
+          tools: <RowTools small tools={rows.toolsOf(open, true)} />,
         }
       : undefined;
 
