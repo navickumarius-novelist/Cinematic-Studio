@@ -1,10 +1,10 @@
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Cinematic } from '../data/cinematic';
-import { EDITS } from '../lib/undoKey';
 import { Button } from '../parts/Button';
 import { CloseButton } from '../parts/CloseButton';
 import { Icon } from '../parts/Icon';
+import { LargeWindow } from '../parts/LargeWindow';
 import { ViewSwitch } from '../parts/ViewSwitch';
 import { RowTools, WordsField, keepsCursor } from './OpenRow';
 import { Questions } from './Questions';
@@ -145,28 +145,10 @@ function Beside({ children }: FrameProps) {
 }
 
 function Middle({ onClose, children }: FrameProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    // The browser would start at the first button.
-    (element?.querySelector('textarea') ?? element)?.focus({ preventScroll: true });
-    return () => element?.close();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className={css.middle}
-      aria-label="Script"
-      tabIndex={-1}
-      {...{ [EDITS]: '' }}
-      // Escape closes it in the browser first. A close announced after it was shown again does not count.
-      onClose={() => {
-        if (!dialog.current?.open) onClose();
-      }}
-    >
+    <LargeWindow name="Script" written className={css.middle} onClose={onClose}>
       {children}
-    </dialog>
+    </LargeWindow>
   );
 }
 
@@ -310,6 +292,7 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
               key={scene.number ?? 'before'}
               wide
               scene={scene}
+              pictures={cinematic.pictures}
               cues={cues}
               first={first}
               open={editable ? own(open) : undefined}

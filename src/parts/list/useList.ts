@@ -1,0 +1,46 @@
+import { useMemo, useState } from 'react';
+
+import { type Asked, type Column, type Filter, type Level, clicked, dayOf, inOrder, see, sorted } from './look';
+
+/** What is searched, filtered and ordered in one list, and what it shows. */
+export function useList<Row>(
+  all: readonly Row[],
+  columns: readonly Column<Row>[],
+  idOf: (row: Row) => string,
+  start: Level[],
+) {
+  const [asked, setAsked] = useState<Asked>({ search: '', filters: {}, levels: start });
+  const [today] = useState(() => dayOf(Date.now()));
+  const { levels, search, filters } = asked;
+  const seen = useMemo(() => see(all, columns, { search, filters }, today), [all, columns, search, filters, today]);
+
+  // Editing a value never moves its row: only a click on a heading, or other rows, order it again.
+  const members = seen.rows.map(idOf).sort().join();
+  const arrange = () => ({ levels, members, ids: sorted(seen.rows, columns, levels).map(idOf) });
+  const [kept, setKept] = useState(arrange);
+  let order = kept;
+  if (kept.levels !== levels || kept.members !== members) {
+    order = arrange();
+    setKept(order);
+  }
+  const places = new Map(order.ids.map((id, index) => [id, index]));
+  const rows = [...seen.rows].sort((a, b) => places.get(idOf(a))! - places.get(idOf(b))!);
+  const stale = !inOrder(rows, columns, levels);
+
+  return {
+    rows,
+    levels,
+    /** A value was changed since, so the rows no longer stand in this order. */
+    stale,
+    search,
+    today,
+    filters: seen.filters,
+    offered: seen.offered,
+    narrowed: seen.narrowed,
+    setSearch: (text: string) => setAsked({ ...asked, search: text }),
+    setFilter: (key: string, filter: Filter | undefined) =>
+      setAsked({ ...asked, filters: { ...seen.filters, [key]: filter } }),
+    sortBy: (key: string, more: boolean) => setAsked({ ...asked, levels: clicked(levels, key, { more, stale }) }),
+    reset: () => setAsked({ ...asked, search: '', filters: {} }),
+  };
+}

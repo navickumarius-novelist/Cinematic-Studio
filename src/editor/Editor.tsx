@@ -3,6 +3,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { type Cinematic, lastStarted } from '../data/cinematic';
 import { useUndoKey } from '../lib/undoKey';
 import { usePlayback } from '../lib/usePlayback';
+import { DropHere, EmptyShot, Uploading } from '../pictures/OverPicture';
+import { PicturesWindow } from '../pictures/PicturesWindow';
+import { Refused } from '../pictures/Refused';
+import { chooseFiles } from '../pictures/chooseFiles';
+import { isEmpty, nextEmpty } from '../pictures/pictures';
+import { useFileDrop } from '../pictures/useFileDrop';
+import { useUploads } from '../pictures/useUploads';
 import { keepsCursor } from '../script/OpenRow';
 import { ScriptWindow, type ScriptView } from '../script/ScriptWindow';
 import { listEntries, toScript } from '../script/script';
@@ -51,6 +58,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const [scriptView, setScriptView] = useState<ScriptView>(() =>
     localStorage.getItem(SCRIPT_VIEW) === 'middle' ? 'middle' : 'beside',
   );
+  const [picturesOpen, setPicturesOpen] = useState(false);
   /** A length that is being dragged and not saved yet. */
   const [stretched, setStretched] = useState<{ shot: string; length: number }>();
   /** The shot or chapter that was just added and gets the cursor. */
@@ -174,22 +182,79 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     pause();
     if (row) seek(row.item.start, now.duration);
   };
+  /** Goes to a shot without leaving the one that is already there. */
+  const visit = (target: { key?: string; start: number }) => {
+    pause();
+    if (target.key !== shot?.key) look(target.start);
+  };
+
+  const uploads = useUploads(item.id, item.data, make);
+  const dragged = useFileDrop(
+    editable
+      ? (files, landing) => {
+          const on = landing === 'here' ? shot : shots.find(({ key }) => key === landing?.shot);
+          // Several only go into Pictures, because nobody said which one is for the shot.
+          if (files.length > 1 || picturesOpen || !on) return void uploads.upload(files);
+          visit(on);
+          void uploads.upload(files, { shot: on.key });
+        }
+      : undefined,
+  );
+  const landing = dragged?.several || picturesOpen ? undefined : dragged?.landing;
+  const arriving = uploads.uploads.find((one) => one.shot !== undefined && one.shot === shot?.key);
+  const overPicture = () => {
+    if (!editable || playback.playing) return undefined;
+    if (dragged) return <DropHere shot={shot?.id} several={dragged.several} />;
+    if (!shot) return undefined;
+    if (arriving) {
+      return (
+        <Uploading
+          upload={arriving}
+          onRetry={() => uploads.retry(arriving)}
+          onDiscard={() => uploads.discard(arriving)}
+        />
+      );
+    }
+    if (!isEmpty(cinematic.pictures, shot)) return undefined;
+    return (
+      <EmptyShot
+        shot={shot.id}
+        onUpload={() => chooseFiles((files) => void uploads.upload(files, { shot: shot.key }))}
+        onChoose={() => setPicturesOpen(true)}
+      />
+    );
+  };
+  const openPictures = () => {
+    pause();
+    setPicturesOpen(true);
+  };
+
   const chapterOf = scenes.findIndex((scene) => scene.shots.some(({ key }) => key === shot?.key));
 
   return (
     <div className={css.editor}>
-      <Sidebar inCinematic script={{ open: scriptOpen, onOpen: openScript }} />
+      <Sidebar
+        inCinematic
+        script={{ open: scriptOpen && !picturesOpen, onOpen: openScript }}
+        pictures={{ open: picturesOpen, onOpen: openPictures }}
+      />
       <main className={css.main}>
         <Header
           item={item}
           safe={safe}
           overlaps={overlaps.size}
           onUndo={history.canUndo ? undo : undefined}
-          covered={scriptOpen && scriptView === 'middle'}
+          covered={picturesOpen || (scriptOpen && scriptView === 'middle')}
           onDetails={(seen, data) => sameContent(seen, item.data) && make(data)}
         />
+        {!picturesOpen && <Refused uploads={uploads} />}
         <div className={css.middle}>
-          <Player cinematic={cinematic} playback={controls} />
+          <Player
+            cinematic={cinematic}
+            playback={controls}
+            over={overPicture()}
+            landing={landing === 'here' && shot !== undefined}
+          />
           {editable && shotOpen && (
             <ShotPanel
               key={shot.key}
@@ -258,6 +323,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           shot={chapterAt === undefined ? shot?.key : undefined}
           chapter={chapterAt}
           stretched={stretched?.shot}
+          dropOn={landing === 'here' ? shot?.key : landing?.shot}
           onShot={(to) => open('shot', to)}
           onChapter={(at) => {
             const first = scenes[at]?.shots[0];
@@ -270,6 +336,24 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           onStretch={(key, length) => setStretched(length === undefined ? undefined : { shot: key, length })}
           onLength={(key, length) => act(setLength(item.data, key, length), panel && 'shot')}
         />
+        {picturesOpen && (
+          <PicturesWindow
+            cinematic={item.data}
+            editable={editable}
+            shot={shot}
+            uploads={uploads}
+            dropping={dragged !== undefined}
+            onChange={make}
+            onWritten={history.stopWriting}
+            onShot={visit}
+            onNextEmpty={() => {
+              const next = nextEmpty(item.data, time);
+              if (next) look(next.start);
+            }}
+            onUndo={history.canUndo ? undo : undefined}
+            onClose={() => setPicturesOpen(false)}
+          />
+        )}
       </main>
     </div>
   );

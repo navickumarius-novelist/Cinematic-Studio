@@ -188,6 +188,18 @@ button.shot {
   border: 1px solid var(--rose);
 }
 
+.dropOn {
+  z-index: 1;
+}
+
+/* Over the picture in it, which an outline of the shot itself would be under. */
+.dropOn::after {
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--mint);
+  content: '';
+}
+
 .thumbnail {
   height: 100%;
   aspect-ratio: 16 / 9;

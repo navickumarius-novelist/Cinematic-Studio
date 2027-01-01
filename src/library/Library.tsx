@@ -12,6 +12,7 @@ import { ShotPicture } from '../parts/ShotPicture';
 import { Sidebar } from '../parts/Sidebar';
 import { SignIn } from '../parts/SignIn';
 import { ViewSwitch } from '../parts/ViewSwitch';
+import { pictureOf } from '../pictures/pictures';
 import type { Item, SaveState, Snapshot } from '../saving/studio';
 import { useStudio } from '../saving/useStudio';
 import { ConflictWindow } from './ConflictWindow';
@@ -174,9 +175,9 @@ interface EntryProps {
 
 function Entry({ item, view, safe, now, onEdit, onConflict }: EntryProps) {
   const { data, state } = item;
-  const palette = data.shots[0]?.palette;
-  const cover = palette ? (
-    <ShotPicture palette={palette} className={css.cover} />
+  const [first] = data.shots;
+  const cover = first ? (
+    <ShotPicture palette={first.palette} picture={pictureOf(data.pictures, first)} className={css.cover} />
   ) : (
     <span className={`${css.cover} ${css.noCover}`}>
       <Icon name="cinematics" size={22} />

@@ -1,0 +1,42 @@
+.refused {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 6px 8px 16px;
+  border-bottom: var(--hairline) solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--rose);
+}
+
+.files {
+  min-width: 0;
+  max-height: 96px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.files p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.files b {
+  font-weight: 600;
+}
+
+.dismiss {
+  width: var(--control);
+  height: var(--control);
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+@media (max-width: 700px) {
+  .dismiss {
+    width: var(--touch);
+    height: var(--touch);
+  }
+}

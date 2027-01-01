@@ -24,7 +24,13 @@ export function formatChanged(changedAt: number, now: number): string {
   const daysAgo = day(today) - day(date);
   if (daysAgo === 0) return `Today, ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
   if (daysAgo === 1) return 'Yesterday';
-  const year = date.getFullYear() === today.getFullYear() ? undefined : 'numeric';
+  return formatDay(changedAt, now);
+}
+
+/** A day as it reads in a list: "28 Dec", and with its year when that is another one. */
+export function formatDay(time: number, now: number): string {
+  const date = new Date(time);
+  const year = date.getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric';
   return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year });
 }
 

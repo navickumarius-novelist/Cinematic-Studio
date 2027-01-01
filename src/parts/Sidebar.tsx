@@ -27,13 +27,20 @@ function Item({ icon, label, open = false, onOpen }: ItemProps) {
   );
 }
 
+/** Whether the window of an item is open, and how to open it. */
+interface Opens {
+  open: boolean;
+  onOpen: () => void;
+}
+
 interface SidebarProps {
   inCinematic?: boolean;
-  script?: { open: boolean; onOpen: () => void };
+  script?: Opens;
+  pictures?: Opens;
 }
 
 /** Every item keeps its place when a cinematic is opened; only the words change. */
-export function Sidebar({ inCinematic = false, script }: SidebarProps) {
+export function Sidebar({ inCinematic = false, script, pictures }: SidebarProps) {
   return (
     <nav className={css.sidebar} aria-label="Main">
       <div className={css.brand}>
@@ -51,7 +58,7 @@ export function Sidebar({ inCinematic = false, script }: SidebarProps) {
       <Item icon="characters" label={inCinematic ? 'Characters' : 'All characters'} />
       <Item icon="script" label={inCinematic ? 'Script' : 'All scripts'} {...script} />
       <Item icon="voices" label={inCinematic ? 'Voices' : 'All voices'} />
-      <Item icon="pictures" label={inCinematic ? 'Pictures' : 'All pictures'} />
+      <Item icon="pictures" label={inCinematic ? 'Pictures' : 'All pictures'} {...pictures} />
       <span className={css.space} />
       <Item icon="settings" label="Settings" />
     </nav>

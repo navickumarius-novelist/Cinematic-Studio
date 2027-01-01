@@ -1,10 +1,19 @@
-import { isNotMade, type Palette } from '../data/cinematic';
+import { type Palette, type Picture, isNotMade } from '../data/cinematic';
+import { Photo } from './Photo';
+
+interface ShotPictureProps {
+  palette: Palette;
+  /** Its real picture, once it has one. */
+  picture?: Picture;
+  className?: string;
+}
 
 /**
- * The drawn placeholder that stands in until a shot has a real picture: a view for the sample, an
- * empty frame for a picture that nobody has made yet.
+ * The picture of a shot in small. Until it has a real one a drawn placeholder stands in: a view for
+ * the sample, an empty frame for a picture that nobody has made yet.
  */
-export function ShotPicture({ palette, className }: { palette: Palette; className?: string }) {
+export function ShotPicture({ palette, picture, className }: ShotPictureProps) {
+  if (picture) return <Photo picture={picture} className={className} />;
   if (isNotMade(palette)) {
     return (
       <svg className={className} viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
