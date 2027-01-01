@@ -1,3 +1,4 @@
+import { isComplete } from '../data/belonging';
 import { MAX_NAME } from '../data/check';
 import { type Cinematic, newCinematic } from '../data/cinematic';
 import { sampleCinematic } from '../data/sample';
@@ -111,6 +112,8 @@ export class Studio {
       data,
       changedAt: Date.now(),
       saveId: crypto.randomUUID(),
+      // The last state in the older form is always kept, however recently another one was.
+      keepReplaced: waiting?.keepReplaced || (stored && !isComplete(stored.data) && isComplete(data)) || undefined,
     });
     this.refresh();
     clearTimeout(this.sending);

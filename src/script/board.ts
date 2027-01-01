@@ -1,6 +1,8 @@
+import { SLACK, complete, lengthWith, round } from '../data/belonging';
 import {
   type Chapter,
   type Cinematic,
+  type Effect,
   type Line,
   type Music,
   NO_PICTURE,
@@ -26,10 +28,15 @@ export interface Part {
   rows: BoardRow[];
 }
 
-export type BoardRow = { start: number; duration: number } & (
+export type BoardRow = {
+  start: number;
+  duration: number;
+  /** How far it already lay over what comes before it. That was made on the timeline, and stays. */
+  over?: number;
+} & (
   | { kind: 'line'; item: Line }
   | { kind: 'pause'; item: Pause }
-  | { kind: 'effect'; item: SoundClip }
+  | { kind: 'effect'; item: Effect }
   /** Music and ambience play over several pictures, so where they end is kept as a place too. */
   | { kind: 'music'; item: Music; end: Place }
   | { kind: 'ambience'; item: SoundClip; end: Place }
@@ -39,6 +46,8 @@ export type BoardRow = { start: number; duration: number } & (
 export interface Place {
   part: Part;
   at?: number;
+  /** How long after the end of the last picture, for a sound that is longer than all pictures. */
+  beyond?: number;
 }
 
 /** What is being edited: a row, a picture, or the heading of the chapter that begins with it. */
@@ -46,11 +55,6 @@ export type Target =
   | { kind: 'row'; part: Part; row: BoardRow }
   | { kind: 'picture'; part: Part }
   | { kind: 'chapter'; part: Part };
-
-/** An untouched cinematic comes back exactly as it was: times are compared with this much slack. */
-export const SLACK = 0.005;
-
-export const round = (seconds: number) => Math.round(seconds * 100) / 100;
 
 const newChapter = (title: string): Chapter => ({ title, start: 0, duration: 0 });
 
@@ -121,8 +125,8 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
       // One that goes on carried it there. Without that, it ends with its own chapter.
       const goesOn = next.row.kind === 'music' && next.row.item.continues;
       row.end = { part: chapterEnd(board, goesOn ? under : part) };
-    }
-    else row.end = inside < part.duration - SLACK ? { part, at: inside } : { part };
+    } else if (inside < part.duration - SLACK) row.end = { part, at: inside };
+    else row.end = { part, beyond: round(inside - part.duration) };
   }
   return { board, targets };
 }
@@ -132,6 +136,10 @@ function letters(index: number): string {
   const rest = Math.floor(index / 26);
   return (rest > 0 ? letters(rest - 1) : '') + String.fromCharCode(65 + (index % 26));
 }
+
+/** The number of a shot, such as "02A", from the places of its chapter and of the shot in it. */
+export const shotNumber = (chapter: number, shot: number) =>
+  String(chapter + 1).padStart(2, '0') + letters(shot);
 
 /** The last picture of the chapter that `part` belongs to. */
 export function chapterEnd(board: Board, part: Part): Part {
@@ -158,12 +166,12 @@ export function putTogether(
   const pauses: Pause[] = [];
   const music: Music[] = [];
   const ambience: SoundClip[] = [];
-  const effects: SoundClip[] = [];
+  const effects: Effect[] = [];
   const lists = { line: lines, pause: pauses, music, ambience, effect: effects };
   let found: object | undefined;
 
-  const endOf = ({ part, at = part.duration }: Place) =>
-    round(starts.get(part)! + Math.min(at, part.duration));
+  const endOf = ({ part, at = part.duration, beyond = 0 }: Place) =>
+    round(starts.get(part)! + Math.min(at, part.duration) + beyond);
 
   let position = 0;
   for (const part of board) {
@@ -175,13 +183,15 @@ export function putTogether(
     }
     const chapter = chapters.at(-1)!;
     chapter.duration = round(start + part.duration - chapter.start);
-    const id = String(chapters.length).padStart(2, '0') + letters(position++);
+    const id = shotNumber(chapters.length - 1, position++);
     shots.push({ ...part.shot, id, start, duration: part.duration });
     if (target?.kind === 'picture' && target.part === part) found = shots.at(-1);
 
     for (const row of part.rows) {
       const times = { start: round(start + row.start), duration: row.duration };
-      if (row.kind === 'music' || row.kind === 'ambience') {
+      // One that starts after all pictures have ended is silent for now, and keeps its length.
+      const silent = part === board.at(-1) && row.start >= part.duration;
+      if ((row.kind === 'music' || row.kind === 'ambience') && !silent) {
         const end = endOf(row.end);
         times.duration = round(
           (end > times.start + SLACK ? end : endOf({ part: chapterEnd(board, part) })) - times.start,
@@ -209,8 +219,12 @@ export function putTogether(
   const renamed = music.findIndex((clip) => clip === found);
   if (renamed >= 0) found = named[renamed];
 
+  duration = lengthWith(duration, lines);
+  const last = chapters.at(-1);
+  if (last) last.duration = round(duration - last.start);
+
   const result: Cinematic = { ...cinematic, duration, chapters, shots, lines, music: named, ambience, effects };
   if (pauses.length > 0 || cinematic.pauses) result.pauses = pauses;
   const at = found && listEntries(toScript(result)).findIndex(({ item }) => item === found);
-  return { cinematic: result, at };
+  return { cinematic: complete(result), at };
 }

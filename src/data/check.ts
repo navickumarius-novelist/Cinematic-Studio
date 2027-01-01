@@ -28,6 +28,8 @@ const listOf =
 const colour: Check = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
 const span = { start: seconds, duration: seconds };
+/** Older cinematics have neither of these. */
+const inShot = { ...span, shot: optional(text), offset: optional(seconds) };
 const sounds = listOf(shape({ ...span, name: text }));
 
 const cinematic = shape({
@@ -39,15 +41,18 @@ const cinematic = shape({
     shape({
       ...span,
       id: text,
+      key: optional(text),
+      title: optional(text),
+      note: optional(text),
       palette: shape({ sky: colour, haze: colour, ground: colour }),
       description: optional(text),
     }),
   ),
-  lines: listOf(shape({ ...span, speaker: text, text })),
-  pauses: optional(listOf(shape({ ...span, text }))),
+  lines: listOf(shape({ ...inShot, speaker: text, text })),
+  pauses: optional(listOf(shape({ ...inShot, text }))),
   music: listOf(shape({ ...span, name: text, continues: optional(yesOrNo) })),
   ambience: sounds,
-  effects: sounds,
+  effects: listOf(shape({ ...inShot, name: text })),
 });
 
 /** Guards what gets stored: a broken cinematic must never replace a good one. */

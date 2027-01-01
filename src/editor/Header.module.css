@@ -40,7 +40,21 @@
   font-size: var(--text-label);
 }
 
-.versions {
+.overlaps {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--rose);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.action:disabled {
+  color: var(--text-muted);
+}
+
+.action {
   height: var(--control);
   flex: none;
   display: flex;

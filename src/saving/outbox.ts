@@ -1,3 +1,4 @@
+import { mended } from '../data/belonging';
 import type { KeepRequest, SaveRequest, Stored } from './messages';
 
 /** A change that is on this device and not known to be saved yet. */
@@ -52,12 +53,14 @@ export class Outbox {
   putLeftover = (state: Leftover) => this.write(LEFTOVER + state.stateId, state);
   removeLeftover = (stateId: string) => this.erase(LEFTOVER + stateId);
 
-  private parse<T>(key: string): T | undefined {
+  private parse<T extends KeepRequest | SaveRequest>(key: string): T | undefined {
     const text = this.memory.get(key) ?? this.storage.getItem(key);
-    return text === null ? undefined : JSON.parse(text);
+    if (text === null) return undefined;
+    const waiting: T = JSON.parse(text);
+    return { ...waiting, data: mended(waiting.data) };
   }
 
-  private all<T>(prefix: string): T[] {
+  private all<T extends KeepRequest | SaveRequest>(prefix: string): T[] {
     const stored = Array.from({ length: this.storage.length }, (_, index) => this.storage.key(index));
     const keys = new Set([...stored, ...this.memory.keys()]);
     return [...keys]

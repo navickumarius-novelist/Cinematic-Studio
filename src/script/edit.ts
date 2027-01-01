@@ -1,14 +1,13 @@
+import { SLACK, round } from '../data/belonging';
 import type { Cinematic } from '../data/cinematic';
 import {
   type Board,
   type BoardRow,
   type Part,
   type Target,
-  SLACK,
   chapterEnd,
   newPart,
   putTogether,
-  round,
   takeApart,
 } from './board';
 
@@ -28,7 +27,7 @@ export type Addable = 'line' | 'pause' | 'picture' | 'music' | 'ambience' | 'eff
 export const NARRATOR = 'Narrator';
 
 /** All in seconds. */
-const SHORTEST_PICTURE = 4;
+export const SHORTEST_PICTURE = 4;
 const SHORTEST_LINE = 1;
 const SILENCE = 3;
 const EFFECT = 2;
@@ -67,6 +66,21 @@ function carriedInto(board: Board, part: Part): number {
 const speechEnd = ({ rows }: Part) => latest(rows.filter(isSpeech).map(endOf));
 const effectEnd = ({ rows }: Part) => latest(rows.filter(({ kind }) => kind === 'effect').map(endOf));
 
+/** Notes what lies over something else before the change, so that the change does not pull it apart. */
+function noteOverlaps(board: Board, part: Part) {
+  let spokenUntil = carriedInto(board, part);
+  let effectUntil = 0;
+  for (const row of part.rows) {
+    if (isSpeech(row)) {
+      row.over = Math.max(0, spokenUntil - row.start);
+      spokenUntil = Math.max(spokenUntil, endOf(row));
+    } else if (row.kind === 'effect') {
+      row.over = Math.max(0, effectUntil - row.start);
+      effectUntil = endOf(row);
+    }
+  }
+}
+
 /** Moves rows later where they would overlap, or be listed in another order than they stand in. */
 function straighten(board: Board, part: Part) {
   let spokenUntil = carriedInto(board, part);
@@ -76,8 +90,8 @@ function straighten(board: Board, part: Part) {
     if (previous) earliest = previous.start + (rank[previous.kind] > rank[row.kind] ? STEP : 0);
     if (!isSpeech(row)) {
       const same = part.rows.slice(0, index).findLast(({ kind }) => kind === row.kind);
-      if (same) earliest = Math.max(earliest, isLong(row) ? same.start + SHORTEST_SOUND : endOf(same));
-    } else if (row.start < spokenUntil - SLACK) {
+      if (same) earliest = Math.max(earliest, isLong(row) ? same.start + SHORTEST_SOUND : endOf(same) - (row.over ?? 0));
+    } else if (row.start < spokenUntil - (row.over ?? 0) - SLACK) {
       earliest = Math.max(earliest, spokenUntil + GAP);
     }
     if (row.start < earliest) row.start = round(earliest);
@@ -93,10 +107,13 @@ function adapt(board: Board, part: Part, change: () => void) {
   const { duration } = part;
   const room = duration - speechEnd(part);
   const effectRoom = duration - effectEnd(part);
+  // Music that starts after all pictures have ended does not ask for a longer one.
+  const late = part.rows.filter((row) => isLong(row) && row.start >= duration);
+  const silent = new Map(late.map((row) => [row, row.start]));
   change();
   straighten(board, part);
   const fitted = room <= TAIL + SLACK || effectRoom <= SLACK;
-  const lastStart = latest(part.rows.map(({ start }) => start));
+  const lastStart = latest(part.rows.filter((row) => silent.get(row) !== row.start).map(({ start }) => start));
   part.duration = round(
     Math.max(
       fitted ? Math.min(SHORTEST_PICTURE, duration) : duration,
@@ -145,12 +162,13 @@ function edit(
 ): Edited | undefined {
   const { board, targets } = takeApart(cinematic);
   const target = targets[at];
+  for (const part of board) noteOverlaps(board, part);
   const next = target && change(board, target, targets);
   if (!next) return undefined;
   // Words that sound on over the next picture may now reach the first ones there.
   for (const part of board) {
     const first = part.rows.find(isSpeech);
-    if (first && first.start < carriedInto(board, part) - SLACK) adapt(board, part, () => undefined);
+    if (first && first.start < carriedInto(board, part) - (first.over ?? 0) - SLACK) adapt(board, part, () => undefined);
   }
   return putTogether(cinematic, board, next === 'none' ? undefined : next);
 }
@@ -299,6 +317,7 @@ export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
       if (until !== chapterEnd(board, part)) row.end = { part: until };
     }
     takeOut(board, part, row);
+    row.over = undefined;
     insert(board, there.part, index, row);
     takeOver(board, there.part, row);
     return { kind: 'row', part: there.part, row };

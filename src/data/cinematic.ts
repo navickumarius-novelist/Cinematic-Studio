@@ -16,7 +16,12 @@ export interface Palette {
 }
 
 export interface Shot extends Span {
+  /** Its number, such as "02A". It follows the order, so it changes when shots move. */
   id: string;
+  /** Names the shot for good. Missing in cinematics saved before shots could be moved. */
+  key?: string;
+  title?: string;
+  note?: string;
   palette: Palette;
   /** What the picture shows, in words. */
   description?: string;
@@ -27,14 +32,22 @@ export const NO_PICTURE: Palette = { sky: '#29292d', haze: '#29292d', ground: '#
 
 export const isNotMade = ({ sky, haze, ground }: Palette) => sky === haze && sky === ground;
 
+/** Something that moves with its shot. */
+export interface InShot extends Span {
+  /** The `key` of that shot. Missing in cinematics saved before shots could be moved. */
+  shot?: string;
+  /** How far into its shot it would start, had that not become too short. */
+  offset?: number;
+}
+
 /** One spoken line. It is both a voice clip and a subtitle, so the two can never disagree. */
-export interface Line extends Span {
+export interface Line extends InShot {
   speaker: string;
   text: string;
 }
 
 /** A silence on purpose, with a note of what happens meanwhile. */
-export interface Pause extends Span {
+export interface Pause extends InShot {
   text: string;
 }
 
@@ -47,6 +60,8 @@ export interface Music extends SoundClip {
   continues?: boolean;
 }
 
+export type Effect = SoundClip & InShot;
+
 export interface Cinematic {
   name: string;
   description: string;
@@ -58,7 +73,7 @@ export interface Cinematic {
   pauses?: Pause[];
   music: Music[];
   ambience: SoundClip[];
-  effects: SoundClip[];
+  effects: Effect[];
 }
 
 /** The item playing at `time`. An item covers its start but not its end. */
