@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { isCinematic } from '../data/check';
-import { type Cinematic, newCinematic } from '../data/cinematic';
+import { type Cinematic, type InShot, newCinematic } from '../data/cinematic';
 import { sampleCinematic } from '../data/sample';
 import { putTogether, takeApart } from './board';
 import {
@@ -61,14 +61,18 @@ function write(...rows: string[]): Cinematic {
 function expectSound(cinematic: Cinematic) {
   const { chapters, shots, lines, pauses = [], music, ambience, duration } = cinematic;
   expect(isCinematic(cinematic)).toBe(true);
-  for (const items of [chapters, shots]) {
+  // The last picture stays until the last voice has ended.
+  const voices = lines.map((item) => item.start + item.duration);
+  const shotsEnd = (shots.at(-1)?.start ?? 0) + (shots.at(-1)?.duration ?? 0);
+  expect(duration).toBeCloseTo(Math.max(shotsEnd, ...voices), 5);
+  for (const [items, whole] of [[chapters, duration], [shots, shotsEnd]] as const) {
     let end = 0;
     for (const item of items) {
       expect(item.start).toBeCloseTo(end, 5);
       expect(item.duration).toBeGreaterThan(0);
       end = item.start + item.duration;
     }
-    expect(end).toBeCloseTo(duration, 5);
+    expect(end).toBeCloseTo(whole, 5);
   }
   const speech = [...lines, ...pauses].sort((a, b) => a.start - b.start);
   for (const items of [speech, music, ambience]) {
@@ -283,9 +287,18 @@ describe('moving', () => {
   });
 });
 
+/** Words that stay where they are stand under another picture after pictures change places. */
+const unnamed = ({ lines, pauses, effects, ...rest }: Cinematic) => {
+  const strip = <T extends InShot>(items: T[] = []) => items.map((item) => ({ ...item, shot: undefined }));
+  return { ...rest, lines: strip(lines), pauses: strip(pauses), effects: strip(effects) };
+};
+
 describe('moving a picture', () => {
   const before = write('[Sea]', '~Theme', 'One', '[Lamp]', 'Two that is a good deal longer to say', '# Next', '[Boat]', 'Three');
-  const rest = ({ lines, music, chapters, duration }: Cinematic) => ({ lines, music, chapters, duration });
+  const rest = (cinematic: Cinematic) => {
+    const { lines, music, chapters, duration } = unnamed(cinematic);
+    return { lines, music, chapters, duration };
+  };
 
   it('changes the order of the pictures and nothing else', () => {
     const { cinematic, at } = done(moveTo(before, find(before, '[Boat]'), find(before, '[Sea]')));
@@ -366,7 +379,10 @@ describe('any edits one after another', () => {
         if (!next) continue;
         const after = script(next.cinematic);
         if (kind === 'picture') {
-          const others = ({ shots, ...rest }: Cinematic) => [rest, shots.map(({ start }) => start)];
+          const others = (all: Cinematic) => {
+            const { shots, ...rest } = unnamed(all);
+            return [rest, shots.map(({ start }) => start)];
+          };
           expect(others(next.cinematic)).toEqual(others(now));
           expect([...after].sort()).toEqual([...before].sort());
         } else {
