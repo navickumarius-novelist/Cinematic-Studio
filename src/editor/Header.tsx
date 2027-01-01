@@ -17,10 +17,12 @@ interface HeaderProps {
   overlaps: number;
   /** Missing while there is nothing to undo. */
   onUndo?: () => void;
+  /** The script lies over the editor, with an Undo of its own. */
+  covered: boolean;
   onDetails: (seen: Cinematic, data: Cinematic) => boolean;
 }
 
-export function Header({ item, safe, overlaps, onUndo, onDetails }: HeaderProps) {
+export function Header({ item, safe, overlaps, onUndo, covered, onDetails }: HeaderProps) {
   const [open, setOpen] = useState<'details' | 'conflict'>();
   const close = () => setOpen(undefined);
 
@@ -50,7 +52,7 @@ export function Header({ item, safe, overlaps, onUndo, onDetails }: HeaderProps)
           {overlaps} voice lines overlap
         </span>
       )}
-      {!item.sample && (
+      {!item.sample && !covered && (
         <button
           type="button"
           className={css.action}

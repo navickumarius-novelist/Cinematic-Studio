@@ -185,6 +185,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           safe={safe}
           overlaps={overlaps.size}
           onUndo={history.canUndo ? undo : undefined}
+          covered={scriptOpen && scriptView === 'middle'}
           onDetails={(seen, data) => sameContent(seen, item.data) && make(data)}
         />
         <div className={css.middle}>

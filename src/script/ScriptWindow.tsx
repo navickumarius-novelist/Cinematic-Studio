@@ -54,7 +54,8 @@ export function ScriptWindow(props: ScriptWindowProps) {
       <Frame onClose={onClose}>
         <div className={css.top}>
           <h2>Script</h2>
-          {editable && (
+          {/* Beside the picture, the one in the top bar can be reached. */}
+          {editable && view === 'middle' && (
             <button
               type="button"
               className={css.action}
