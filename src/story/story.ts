@@ -112,6 +112,16 @@ export const shotsShape: Shape = {
   items: shotShape,
   description: 'Shots in order. Each is one picture, with the rows that happen while it is shown.',
 };
+/** The same without its explanations, for where they have been given already. */
+export const briefly = ({ properties, items, ...shape }: Shape): Shape => {
+  const brief: Shape = { ...shape };
+  delete brief.description;
+  if (items) brief.items = briefly(items);
+  if (properties) {
+    brief.properties = Object.fromEntries(Object.entries(properties).map(([name, one]) => [name, briefly(one)]));
+  }
+  return brief;
+};
 export const chaptersShape: Shape = {
   type: 'array',
   minItems: 1,

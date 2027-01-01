@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isCinematic } from '../data/check';
 import { type Cinematic, NO_PICTURE, newCinematic } from '../data/cinematic';
 import { sampleCinematic } from '../data/sample';
+import { removeShot } from '../editor/shots';
 import { add, setSpeaker, setText, startScript } from '../script/edit';
 import { type RowChanges, type Removals, type ShotChanges, changeRows, changeShots, removeParts } from './change';
 import { Refused, checkShape } from './shape';
@@ -431,6 +432,42 @@ describe('changing shots and chapters', () => {
     ]);
   });
 
+  const sounds = (cinematic: Cinematic) =>
+    told(cinematic).filter((line) => /^c|music|ambience/.test(line)).join(' | ');
+
+  it('keeps music and ambience under their shot, whatever happens to the shots before', () => {
+    const before = 'c1 # The pier | s1.1 music: Slow strings | s1.2 ambience: Water | c2 # The ferry | s3.1 music: Slow strings (goes on)';
+    expect(sounds(made)).toBe(before);
+    for (const length of [1, 9, 60]) {
+      const changed = shots({ change_shots: [{ shot: 's1', length }, { shot: 's2', length }] });
+      expect(sounds(changed)).toBe(before);
+      expect(changed.ambience[0]!.duration).toBeCloseTo(changed.chapters[1]!.start, 5);
+    }
+    expect(sounds(shots({ move_shots: [{ shot: 's2', after: 'c1' }] }))).toBe(before);
+    expect(sounds(removed({ shots: ['s2'] }))).toBe(before);
+  });
+
+  it('moves music with its shot and its chapter', () => {
+    expect(sounds(shots({ move_shots: [{ shot: 's1', after: 's4' }] }))).toBe(
+      'c1 # The pier | c2 # The ferry | s3.1 music: Slow strings | s1.1 music: Slow strings | s1.2 ambience: Water',
+    );
+    const moved = shots({ move_chapters: [{ chapter: 'c2', after: 'start' }] });
+    expect(sounds(moved)).toBe(
+      'c1 # The ferry | s3.1 music: Slow strings | c2 # The pier | s1.1 music: Slow strings | s1.2 ambience: Water',
+    );
+    expect(moved.ambience[0]!.start + moved.ambience[0]!.duration).toBeCloseTo(moved.duration, 5);
+  });
+
+  it('lets music play on when a chapter is split under it', () => {
+    const split = shots({ split_chapters: [{ shot: 's2', title: 'Waiting' }], change_shots: [{ shot: 's2', length: 30 }] });
+    expect(split.ambience[0]!.duration).toBeCloseTo(split.chapters[2]!.start, 5);
+  });
+
+  it('does not touch the sounds when only words change', () => {
+    const odd = { ...made, music: made.music.map((clip) => ({ ...clip, duration: 1.5 })) };
+    expect(shots({ change_shots: [{ shot: 's2', title: 'A' }] }, odd).music).toEqual(odd.music);
+  });
+
   it('keeps the name of a shot when it moves', () => {
     const moved = shots({ move_shots: [{ shot: 's1', after: 's4' }] });
     expect(told(moved)).toContain('s1 [Fog]');
@@ -470,6 +507,16 @@ describe('removing', () => {
     ]);
   });
 
+  it('takes music away with the last shot it played over, and not before', () => {
+    const heard = (cinematic: Cinematic) => told(cinematic).filter((line) => /music|ambience/.test(line));
+    expect(heard(removed({ shots: ['s1'] }))).toEqual([
+      's2.1 music: Slow strings', 's2.2 ambience: Water', 's3.1 music: Slow strings (goes on)',
+    ]);
+    expect(heard(removed({ shots: ['s1', 's2'] }))).toEqual(['s3.1 music: Slow strings']);
+    expect(heard(removed({ shots: ['s1', 's2', 's3'] }))).toEqual(['s4.1 music: Slow strings']);
+    expect(heard(removed({ shots: ['s3', 's4'] }))).toEqual(['s1.1 music: Slow strings', 's1.2 ambience: Water']);
+  });
+
   it('removes a chapter and keeps its shots, unless they are named too', () => {
     expect(words(removed({ chapters: ['c2'] })).filter((line) => /^[#[]/.test(line))).toEqual([
       '# The pier', '[Fog]', '[]', '[]', '[On board]',
@@ -482,8 +529,9 @@ describe('removing', () => {
   it('can be followed by a new ending, also when music was left behind after the old one', () => {
     const shot = (name: string) => ({ rows: [{ kind: 'line' as const, text: 'Words.' }, { kind: 'music' as const, text: name }] });
     const story = fromStory({ name: 'A', chapters: [{ title: '', shots: [{}, shot('M'), shot('N'), shot('O')] }] });
-    for (const gone of [['s2', 's3', 's4'], ['s3', 's4'], ['s4']]) {
-      const cut = removed({ shots: gone }, story);
+    for (const gone of [['2', '3', '4'], ['3', '4'], ['4']]) {
+      // On the timeline, where music keeps its time.
+      const cut = gone.reduce((from, key) => removeShot(from, key)!.cinematic, story);
       for (const after of [undefined, 's1']) {
         for (const added of [{}, { length: 20 }, { rows: [{ kind: 'music' as const, text: 'New' }] }]) {
           const ended = shots({ add_shots: [{ after, shots: [added] }] }, cut);

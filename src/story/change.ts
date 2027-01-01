@@ -10,7 +10,16 @@ import {
   setLength,
   splitChapter,
 } from '../editor/shots';
-import { type Edited, moveTo, remove, setContinues, setSpeaker, setText, writeRows } from '../script/edit';
+import {
+  type Edited,
+  moveTo,
+  remove,
+  setContinues,
+  setSpeaker,
+  setText,
+  soundsFollow,
+  writeRows,
+} from '../script/edit';
 import { Refused } from './shape';
 import {
   NOTHING_BEFORE,
@@ -216,6 +225,43 @@ function shotPlace(cinematic: Cinematic, after: string) {
   return { chapter, at: at + 1 };
 }
 
+function moveChapters(cinematic: Cinematic, moves: ShotChanges['move_chapters'] = [], order: Order): Cinematic {
+  let now = cinematic;
+  for (const { chapter, after } of moves) {
+    if (chapter === after) throw new Refused(`Chapter "${chapter}" cannot be moved after itself.`);
+    const at = findChapter(now, chapter);
+    if (after !== START) findChapter(now, after);
+    order.leave(chapter);
+    const last = order.end(after);
+    now = moveChapter(now, at, last === START ? undefined : findChapter(now, last)) ?? now;
+    order.put(chapter, after);
+  }
+  return now;
+}
+
+function moveShots(cinematic: Cinematic, moves: ShotChanges['move_shots'] = [], order: Order): Cinematic {
+  let now = cinematic;
+  for (const { shot, after } of moves) {
+    if (shot === after) throw new Refused(`Shot "${shot}" cannot be moved after itself.`);
+    const { key } = findShot(now, shot);
+    shotPlace(now, after);
+    order.leave(shot);
+    now = moveShot(now, key, shotPlace(now, order.end(after)))?.cinematic ?? now;
+    order.put(shot, after);
+  }
+  return now;
+}
+
+/**
+ * On the timeline, music and ambience keep their time when shots change. An assistant knows no
+ * times, only under which shot they start, so here they stay there.
+ */
+function withSounds(cinematic: Cinematic, work: (cinematic: Cinematic) => Cinematic): Cinematic {
+  const changed = work(cinematic);
+  const times = ({ shots }: Cinematic) => shots.map(({ key, start, duration }) => `${key} ${start} ${duration}`).join();
+  return times(changed) === times(cinematic) ? changed : soundsFollow(cinematic, changed);
+}
+
 export const changeShots = (original: Cinematic, changes: ShotChanges) =>
   change(original, (cinematic) => {
     const { add_shots: more = [], add_chapters: others = [] } = changes;
@@ -224,7 +270,7 @@ export const changeShots = (original: Cinematic, changes: ShotChanges) =>
     for (const { chapter, title } of changes.change_chapters ?? []) {
       now = renameChapter(now, findChapter(now, chapter), oneLine(title));
     }
-    for (const one of changes.change_shots ?? []) now = changeShot(now, one);
+    now = withSounds(now, (from) => (changes.change_shots ?? []).reduce(changeShot, from));
     for (const { shot, title } of changes.split_chapters ?? []) {
       const { chapter, key } = findShot(now, shot);
       const split = splitChapter(now, key);
@@ -233,25 +279,11 @@ export const changeShots = (original: Cinematic, changes: ShotChanges) =>
     }
 
     const chapterOrder = new Order();
-    for (const { chapter, after } of changes.move_chapters ?? []) {
-      if (chapter === after) throw new Refused(`Chapter "${chapter}" cannot be moved after itself.`);
-      const at = findChapter(now, chapter);
-      if (after !== START) findChapter(now, after);
-      chapterOrder.leave(chapter);
-      const last = chapterOrder.end(after);
-      now = moveChapter(now, at, last === START ? undefined : findChapter(now, last)) ?? now;
-      chapterOrder.put(chapter, after);
-    }
-
     const shotOrder = new Order();
-    for (const { shot, after } of changes.move_shots ?? []) {
-      if (shot === after) throw new Refused(`Shot "${shot}" cannot be moved after itself.`);
-      const { key } = findShot(now, shot);
-      shotPlace(now, after);
-      shotOrder.leave(shot);
-      now = moveShot(now, key, shotPlace(now, shotOrder.end(after)))?.cinematic ?? now;
-      shotOrder.put(shot, after);
-    }
+    now = withSounds(now, (from) =>
+      moveShots(moveChapters(from, changes.move_chapters, chapterOrder), changes.move_shots, shotOrder),
+    );
+
     for (const { after, shots } of more) {
       if (after !== undefined) shotPlace(now, after);
       const last = after === undefined ? undefined : shotOrder.end(after);
@@ -276,18 +308,20 @@ export const changeShots = (original: Cinematic, changes: ShotChanges) =>
     return now;
   });
 
-/** A shot goes with its lines, pauses and effects. A chapter's heading goes, and its shots stay. */
+/** A shot goes with what stands under it. A chapter's heading goes, and its shots stay. */
 export const removeParts = (original: Cinematic, { rows = [], shots = [], chapters = [] }: Removals) =>
   change(original, (cinematic) => {
     for (const shot of shots) findShot(cinematic, shot);
     for (const chapter of chapters) findChapter(cinematic, chapter);
     let now = cinematic;
     for (const row of new Set(rows)) now = remove(now, placeOf(now, row))!.cinematic;
-    for (const shot of new Set(shots)) {
-      const removed = removeShot(now, findShot(now, shot).key);
-      if (!removed) throw new Refused('The last shot of a cinematic cannot be removed.');
-      now = removed.cinematic;
-    }
+    now = withSounds(now, (from) =>
+      [...new Set(shots)].reduce((rest, shot) => {
+        const removed = removeShot(rest, findShot(rest, shot).key);
+        if (!removed) throw new Refused('The last shot of a cinematic cannot be removed.');
+        return removed.cinematic;
+      }, from),
+    );
     for (const chapter of new Set(chapters)) {
       // It is already gone when all its shots were removed.
       const at = scenesOf(now).findIndex((scene) => refOf(scene) === chapter);

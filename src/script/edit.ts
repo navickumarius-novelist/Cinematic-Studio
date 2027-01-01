@@ -1,9 +1,10 @@
-import { SLACK, round } from '../data/belonging';
+import { SLACK, latestStart, round } from '../data/belonging';
 import type { Cinematic } from '../data/cinematic';
 import {
   type Board,
   type BoardRow,
   type Part,
+  type Place,
   SHORTEST_SOUND,
   type Target,
   chapterEnd,
@@ -497,4 +498,38 @@ export function writePictures(
   if (beginsByGoingOn(board)) return undefined;
   settleCarried(board);
   return putTogether(cinematic, board).cinematic;
+}
+
+/**
+ * Moves music and ambience along with the pictures they start under, after something else has moved
+ * only the pictures. What began under a picture that is gone begins with the next one it played
+ * over, and goes away when there is none. Every shot needs its key.
+ */
+export function soundsFollow(before: Cinematic, after: Cinematic): Cinematic {
+  const old = takeApart(before).board;
+  const { board } = takeApart({ ...after, music: [], ambience: [] });
+  const byKey = new Map(board.map((part) => [part.shot.key, part]));
+  const now = (part: Part) => byKey.get(part.shot.key);
+  for (const [index, part] of old.entries()) {
+    for (const row of part.rows) {
+      if (!('end' in row)) continue;
+      const until = row.item.start + row.item.duration;
+      const heard = old.slice(index).filter((one) => one === part || one.shot.start < until - SLACK);
+      const left = heard.filter(now);
+      const under = left[0] && now(left[0]);
+      if (!under) continue;
+      const silent = row.start >= part.duration;
+      const start = now(part) ? (silent ? row.start : Math.min(row.start, latestStart(under.duration))) : 0;
+
+      const { part: last, at, beyond } = row.end;
+      const lastNow = now(last);
+      let end: Place = { part: lastNow ?? now(left.at(-1)!)!, ...(lastNow && { at, beyond }) };
+      // What played to the end of its chapter still does, whichever picture is the last there by now.
+      if (at === undefined && beyond === undefined && chapterEnd(old, last) === last) {
+        end = { part: chapterEnd(board, chapterEnd(old, part) === last ? under : end.part) };
+      }
+      under.rows.push({ ...row, start, end });
+    }
+  }
+  return putTogether(after, board).cinematic;
 }
