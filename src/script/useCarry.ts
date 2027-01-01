@@ -21,6 +21,8 @@ interface Held {
   pointer: number;
   /** The place of the row under it. */
   at: number;
+  /** The cinematic in which that is its place. */
+  seen: Cinematic;
   /** Where the finger came down, and how far down the screen it is now. */
   from: { x: number; y: number };
   y: number;
@@ -123,7 +125,7 @@ export function useCarry(
     };
     // A mouse does not scroll by dragging, so it need not wait.
     const timer = event.pointerType === 'mouse' ? 0 : window.setTimeout(hold, HOLD);
-    now.current = { pointer, at, from: { x, y }, y, timer };
+    now.current = { pointer, at, seen: cinematic, from: { x, y }, y, timer };
   };
   const lift = () => {
     const held = now.current;
@@ -133,11 +135,13 @@ export function useCarry(
     const furthest = scrollHeight - clientHeight;
     held.carry = { at: held.at, rows: standing(element), scrolled, furthest };
     element.setPointerCapture(held.pointer);
-    setState({ at: held.at, seen: cinematic });
+    setState({ at: held.at, seen: held.seen });
   };
   const track = (event: PointerEvent) => {
     const held = now.current;
     if (!held || event.pointerId !== held.pointer) return;
+    // The button was let go outside the script, which then heard nothing of it.
+    if (event.pointerType === 'mouse' && !(event.buttons & 1)) return stop();
     if (!held.carry && Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > STILL) {
       if (event.pointerType !== 'mouse') return stop();
       lift();

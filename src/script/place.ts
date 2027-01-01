@@ -120,12 +120,14 @@ export function makeWay(rows: readonly Placed[], at: number, onto: number | unde
 
 /**
  * The place of the row that has been reached at this moment: the last words or picture that began.
- * Music and sounds go on behind them. With the cues hidden only lines are seen.
+ * Music and sounds go on behind them. With the cues hidden only lines are seen, and until the first
+ * line of a chapter begins it is the heading.
  */
 export function rowAtTime(entries: readonly Entry[], time: number, cues: boolean): number | undefined {
   const at = entries.findLastIndex(
     ({ kind, item }) =>
-      item.start <= time && (kind === 'line' || (cues && (kind === 'picture' || kind === 'pause'))),
+      item.start <= time &&
+      (kind === 'line' || kind === 'chapter' || (cues && (kind === 'picture' || kind === 'pause'))),
   );
   return at < 0 ? undefined : at;
 }

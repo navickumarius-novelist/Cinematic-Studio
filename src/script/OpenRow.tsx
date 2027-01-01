@@ -2,6 +2,7 @@ import { type MouseEvent, useLayoutEffect, useRef } from 'react';
 
 import { Icon, type IconName } from '../parts/Icon';
 import css from './Rows.module.css';
+import { PLACE } from './useCarry';
 
 /** Where the cursor goes when a row opens: a place in its words. Missing means the end. */
 export type Cursor = { at?: number };
@@ -48,6 +49,17 @@ export interface Tool {
   name: string;
   /** Missing where it cannot be done now. */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
+}
+
+/** Whether this is beside the words being written but in their row, where they keep the cursor. */
+export function keepsCursor(target: EventTarget | null): boolean {
+  const field = document.activeElement;
+  return (
+    field instanceof HTMLTextAreaElement &&
+    target instanceof Node &&
+    target !== field &&
+    Boolean(field.closest(`[${PLACE}]`)?.contains(target))
+  );
 }
 
 /** What can be done with the chosen row, in its corner. */

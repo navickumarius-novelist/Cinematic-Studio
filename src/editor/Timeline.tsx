@@ -4,7 +4,7 @@ import { type Cinematic, type Span, musicPieces } from '../data/cinematic';
 import { followPlayhead } from '../lib/follow';
 import { DEFAULT_SCALE, rulerStep, zoomBy } from '../lib/scale';
 import { scrub } from '../lib/scrub';
-import { clamp, formatClock } from '../lib/time';
+import { clamp, formatClock, secondsOf } from '../lib/time';
 import type { Playback } from '../lib/usePlayback';
 import { hitWave, speechWave, steadyWave } from '../lib/waveform';
 import { Icon } from '../parts/Icon';
@@ -13,7 +13,7 @@ import { ShotPicture } from '../parts/ShotPicture';
 import { type Place, type Scene, timeOf } from './shots';
 import css from './Timeline.module.css';
 import { EDGE, SHOT, useShotDrag } from './useShotDrag';
-import { nameOfChapter, numberOf, secondsOf } from './words';
+import { nameOfChapter, numberOf } from './words';
 
 /** What a chapter's number says about itself: its place. */
 const CHAPTER = 'data-chapter';

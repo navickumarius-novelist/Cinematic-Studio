@@ -6,7 +6,7 @@ import { Button } from '../parts/Button';
 import { CloseButton } from '../parts/CloseButton';
 import { Icon } from '../parts/Icon';
 import { ViewSwitch } from '../parts/ViewSwitch';
-import { RowTools, type Tool, WordsField } from './OpenRow';
+import { RowTools, type Tool, WordsField, keepsCursor } from './OpenRow';
 import { Questions } from './Questions';
 import { type Chosen, SceneRows, hints, listLook, range, tappedLetter } from './Rows';
 import css from './ScriptWindow.module.css';
@@ -166,7 +166,8 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
       if (!editable) rows.choose(at);
       else if (!goesOn(entries[at])) {
         // Among words being written a click only moves the cursor, and the browser does that.
-        if (at !== open || !writing) rows.write(at, letter);
+        const written = writing && document.activeElement instanceof HTMLTextAreaElement;
+        if (at !== open || !written) rows.write(at, letter);
       } else if (at === open) rows.askLabel(at);
       else rows.choose(at);
     },
@@ -221,10 +222,10 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
         }
       : undefined;
 
-  const last = useRef<{ time: number; here?: number; open?: number; cinematic: Cinematic }>(undefined);
+  const last = useRef<{ time: number; playing: boolean; here?: number; open?: number; cinematic: Cinematic }>(undefined);
   useEffect(() => {
     const before = last.current;
-    last.current = { time, here, open, cinematic };
+    last.current = { time, playing, here, open, cinematic };
     const element = scroller.current;
     const rowAt = (at: number | undefined) => element?.querySelector(`[${PLACE}="${at}"]`);
     const row = rowAt(here);
@@ -234,20 +235,33 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
       const { top, bottom } = one.getBoundingClientRect();
       return bottom > screen.top && top < screen.bottom;
     };
-    const jumped = !before || hasJumped(before.time, time, playing);
+    // The last step to the end is still the clock, although it has stopped by then.
+    const running = playing || Boolean(before?.playing);
+    const jumped = !before || hasJumped(before.time, time, running);
     const changed = open !== undefined && (open !== before?.open || cinematic !== before.cinematic);
     // While it plays the script follows, unless somebody has scrolled away to read something else.
     const was = before && before.here !== here ? rowAt(before.here) : undefined;
-    const follows = playing && was && seen(was);
+    const follows = running && was && seen(was);
     if (!jumped && !changed && !follows) return;
     if (seen(row)) {
       const field = row.querySelector('textarea');
       const read = field ? field.selectionEnd / Math.max(1, field.value.length) : 0;
-      element.scrollBy(0, scrollToShow(row.getBoundingClientRect(), screen, read));
+      const by = scrollToShow(row.getBoundingClientRect(), screen, read);
+      // A heading stays at the very top by itself.
+      element.scrollBy(0, entries[here!]?.kind === 'chapter' ? Math.max(0, by) : by);
     } else {
       element.scrollBy(0, row.getBoundingClientRect().top - screen.top - screen.height / 4);
     }
-  }, [time, playing, here, open, cinematic, scroller]);
+  }, [time, playing, here, open, cinematic, entries, scroller]);
+
+  // Many chapters do not all fit. `scrollIntoView` could move the page as well.
+  const chapters = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = chapters.current;
+    const button = list?.querySelector('[aria-current]');
+    if (!list || !button) return;
+    list.scrollBy(0, scrollToShow(button.getBoundingClientRect(), list.getBoundingClientRect(), 0));
+  }, [current, scenes]);
 
   const jump = (index: number) => {
     const element = scroller.current;
@@ -260,7 +274,7 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
 
   return (
     <div className={css.body}>
-      <nav className={css.chapters} aria-label="Chapters">
+      <nav className={css.chapters} ref={chapters} aria-label="Chapters">
         {scenes.map((scene, index) => (
           <ChapterButton
             key={scene.number ?? 'before'}
@@ -271,7 +285,12 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
           />
         ))}
       </nav>
-      <div className={`${css.rows} ${listLook(editable, carried !== undefined)}`} ref={scroller} {...hand}>
+      <div className={`${css.rows} ${listLook(editable, carried !== undefined)}`} ref={scroller}
+        {...hand}
+        onMouseDown={(event) => {
+          if (keepsCursor(event.target)) event.preventDefault();
+        }}
+      >
         {scenes.map((scene, index) => {
           const first = firsts[index]!;
           const end = firsts[index + 1] ?? entries.length;

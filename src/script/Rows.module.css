@@ -382,6 +382,8 @@
 }
 
 .wide .tools button:disabled {
+  /* A click on it is one on the row, where the words keep the cursor. */
+  pointer-events: none;
   color: var(--line-tick);
 }
 

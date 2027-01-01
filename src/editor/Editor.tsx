@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { type Cinematic, lastStarted } from '../data/cinematic';
 import { useUndoKey } from '../lib/undoKey';
 import { usePlayback } from '../lib/usePlayback';
+import { keepsCursor } from '../script/OpenRow';
 import { ScriptWindow, type ScriptView } from '../script/ScriptWindow';
 import { listEntries, toScript } from '../script/script';
 import { useEditing } from '../script/useEditing';
@@ -84,7 +85,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     const leave = (event: PointerEvent) => {
       const field = document.activeElement;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
-      if (event.target !== field) field.blur();
+      if (event.target !== field && !keepsCursor(event.target)) field.blur();
     };
     window.addEventListener('pointerdown', leave, true);
     return () => window.removeEventListener('pointerdown', leave, true);

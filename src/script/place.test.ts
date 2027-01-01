@@ -133,9 +133,10 @@ describe('the row that is played', () => {
     expect(at(12.5)).toMatch(/^Ona stands/);
   });
 
-  it('is a line while the cues are hidden, and none before the first', () => {
-    expect(at(0, false)).toBeUndefined();
+  it('is a line while the cues are hidden, and the heading before the first one of a chapter', () => {
+    expect(at(0, false)).toBe('The harbour');
     expect(at(12.5, false)).toBe('Only one lamp was still lit every night.');
+    for (const { start, title } of sampleCinematic.chapters) expect(at(start, false)).toBe(title);
   });
 });
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { Cinematic } from '../data/cinematic';
 import { sameContent } from '../saving/studio';
@@ -34,7 +34,8 @@ export function useEditing<Mark>(
   const [{ seen, open }, setState] = useState<State>({ seen: data });
 
   // Changed on another device, another row may stand at that place.
-  if (data !== seen && !sameContent(data, seen)) {
+  const unchanged = useMemo(() => data === seen || sameContent(data, seen), [data, seen]);
+  if (!unchanged) {
     const same = open !== undefined && rowAt(data, open) === rowAt(seen, open);
     setState({ seen: data, open: same ? open : undefined });
   }

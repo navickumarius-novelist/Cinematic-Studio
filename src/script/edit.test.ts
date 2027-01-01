@@ -545,6 +545,16 @@ describe('moving a row one place', () => {
     expect(script(moved.cinematic)).toEqual(['# ', '[]', '!Knock', '[Second]', 'B', 'A']);
   });
 
+  it('stops at a heading on the way while the cues are hidden', () => {
+    const before = write('A', '!Knock', '# Two', '!Door', 'C');
+    const down = step(before, find(before, 'A'), 'down', true)!;
+    expect(script(down.cinematic)).toEqual(['# ', '[]', '!Knock', '# Two', '[]', 'A', '!Door', 'C']);
+    const up = step(before, find(before, 'C'), 'up', true)!;
+    expect(script(up.cinematic)).toEqual(['# ', '[]', 'A', '!Knock', 'C', '# Two', '[]', '!Door']);
+    expect(nextPlace(entries(before), find(before, 'A'), 'up', true)).toBeUndefined();
+    expect(nextPlace(entries(before), find(before, 'C'), 'down', true)).toBeUndefined();
+  });
+
   it('goes nowhere at either end, and never for a heading', () => {
     const all = entries(write('A', 'B'));
     expect(nextPlace(all, 0, 'down')).toBeUndefined();

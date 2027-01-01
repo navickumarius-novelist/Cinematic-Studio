@@ -1,7 +1,7 @@
 import { type MouseEvent, type ReactNode, memo } from 'react';
 
 import { type Shot, type Span, isNotMade } from '../data/cinematic';
-import { formatClock } from '../lib/time';
+import { formatClock, secondsOf } from '../lib/time';
 import { Icon } from '../parts/Icon';
 import { ShotPicture } from '../parts/ShotPicture';
 import { NARRATOR } from './edit';
@@ -26,8 +26,7 @@ export function range({ start, duration }: Span) {
   return `${formatClock(start)}–${formatClock(end)} · ${length} s`;
 }
 
-const timeOfPicture = ({ start, duration }: Shot) =>
-  `${formatClock(start)} · ${Math.round(duration * 10) / 10} s`;
+const timeOfPicture = ({ start, duration }: Shot) => `${formatClock(start)} · ${secondsOf(duration)} s`;
 
 /** The letter that was tapped, so a word can be corrected right away. */
 export function tappedLetter({ clientX, clientY, target }: MouseEvent): number | undefined {

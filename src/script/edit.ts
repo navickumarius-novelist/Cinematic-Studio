@@ -326,7 +326,8 @@ export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
 
 /**
  * Where a row goes when it is moved one place up or down: what `moveTo` needs. Undefined where there
- * is no further place. With `linesOnly` the cues are hidden, and it passes the next line that is seen.
+ * is no further place. With `linesOnly` the cues are hidden, and it passes the next line that is seen,
+ * or only the heading where that comes first.
  */
 export function nextPlace(
   entries: readonly Entry[],
@@ -336,12 +337,20 @@ export function nextPlace(
 ): number | undefined {
   const kind = entries[at]?.kind;
   if (!kind || kind === 'chapter') return undefined;
-  const passed = (entry: Entry) =>
-    kind === 'picture' ? entry.kind === 'picture' : linesOnly ? entry.kind === 'line' : entry.kind !== 'chapter';
-  const other =
+  const next = (from: number, passed: (entry: Entry) => boolean) =>
     by === 'up'
-      ? entries.slice(0, at).findLastIndex(passed)
-      : entries.findIndex((entry, index) => index > at && passed(entry));
+      ? entries.slice(0, from).findLastIndex(passed)
+      : entries.findIndex((entry, index) => index > from && passed(entry));
+  const notHeading = (entry: Entry) => entry.kind !== 'chapter';
+  let other = next(at, kind === 'picture' ? (entry) => entry.kind === 'picture' : notHeading);
+  if (linesOnly && kind !== 'picture') {
+    other = next(at, (entry) => entry.kind === 'line' || entry.kind === 'chapter');
+    if (entries[other]?.kind === 'chapter') {
+      // To the end of the chapter before, or below the first picture of the next one.
+      if (by === 'up') return other > 0 ? other - 1 : undefined;
+      other = next(other, notHeading);
+    }
+  }
   if (other < 0) return undefined;
   if (kind === 'picture' || by === 'down') return other;
   // Nothing stands between a heading and its first picture, so it goes to the end of the chapter before.

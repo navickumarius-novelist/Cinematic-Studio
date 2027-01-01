@@ -12,6 +12,9 @@ export function formatClock(seconds: number): string {
   return `${twoDigits(Math.floor(seconds / 60))}:${twoDigits(Math.floor(seconds % 60))}`;
 }
 
+/** 4.5 → "4.5", 4.04 → "4" */
+export const secondsOf = (seconds: number) => String(Math.round(seconds * 10) / 10);
+
 /** When something was changed, as it reads in a list: "Today, 14:20", "Yesterday", "28 Dec". */
 export function formatChanged(changedAt: number, now: number): string {
   const date = new Date(changedAt);
