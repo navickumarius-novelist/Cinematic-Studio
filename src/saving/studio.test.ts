@@ -135,6 +135,22 @@ describe('a cinematic saved in the older form', () => {
   });
 });
 
+describe('work of an older copy that could never be saved', () => {
+  it('gets its music mended and is saved', async () => {
+    const id = studio.create('Storm', '');
+    await studio.sync();
+    const { data } = find(id);
+    service.trouble = 'offline';
+    studio.change(id, data, { ...data, music: [{ name: 'Theme', start: 9, duration: -2 }] });
+    await studio.sync();
+    service.trouble = undefined;
+    const later = open(storage);
+    await later.sync();
+    expect(find(id, later).state).toBe('saved');
+    expect(service.stored.get(id)?.data.music).toEqual([{ name: 'Theme', start: 9, duration: 0.5 }]);
+  });
+});
+
 describe('saving', () => {
   it('saves by itself and shows it', async () => {
     const id = studio.create('Boats', 'On a river');

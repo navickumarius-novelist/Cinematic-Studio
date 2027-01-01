@@ -55,6 +55,10 @@ export function Timeline(props: TimelineProps) {
   const { cinematic, scenes, overlaps, playback, editable, shot, chapter, stretched } = props;
   const { time, playing, seek } = playback;
   const [scale, setScale] = useState(DEFAULT_SCALE);
+  /** While a length is dragged the timeline gets no narrower, or it would slide under the pointer. */
+  const [widest, setWidest] = useState(cinematic.duration);
+  const length = stretched ? Math.max(widest, cinematic.duration) : cinematic.duration;
+  if (length !== widest) setWidest(length);
   const view = useRef<HTMLDivElement>(null);
   const previousTime = useRef(time);
   /** The newest zoom, which several quick wheel movements can change before the next redraw. */
@@ -134,7 +138,7 @@ export function Timeline(props: TimelineProps) {
       <div className={css.view} ref={view}>
         <div
           className={css.lanes}
-          style={{ width: cinematic.duration * scale }}
+          style={{ width: length * scale }}
           onPointerDown={press}
           onPointerMove={(event) => {
             hand.onPointerMove(event);

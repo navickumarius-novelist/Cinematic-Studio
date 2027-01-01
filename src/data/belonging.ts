@@ -4,7 +4,7 @@ import { type Cinematic, type InShot, type Line, type Shot, type Span, lastStart
 export const SLACK = 0.005;
 export const round = (seconds: number) => Math.round(seconds * 100) / 100;
 
-/** A voice or effect starts at least this long before its shot ends. */
+/** A voice or effect starts at least this long before its shot ends, so that it can be heard. */
 const BEFORE_END = 0.5;
 
 /** The latest moment something can start in a shot of this length, counted from the shot's start. */
@@ -23,7 +23,7 @@ export function keyed(shots: readonly Shot[]): KeyedShot[] {
   });
 }
 
-const covers = ({ start, duration }: Span, time: number) => time >= start && time < start + duration;
+const covers = ({ start, duration }: Span, time: number) => time >= start && time < round(start + duration);
 
 /**
  * The shot something belongs to: the one it names, as long as it starts there. An older copy of the
@@ -63,6 +63,16 @@ export function complete(cinematic: Cinematic): Cinematic {
   };
   if (cinematic.pauses) result.pauses = settle(cinematic.pauses);
   return result;
+}
+
+/**
+ * An older copy of the studio gives music that starts after the last shot a length below zero, and
+ * that can never be saved. How long it was is lost by then, so it gets the shortest length.
+ */
+export function mended(cinematic: Cinematic): Cinematic {
+  const mend = <T extends Span>(clips: readonly T[]): T[] =>
+    clips.map((clip) => (clip.duration < 0 ? { ...clip, duration: BEFORE_END } : clip));
+  return { ...cinematic, music: mend(cinematic.music), ambience: mend(cinematic.ambience) };
 }
 
 /** Whether the shots were saved by a version of the studio that gives them keys. */

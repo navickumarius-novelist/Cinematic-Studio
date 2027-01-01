@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import type { Cinematic } from '../data/cinematic';
 import { ConflictWindow } from '../library/ConflictWindow';
 import { DetailsForm } from '../library/DetailsForm';
 import { Button } from '../parts/Button';
@@ -16,9 +17,10 @@ interface HeaderProps {
   overlaps: number;
   /** Missing while there is nothing to undo. */
   onUndo?: () => void;
+  onDetails: (seen: Cinematic, data: Cinematic) => boolean;
 }
 
-export function Header({ item, safe, overlaps, onUndo }: HeaderProps) {
+export function Header({ item, safe, overlaps, onUndo, onDetails }: HeaderProps) {
   const [open, setOpen] = useState<'details' | 'conflict'>();
   const close = () => setOpen(undefined);
 
@@ -62,7 +64,7 @@ export function Header({ item, safe, overlaps, onUndo }: HeaderProps) {
         <Icon name="export" />
         Export video
       </Button>
-      {open === 'details' && <DetailsForm item={item} onClose={close} />}
+      {open === 'details' && <DetailsForm item={item} onChange={onDetails} onClose={close} />}
       {open === 'conflict' && <ConflictWindow item={item} onClose={close} />}
     </header>
   );

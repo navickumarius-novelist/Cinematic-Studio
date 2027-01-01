@@ -28,8 +28,8 @@ import {
   splitChapter,
 } from './shots';
 
-/** What is open on the right: the shot at the playhead, or a chapter by its place. */
-type Panel = 'shot' | { chapter: number };
+/** What is open on the right: the shot at the playhead, or the chapter that begins with this shot. */
+type Panel = 'shot' | { chapter: string };
 
 /** Where somebody was when making a change. */
 interface Mark {
@@ -45,20 +45,22 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const [stretched, setStretched] = useState<{ shot: string; length: number }>();
   /** The shot or chapter that was just added and gets the cursor. */
   const [added, setAdded] = useState<string>();
-  const [message, setMessage] = useState<{ text: string; about: Cinematic }>();
+  const [message, setMessage] = useState<{ text: string; about: Cinematic; count: number }>();
 
   const cinematic = useMemo(() => {
     const changed = stretched && setLength(item.data, stretched.shot, stretched.length);
     return changed?.cinematic ?? item.data;
   }, [item.data, stretched]);
   const playback = usePlayback(cinematic.duration);
-  const { time, seek, pause } = playback;
+  const { time, seek, pause, toggle } = playback;
   const scenes = useMemo(() => scenesOf(cinematic), [cinematic]);
   const overlaps = useMemo(() => overlapping(cinematic.lines), [cinematic]);
   const shots = useMemo(() => scenes.flatMap((scene) => scene.shots), [scenes]);
 
   const shot = shots.find(({ key }) => key === stretched?.shot) ?? lastStarted(shots, time);
-  const chapterAt = typeof panel === 'object' && scenes[panel.chapter] ? panel.chapter : undefined;
+  const chosen = typeof panel === 'object' ? panel.chapter : undefined;
+  const scene = scenes.find((one) => chosen !== undefined && one.shots[0]?.key === chosen);
+  const chapterAt = scene && scenes.indexOf(scene);
   const shotOpen = panel !== undefined && chapterAt === undefined && shot !== undefined;
 
   // Undo in the message means this change, so the message goes when something else has changed.
@@ -89,24 +91,26 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     // The playhead stays where it is as long as that is in the shot.
     if (target && lastStarted(now.shots, time) !== target) seek(target.start, now.duration);
     setPanel(next);
-    setMessage(say ? { text: say, about: now } : undefined);
+    setMessage((last) => (say ? { text: say, about: now, count: (last?.count ?? 0) + 1 } : undefined));
     return true;
   };
   const add = (changed: Changed | undefined, chapter = false) => {
     pause();
     if (!changed) return;
-    const at = scenesOf(changed.cinematic).findIndex((scene) => scene.shots.some(({ key }) => key === changed.shot));
-    if (act(changed, chapter ? { chapter: at } : 'shot')) setAdded(changed.shot);
+    // A new chapter begins with the shot it was added for.
+    if (act(changed, chapter ? { chapter: changed.shot } : 'shot')) setAdded(changed.shot);
   };
   const undo = () => {
     const before = history.undo();
     if (!before) return;
+    setAdded(undefined);
     setPanel(before.mark.panel);
     seek(before.mark.time, before.cinematic.duration);
     setMessage(undefined);
   };
   /** Somebody goes to another moment, which also leaves the chosen chapter. */
   const look = (to: number) => {
+    setAdded(undefined);
     if (chapterAt !== undefined) setPanel('shot');
     seek(to);
   };
@@ -117,9 +121,15 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     seek(to);
   };
 
+  /** The playhead can come back to a shot that was just added, which then must not take the cursor. */
+  const play = () => {
+    setAdded(undefined);
+    toggle();
+  };
+  const controls = { ...playback, seek: look, toggle: play };
+
   const close = () => setPanel(undefined);
   const chapterOf = scenes.findIndex((scene) => scene.shots.some(({ key }) => key === shot?.key));
-  const scene = chapterAt === undefined ? undefined : scenes[chapterAt];
 
   return (
     <div className={css.editor}>
@@ -130,9 +140,10 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           safe={safe}
           overlaps={overlaps.size}
           onUndo={history.canUndo ? undo : undefined}
+          onDetails={(seen, data) => sameContent(seen, item.data) && make(data)}
         />
         <div className={css.middle}>
-          <Player cinematic={cinematic} playback={{ ...playback, seek: look }} />
+          <Player cinematic={cinematic} playback={controls} />
           {editable && shotOpen && (
             <ShotPanel
               key={shot.key}
@@ -158,12 +169,12 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           )}
           {editable && scene && chapterAt !== undefined && (
             <ChapterPanel
-              key={`${chapterAt} ${added}`}
+              key={`${chosen} ${added}`}
               scene={scene}
               at={chapterAt}
               isNew={added === scene.shots[0]?.key}
               onBusy={pause}
-              onTitle={(title) => make(renameChapter(item.data, chapterAt, title), `chapter ${chapterAt}`)}
+              onTitle={(title) => make(renameChapter(item.data, chapterAt, title), `chapter ${chosen}`)}
               onWritten={history.stopWriting}
               onShot={({ start }) => open('shot', start)}
               onAdd={() => add(addShot(item.data, scene.shots.at(-1)?.key))}
@@ -174,20 +185,23 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
             />
           )}
           {said && (
-            <Message key={said} text={said} onUndo={undo} onClose={() => setMessage(undefined)} />
+            <Message key={message?.count} text={said} onUndo={undo} onClose={() => setMessage(undefined)} />
           )}
         </div>
         <Timeline
           cinematic={cinematic}
           scenes={scenes}
           overlaps={overlaps}
-          playback={{ ...playback, seek: look }}
+          playback={controls}
           editable={editable}
           shot={chapterAt === undefined ? shot?.key : undefined}
           chapter={chapterAt}
           stretched={stretched?.shot}
           onShot={(to) => open('shot', to)}
-          onChapter={(at) => open({ chapter: at }, scenes[at]?.start ?? 0)}
+          onChapter={(at) => {
+            const first = scenes[at]?.shots[0];
+            if (first) open({ chapter: first.key }, first.start);
+          }}
           onAddShot={() => add(addShot(item.data, shot?.key))}
           onAddChapter={() => add(addChapter(item.data, shot?.key), true)}
           onDragStart={pause}
