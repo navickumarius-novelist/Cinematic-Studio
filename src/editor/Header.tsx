@@ -42,7 +42,7 @@ export function Header({ item, safe, overlaps, onUndo, onDetails }: HeaderProps)
       {item.sample ? (
         <span className={css.sample}>Sample</span>
       ) : (
-        <SaveStatus state={item.state} safe={safe} onConflict={() => setOpen('conflict')} />
+        <SaveStatus state={item.state} safe={safe} quiet onConflict={() => setOpen('conflict')} />
       )}
       {overlaps > 0 && (
         <span className={css.overlaps}>
@@ -62,10 +62,6 @@ export function Header({ item, safe, overlaps, onUndo, onDetails }: HeaderProps)
           <Icon name="undo" />
         </button>
       )}
-      <button type="button" className={css.action} {...notBuilt}>
-        <Icon name="versions" />
-        Versions
-      </button>
       <Button main {...notBuilt}>
         <Icon name="export" />
         Export video

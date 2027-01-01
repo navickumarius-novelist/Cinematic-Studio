@@ -20,7 +20,6 @@ const outlines = {
   voices: 'M3 6v4M6.5 3v10M10 5v6M13.5 7v2',
   pictures: 'M2 3h12v10H2zM2.5 11.5l3.5-3.5 2.5 2.5 2-2 3 3',
   settings: 'M2 5h12M2 11h12M5 3v4M11 9v4',
-  versions: 'M2 2h12v12H2zM8 5v3.5h3',
   export: 'M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11',
   subtitles: 'M1.75 3h12.5v10H1.75zM4.5 7.5h2.5M9 7.5h2.5M4.5 10.5h7',
   subtitlesOff: 'M1.75 3h12.5v10H1.75z',
