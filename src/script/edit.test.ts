@@ -396,6 +396,34 @@ describe('moving a picture', () => {
     expectSound(up.cinematic);
   });
 
+  it('leaves the sounds it passes as long as they were, and as they lay over the words', () => {
+    const one = write('[Sea]', 'One', '[Lamp]', 'Two', '!Knock', '=Wind', 'Three');
+    const shot = one.shots.find(({ description }) => description === 'Lamp')!;
+    const [line] = one.lines.filter(({ text }) => text === 'Two');
+    // As made on the timeline: a knock during the line, and wind that ends before the picture does.
+    const timed: Cinematic = {
+      ...one,
+      effects: one.effects.map((clip) => ({ ...clip, start: line!.start + 0.5, offset: undefined })),
+      ambience: one.ambience.map((clip) => ({ ...clip, start: line!.start + 0.7, duration: 1.5 })),
+    };
+    const between = (all: Cinematic) => {
+      const two = all.lines.find(({ text }) => text === 'Two')!;
+      return [all.effects[0]!, all.ambience[0]!].map(({ start, duration }) => [
+        Math.round((start - two.start) * 100) / 100,
+        duration,
+      ]);
+    };
+    expect(between(timed)).toEqual([[0.5, 2], [0.7, 1.5]]);
+    expect(shot.start).toBeLessThan(line!.start);
+    const down = done(moveTo(timed, find(timed, '[Lamp]'), find(timed, '=Wind')));
+    expect(between(down.cinematic)).toEqual(between(timed));
+    expectSound(down.cinematic);
+    const up = done(moveTo(down.cinematic, down.at, find(down.cinematic, 'Two')));
+    expect(script(up.cinematic)).toEqual(script(timed));
+    expect(between(up.cinematic)).toEqual(between(timed));
+    expectSound(up.cinematic);
+  });
+
   it('stays at the beginning of its chapter', () => {
     const two = write('One', '# Next', 'Two');
     expect(moveTo(two, 1, find(two, 'One'))).toBeUndefined();

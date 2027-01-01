@@ -4,6 +4,7 @@ import {
   type Board,
   type BoardRow,
   type Part,
+  type Place,
   type Target,
   chapterEnd,
   newPart,
@@ -126,31 +127,38 @@ function adapt(board: Board, part: Part, change: () => void) {
   );
 }
 
-function insert(board: Board, part: Part, index: number, row: BoardRow) {
+/** Puts rows under a picture. The first one finds its time there, and the others keep theirs to it. */
+function insert(board: Board, part: Part, index: number, ...rows: BoardRow[]) {
+  const first = rows[0]!;
   adapt(board, part, () => {
     const before = part.rows.slice(0, index);
     const previous = before.at(-1);
-    if (isSpeech(row)) {
+    let start: number;
+    if (isSpeech(first)) {
       const spokenUntil = Math.max(carriedInto(board, part), latest(before.filter(isSpeech).map(endOf)));
-      row.start = spokenUntil > 0 ? spokenUntil + GAP : LEAD;
-      if (previous?.kind === 'effect') row.start = Math.max(row.start, endOf(previous));
+      start = spokenUntil > 0 ? spokenUntil + GAP : LEAD;
+      if (previous?.kind === 'effect') start = Math.max(start, endOf(previous));
     } else {
-      row.start = previous ? (isLong(previous) ? previous.start : endOf(previous)) : 0;
+      start = previous ? (isLong(previous) ? previous.start : endOf(previous)) : 0;
     }
-    row.start = round(row.start);
-    part.rows.splice(index, 0, row);
+    const shift = start - first.start;
+    for (const row of rows) row.start = round(row.start + shift);
+    part.rows.splice(index, 0, ...rows);
   });
 }
 
-function takeOut(board: Board, part: Part, row: BoardRow) {
+/** Takes out rows that stand right below each other, and closes the hole their words leave. */
+function takeOut(board: Board, part: Part, ...rows: BoardRow[]) {
   adapt(board, part, () => {
-    const index = part.rows.indexOf(row);
-    part.rows.splice(index, 1);
-    if (!isSpeech(row)) return;
+    const index = part.rows.indexOf(rows[0]!);
+    part.rows.splice(index, rows.length);
+    const spoken = rows.filter(isSpeech);
+    const from = spoken[0]?.start;
+    if (from === undefined) return;
     const after = part.rows.slice(index);
     const next = after.find(isSpeech);
-    const hole = (next ? next.start : endOf(row)) - row.start;
-    for (const later of after) later.start = round(Math.max(later.start - hole, row.start));
+    const hole = (next ? next.start : latest(spoken.map(endOf))) - from;
+    for (const later of after) later.start = round(Math.max(later.start - hole, from));
   });
 }
 
@@ -316,34 +324,50 @@ export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
     // It leaves its own place first.
     if (there.part === part && index > from) index -= 1;
     if (there.part === part && index === from) return undefined;
-    moveRow(board, part, row, there.part, index);
+    moveRows(board, part, [row], there.part, index);
     return { kind: 'row', part: there.part, row };
   });
 
-function moveRow(board: Board, from: Part, row: BoardRow, to: Part, index: number) {
-  if ('end' in row) {
-    const until = chapterEnd(board, to);
-    if (until !== chapterEnd(board, from)) row.end = { part: until };
+/** The moment so long after the start of a part, which can be in a later one. */
+function momentAfter(board: Board, part: Part, time: number): Place {
+  const next = board[board.indexOf(part) + 1];
+  if (time < part.duration - SLACK) return { part, at: time };
+  if (next && time > part.duration + SLACK) return momentAfter(board, next, round(time - part.duration));
+  return { part, beyond: round(Math.max(0, time - part.duration)) };
+}
+
+/** Moves rows that stand right below each other, without changing how they are timed among themselves. */
+function moveRows(board: Board, from: Part, rows: BoardRow[], to: Part, index: number) {
+  const [ending, until] = [chapterEnd(board, from), chapterEnd(board, to)];
+  // What was given an end of its own keeps its length. The rest plays to the end of its chapter.
+  const own: Extract<BoardRow, { end: Place }>[] = [];
+  for (const row of rows) {
+    if (!('end' in row)) continue;
+    if (row.end.part !== ending || row.end.at !== undefined) own.push(row);
+    else if (until !== ending) row.end = { part: until };
   }
-  takeOut(board, from, row);
-  row.over = undefined;
-  insert(board, to, index, row);
-  takeOver(board, to, row);
+  takeOut(board, from, ...rows);
+  // What they lay over before stays behind, but not what they lie over among themselves.
+  for (const first of [rows.find(isSpeech), rows.find(({ kind }) => kind === 'effect')]) {
+    if (first) first.over = undefined;
+  }
+  insert(board, to, index, ...rows);
+  for (const row of rows) takeOver(board, to, row);
+  for (const row of own) row.end = momentAfter(board, to, round(row.start + row.duration));
 }
 
 /**
  * A picture passes rows next to it: its own first ones go under the picture before it, or the last
- * ones of that come under it. It is the same as moving each of those rows past the picture. Further
- * away it takes the place of the picture there.
+ * ones of that come under it. Further away it takes the place of the picture there.
  */
 function passRows(board: Board, part: Part, there: Part, index: number): Target | undefined {
   const previous = part.chapter ? undefined : board[board.indexOf(part) - 1];
   if (there === part) {
     // A chapter begins with its picture, and so does the script.
     if (!previous) return undefined;
-    for (const row of part.rows.slice(0, index + 1)) moveRow(board, part, row, previous, previous.rows.length);
+    moveRows(board, part, part.rows.slice(0, index + 1), previous, previous.rows.length);
   } else if (there === previous) {
-    previous.rows.slice(index).forEach((row, place) => moveRow(board, previous, row, part, place));
+    moveRows(board, previous, previous.rows.slice(index), part, 0);
   } else return movePicture(board, part, there);
   return { kind: 'picture', part };
 }

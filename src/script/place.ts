@@ -56,8 +56,9 @@ export interface Placed extends View {
 
 /**
  * Where a carried row lands when it is let go: the place it goes below, or for a picture the place
- * it takes, which is that of another picture or of a row between it and the next one. `rows` stand where they did before; `now` is where the carried one is.
- * It passes another one when its edge reaches the middle of that. Undefined where nothing would change.
+ * it takes, which is that of another picture or of a row between it and the next one. `rows` stand
+ * where they did before; `now` is where the carried one is. It passes another one when its edge
+ * reaches the middle of that. Undefined where nothing would change.
  */
 export function dropPlace(rows: readonly Placed[], at: number, now: View): number | undefined {
   const middle = ({ top, bottom }: View) => (top + bottom) / 2;
