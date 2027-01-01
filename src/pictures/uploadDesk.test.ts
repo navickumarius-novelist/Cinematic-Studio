@@ -268,3 +268,35 @@ it('says so when the shot has this picture already', async () => {
   await vi.waitFor(() => expect(desk.of('a').refused).toHaveLength(1));
   expect(shown()).toBe('boat.jpg');
 });
+
+it('only adds a file that is chosen again, also when it first failed as a replacement', async () => {
+  await desk.upload('a', [file('old.jpg')], { shot });
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  await desk.upload('a', [file('new.jpg')], { replaces: data.pictures![0]!.id });
+  await waiting(2);
+  sent[1]!.fail(new Error('No connection'));
+  await failed();
+  await desk.upload('a', [file('new.jpg')]);
+  await waiting(3);
+  sent[2]!.done();
+  await settled(0);
+  expect(data.pictures!.map(({ name }) => name)).toEqual(['old.jpg', 'new.jpg']);
+  expect(shown()).toBe('old.jpg');
+});
+
+it('does not send one that failed when the same file has landed meanwhile', async () => {
+  await desk.upload('a', [file('boat.jpg')]);
+  await waiting(1);
+  sent[0]!.fail(new Error('No connection'));
+  await failed();
+  await desk.upload('a', [file('boat.jpg')], { shot });
+  await waiting(2);
+  sent[1]!.done();
+  await settled(1);
+  desk.retry('a', desk.of('a').uploads[0]!.id);
+  await settled(0);
+  expect(data.pictures).toHaveLength(1);
+  expect(sent).toHaveLength(2);
+});

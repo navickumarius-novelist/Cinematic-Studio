@@ -27,8 +27,6 @@ interface Job {
   /** Made once, so that trying again sends the same. */
   small?: Blob;
   measured: boolean;
-  /** It was looked for among everything that is stored. */
-  compared?: boolean;
   /** The same file is stored already, so it is not sent. */
   stored?: boolean;
 }
@@ -122,8 +120,11 @@ export class UploadDesk {
       // Chosen twice at once, or again before the first has landed or after it failed.
       const first = goal.shot === undefined && goal.replaces === undefined && (await this.sameOnItsWay(id, file));
       if (first) {
-        if (first.failed) this.retry(id, first.id);
-        else this.refuse(id, file.name, refusals.arriving);
+        if (first.failed) {
+          // This time it was asked for as a picture only, so it does not take the place it was for before.
+          this.update(id, first.id, { shot: undefined, was: undefined, replaces: undefined, prompt: undefined });
+          this.retry(id, first.id);
+        } else this.refuse(id, file.name, refusals.arriving);
         continue;
       }
       const data = this.dataOf(id);
@@ -216,15 +217,15 @@ export class UploadDesk {
     if (!job) return undefined;
     const { file, picture } = job;
     try {
-      if (!job.compared) {
-        const twin = (await this.twinAmong(before, id, file)) ?? (await this.twinOf(id, job));
+      // Each time it is tried, as the same file can have come in meanwhile.
+      if (!job.stored) {
+        const twin = (await this.twinAmong(before, id, file)) ?? (await this.twinOf(id, file));
         if (twin) {
-          if (twin.here && this.changesNothing(id, key, twin.picture.id)) throw new Refused(refusals.already);
+          if (twin.here && this.changesNothing(id, key, twin.picture.file)) throw new Refused(refusals.already);
           const { file: same, small, width, height } = twin.picture;
           // It may have been measured before, when it could not be compared.
           delete picture.small;
           Object.assign(picture, { file: same, width, height }, small && { small });
-          job.compared = true;
           job.stored = true;
           job.measured = true;
         }
@@ -263,11 +264,13 @@ export class UploadDesk {
     }
   }
 
-  /** Whether a picture that is here already is also where this upload should put it. */
-  private changesNothing(id: string, key: string, picture: string) {
+  /** Whether a file that is here already is also where this upload should put it. */
+  private changesNothing(id: string, key: string, file: string) {
     const { shot, replaces } = this.find(id, key) ?? {};
-    if (replaces !== undefined) return replaces === picture;
-    return shot === undefined || keyed(this.dataOf(id)?.shots ?? []).find((one) => one.key === shot)?.picture === picture;
+    if (shot === undefined && replaces === undefined) return true;
+    const data = this.dataOf(id);
+    const there = replaces ?? keyed(data?.shots ?? []).find((one) => one.key === shot)?.picture;
+    return data?.pictures?.find((one) => one.id === there)?.file === file;
   }
 
   /** The same file among those that began to upload before this one. Waits until it is there. */
@@ -284,9 +287,7 @@ export class UploadDesk {
    * The same file, where it is stored already: in this cinematic, or else in another one. Two files
    * of exactly the same size are hardly ever different, so hardly any is read for nothing.
    */
-  private async twinOf(id: string, job: Job): Promise<Twin | undefined> {
-    const { file } = job;
-    let sure = true;
+  private async twinOf(id: string, file: File): Promise<Twin | undefined> {
     const others = this.studio.getSnapshot().items.filter((item) => item.id !== id);
     const inside = (data: Cinematic | undefined, here: boolean) =>
       (data?.pictures ?? []).filter(({ size }) => size === file.size).map((picture) => ({ picture, here }));
@@ -297,11 +298,9 @@ export class UploadDesk {
       try {
         if (await isSame(file, await this.ways.read(one.picture.file))) return one;
       } catch {
-        // It cannot be compared now, so it counts as another one until it is tried again.
-        sure = false;
+        // It cannot be compared now, so it counts as another one.
       }
     }
-    job.compared = sure;
     return undefined;
   }
 

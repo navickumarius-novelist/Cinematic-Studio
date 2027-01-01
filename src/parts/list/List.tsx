@@ -70,8 +70,12 @@ export function List<Row>(props: ListProps<Row>) {
   const shown = list.rows.map(idOf);
 
   // What a filter hides is no longer chosen, or it could be removed without being seen.
-  // One that was picked for a purpose stays picked.
+  // One that was picked for a purpose stays picked, and so does one that an edit takes out of the list,
+  // such as a prompt that is being written.
+  const question = useRef(list.question);
   useEffect(() => {
+    if (question.current === list.question) return;
+    question.current = list.question;
     if (!several) return;
     const left = chosen.filter((id) => shown.includes(id));
     if (left.length < chosen.length) onChoose(left);

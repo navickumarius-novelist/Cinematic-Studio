@@ -38,6 +38,8 @@ export function useList<Row>(
     filters: seen.filters,
     offered: seen.offered,
     narrowed: seen.narrowed,
+    /** Changes only when something else is searched or filtered. */
+    question: JSON.stringify([asked.search, asked.filters]),
     /** Something is searched, filtered or ordered in another way than at the start. */
     changed: seen.narrowed || JSON.stringify(levels) !== JSON.stringify(start),
     /** A picked value that no longer fits is dropped for good, and does not come back with the next search. */
