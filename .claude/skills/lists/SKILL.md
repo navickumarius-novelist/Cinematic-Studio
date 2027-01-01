@@ -8,9 +8,13 @@ description: How every list in the studio searches, filters and sorts. Open befo
 That all lists share one component, with no exceptions unless Marius agrees, is a rule in `CLAUDE.md`. This is how that component behaves. A list that has no use for a part, such as a filter, leaves that part out.
 
 - **Search:** one box, `Search…`, above the list. It looks in everything the list shows, and in long texts such as a prompt in full.
+- **What gets a filter:** a column whose values repeat, such as chapters, shots or cinematics. Free text, such as a name or a prompt, gets none: the search finds it. An amount, such as a file size, is filtered from one number to another, never by single values.
 - **Filter:** a funnel first in each column heading. It opens the values with tick boxes, a search and `Clear`. A click picks only that value, Ctrl-click adds or removes one, Shift-click takes a run, and `Pick several` makes every click add or remove. Values offered fit the search and the other filters; a picked value that no longer fits is dropped.
 - **Dates** filter by year, month and day, or by On, Before, After, Between, Past, Upcoming, This month, Next month.
 - **Sort:** click a heading for up, again for down. Ctrl-click adds a second level, numbered. Editing a value never moves its row: the arrow goes away until the next click.
 - **Grid:** the same search, filters and order as the rows. The filters are buttons beside the search, and the order is the one set in the table.
-- **Reset** shows only while something is searched or filtered, and clears both. A filter that is on is marked. With nothing left, the list says `No … match the current filters.`
+- **Choosing several,** in rows and in the grid alike: a click chooses one, Ctrl-click adds or removes one, Shift-click takes a run. What can be done with the chosen ones stands beside the list. The right mouse button offers the same, and on a row that is not chosen it chooses that one first. What a filter hides is no longer chosen. Where one thing is picked for a purpose, such as on the phone, only one can be.
+- **Removing** is always a rose button, and rose in the menu of the right mouse button.
+- **A list can open with a filter on,** such as the pictures of this cinematic. It looks like any filter that is on, and can be taken off.
+- **Reset** shows while something is searched, filtered or sorted in another way than at the start. It takes off every filter and puts the first order back. A filter that is on is marked. With nothing left, the list says `No … match the current filters.`
 - **A list with an order of its own,** such as a script in story order, opens in it, and a third click on a sorted heading brings it back.

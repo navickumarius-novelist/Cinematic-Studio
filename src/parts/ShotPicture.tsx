@@ -5,6 +5,8 @@ interface ShotPictureProps {
   palette: Palette;
   /** Its real picture, once it has one. */
   picture?: Picture;
+  /** All of it in full, not small and cut to its frame. */
+  whole?: boolean;
   className?: string;
 }
 
@@ -12,8 +14,8 @@ interface ShotPictureProps {
  * The picture of a shot in small. Until it has a real one a drawn placeholder stands in: a view for
  * the sample, an empty frame for a picture that nobody has made yet.
  */
-export function ShotPicture({ palette, picture, className }: ShotPictureProps) {
-  if (picture) return <Photo picture={picture} className={className} />;
+export function ShotPicture({ palette, picture, whole = false, className }: ShotPictureProps) {
+  if (picture) return <Photo picture={picture} large={whole} all={whole} className={className} />;
   if (isNotMade(palette)) {
     return (
       <svg className={className} viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -30,7 +32,7 @@ export function ShotPicture({ palette, picture, className }: ShotPictureProps) {
   }
   const hills = `color-mix(in srgb, ${palette.sky}, ${palette.ground} 65%)`;
   return (
-    <svg className={className} viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <svg className={className} viewBox="0 0 800 450" preserveAspectRatio={whole ? 'xMidYMid meet' : 'xMidYMid slice'} aria-hidden="true">
       <path fill={palette.sky} d="M0 0h800v450H0z" />
       <path fill={palette.haze} d="M0 196h800v110H0z" />
       <circle cx="560" cy="250" r="46" fill="#e8d9b0" />

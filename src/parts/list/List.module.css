@@ -120,7 +120,7 @@
 .headings,
 .row {
   width: 100%;
-  min-width: 640px;
+  min-width: 780px;
   display: grid;
   align-items: center;
   gap: 10px;

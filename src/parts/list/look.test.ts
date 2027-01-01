@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Asked, type Column, type DateRule, clicked, counts, dayOf, inOrder, pick, see, sorted } from './look';
+import { type Asked, type Column, type DateRule, clicked, counts, dayOf, inOrder, pick, see, select, sorted } from './look';
 
 interface Boat {
   name: string;
@@ -83,6 +83,51 @@ describe('search and filters', () => {
 
   it('counts days on the clock of this device', () => {
     expect(dayOf(new Date(2027, 0, 5, 23, 59).getTime())).toBe('2027-01-05');
+  });
+});
+
+describe('amounts', () => {
+  const amounts = columns.map((one) =>
+    one.key === 'crew' ? { ...one, amount: { unit: 'people', of: ({ crew }: Boat) => crew } } : one,
+  );
+  const by = (from: string, to: string) =>
+    see(boats, amounts, { search: '', filters: { crew: { rule: 'range', from, to } } }, '').rows.map(({ crew }) => crew);
+
+  it('are filtered from one to another, and either can be left out', () => {
+    expect(by('5', '8')).toEqual([7]);
+    expect(by('7', '')).toEqual([12, 7]);
+    expect(by('', '6,5')).toEqual([4, 4]);
+    expect(by('8', '5')).toEqual([7]);
+  });
+
+  it('are not filtered by what is no number', () => {
+    expect(by('', ' ')).toHaveLength(4);
+    expect(by('many', '')).toHaveLength(4);
+    expect(counts({ rule: 'range', from: '-', to: '' })).toBe(false);
+  });
+});
+
+it('keeps a picked value that is always offered, also with no row that has it', () => {
+  const always = columns.map((one) => (one.key === 'port' ? { ...one, always: ['09'] } : one));
+  const seen = see(boats, always, { search: '', filters: { port: ['09'] } }, '');
+  expect(seen).toMatchObject({ rows: [], filters: { port: ['09'] }, narrowed: true });
+});
+
+describe('choosing rows', () => {
+  const shown = ['a', 'b', 'c', 'd'];
+  const on = (id: string, more = {}) => select(id, { shown, chosen: ['b'], ctrl: false, ...more });
+
+  it('takes one, adds or removes with Ctrl, and takes a run with Shift', () => {
+    expect(on('c')).toEqual(['c']);
+    expect(on('c', { ctrl: true })).toEqual(['b', 'c']);
+    expect(on('b', { ctrl: true })).toEqual([]);
+    expect(on('d', { since: 'b' })).toEqual(['b', 'c', 'd']);
+    expect(on('a', { since: 'b' })).toEqual(['a', 'b']);
+    expect(on('d', { since: 'c', ctrl: true })).toEqual(['b', 'c', 'd']);
+  });
+
+  it('takes only the clicked one when the one before it is hidden by now', () => {
+    expect(on('c', { since: 'x' })).toEqual(['c']);
   });
 });
 

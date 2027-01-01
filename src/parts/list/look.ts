@@ -13,6 +13,12 @@ export interface Column<Row> {
   /** The value that stands for having none. The filter offers it last. */
   none?: string;
   dates?: boolean;
+  /** Free text, such as a name or a prompt. Hardly two are the same, so there is no filter, only the search. */
+  free?: boolean;
+  /** An amount, such as a file size. Its filter is from one to another, counted in `unit`. */
+  amount?: { unit: string; of: (row: Row) => number };
+  /** Values that are offered, and stay picked, also while no row has them. */
+  always?: string[];
 }
 
 export const rules = ['on', 'before', 'after', 'between', 'past', 'upcoming', 'thisMonth', 'nextMonth'] as const;
@@ -22,8 +28,20 @@ export interface DateRule {
   to: string;
 }
 
-/** The picked values, or a rule for dates. */
-export type Filter = string[] | DateRule;
+/** From one amount to another, as they were typed. Either can be left empty. */
+export interface RangeRule {
+  rule: 'range';
+  from: string;
+  to: string;
+}
+/** What was typed as a number, also with a comma. */
+function amountOf(typed: string): number | undefined {
+  const amount = Number(typed.trim().replace(',', '.'));
+  return typed.trim() && Number.isFinite(amount) ? amount : undefined;
+}
+
+/** The picked values, or a rule for dates or amounts. */
+export type Filter = string[] | DateRule | RangeRule;
 export type Filters = Record<string, Filter | undefined>;
 
 export interface Level {
@@ -51,8 +69,14 @@ export function counts(filter: Filter | undefined): filter is Filter {
   if (!filter) return false;
   if (Array.isArray(filter)) return true;
   const { rule, from, to } = filter;
+  if (rule === 'range') return amountOf(from) !== undefined || amountOf(to) !== undefined;
   if (rule === 'between') return Boolean(from && to);
   return ['on', 'before', 'after'].includes(rule) ? Boolean(from) : true;
+}
+
+function fitsRange({ from, to }: RangeRule, amount: number): boolean {
+  const ends = [amountOf(from) ?? -Infinity, amountOf(to) ?? Infinity];
+  return amount >= Math.min(...ends) && amount <= Math.max(...ends);
 }
 
 function monthAfter(day: string): string {
@@ -81,9 +105,10 @@ function fitsRule({ rule, from, to }: DateRule, day: string, today: string): boo
   }
 }
 
-const fits = <Row>(row: Row, { key, values }: Column<Row>, filters: Filters, today: string) => {
+const fits = <Row>(row: Row, { key, values, amount }: Column<Row>, filters: Filters, today: string) => {
   const filter = filters[key];
   if (!counts(filter)) return true;
+  if (!Array.isArray(filter) && filter.rule === 'range') return !amount || fitsRange(filter, amount.of(row));
   return values(row).some((value) =>
     Array.isArray(filter) ? filter.includes(value) : fitsRule(filter, value, today),
   );
@@ -119,7 +144,7 @@ export function see<Row>(
   const offer = (column: Column<Row>, now: Filters): string[] => {
     const left = found.filter((row) => columns.every((one) => one === column || fits(row, one, now, today)));
     const label = column.label ?? ((value: string) => value);
-    return [...new Set(left.flatMap(column.values))].sort(
+    return [...new Set([...(column.always ?? []), ...left.flatMap(column.values)])].sort(
       (a, b) => Number(a === column.none) - Number(b === column.none) || compare(label(a), label(b)),
     );
   };
@@ -178,6 +203,27 @@ export function clicked(levels: Level[], key: string, { more = false, stale = fa
       : levels.map((level) => (level.key === key ? flipped(level) : level));
   }
   return [at === 0 && levels.length === 1 ? flipped(levels[0]!) : { key, down: false }];
+}
+
+interface Selecting {
+  /** Everything that is shown, in order. */
+  shown: string[];
+  chosen: readonly string[];
+  ctrl: boolean;
+  /** Shift was held: everything from the one clicked before this. */
+  since?: string;
+}
+
+/** What is chosen in the list after a row was clicked. */
+export function select(id: string, { shown, chosen, ctrl, since }: Selecting): string[] {
+  const from = since === undefined ? -1 : shown.indexOf(since);
+  if (from >= 0) {
+    const to = shown.indexOf(id);
+    const run = shown.slice(Math.min(from, to), Math.max(from, to) + 1);
+    return ctrl ? [...new Set([...chosen, ...run])] : run;
+  }
+  if (!ctrl) return [id];
+  return chosen.includes(id) ? chosen.filter((one) => one !== id) : [...chosen, id];
 }
 
 interface Picking {

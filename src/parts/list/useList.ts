@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { type Asked, type Column, type Filter, type Level, clicked, dayOf, inOrder, see, sorted } from './look';
+import { type Asked, type Column, type Filter, type Filters, type Level, clicked, dayOf, inOrder, see, sorted } from './look';
 
 /** What is searched, filtered and ordered in one list, and what it shows. */
 export function useList<Row>(
@@ -8,8 +8,9 @@ export function useList<Row>(
   columns: readonly Column<Row>[],
   idOf: (row: Row) => string,
   start: Level[],
+  startFilters: Filters = {},
 ) {
-  const [asked, setAsked] = useState<Asked>({ search: '', filters: {}, levels: start });
+  const [asked, setAsked] = useState<Asked>({ search: '', filters: startFilters, levels: start });
   const [today] = useState(() => dayOf(Date.now()));
   const { levels, search, filters } = asked;
   const seen = useMemo(() => see(all, columns, { search, filters }, today), [all, columns, search, filters, today]);
@@ -37,12 +38,14 @@ export function useList<Row>(
     filters: seen.filters,
     offered: seen.offered,
     narrowed: seen.narrowed,
+    /** Something is searched, filtered or ordered in another way than at the start. */
+    changed: seen.narrowed || JSON.stringify(levels) !== JSON.stringify(start),
     /** A picked value that no longer fits is dropped for good, and does not come back with the next search. */
     setSearch: (text: string) =>
       setAsked({ ...asked, search: text, filters: see(all, columns, { search: text, filters: seen.filters }, today).filters }),
     setFilter: (key: string, filter: Filter | undefined) =>
       setAsked({ ...asked, filters: { ...seen.filters, [key]: filter } }),
     sortBy: (key: string, more: boolean) => setAsked({ ...asked, levels: clicked(levels, key, { more, stale }) }),
-    reset: () => setAsked({ ...asked, search: '', filters: {} }),
+    reset: () => setAsked({ search: '', filters: {}, levels: start }),
   };
 }

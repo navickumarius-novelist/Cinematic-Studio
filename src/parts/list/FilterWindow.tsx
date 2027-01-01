@@ -72,7 +72,7 @@ function linesOfDays(days: string[], unfolded: readonly string[]): Line[] {
 
 /** The values of one column with tick boxes. */
 export function FilterWindow<Row>({ column, button, offered, filter, onFilter, onClose }: FilterWindowProps<Row>) {
-  const { name, dates = false, label = (value: string) => value } = column;
+  const { name, dates = false, amount, label = (value: string) => value } = column;
   const box = useRef<HTMLDivElement>(null);
   const touch = useTouch();
   const [search, setSearch] = useState('');
@@ -107,7 +107,9 @@ export function FilterWindow<Row>({ column, button, offered, filter, onFilter, o
     };
   }, [button]);
 
-  const rule = filter && !Array.isArray(filter) ? filter : undefined;
+  const rule = filter && !Array.isArray(filter) && filter.rule !== 'range' ? filter : undefined;
+  const typed = filter && !Array.isArray(filter) && filter.rule === 'range' ? filter : undefined;
+  const range = typed ?? { rule: 'range' as const, from: '', to: '' };
   const picked = Array.isArray(filter) ? filter : offered;
   const wanted = search.trim().toLowerCase();
   const shown = dates ? offered : offered.filter((value) => label(value).toLowerCase().includes(wanted));
@@ -139,7 +141,31 @@ export function FilterWindow<Row>({ column, button, offered, filter, onFilter, o
   return (
     <div ref={box} className={css.window} role="dialog" aria-label={`Filter ${name.toLowerCase()}`} style={place}>
       <div className={css.top}>
-        {dates ? (
+        {amount ? (
+          <>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label={`From, in ${amount.unit}`}
+              placeholder="From"
+              autoComplete="off"
+              autoFocus={!touch}
+              value={range.from}
+              onChange={({ target }) => onFilter({ ...range, from: target.value })}
+            />
+            –
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label={`To, in ${amount.unit}`}
+              placeholder="To"
+              autoComplete="off"
+              value={range.to}
+              onChange={({ target }) => onFilter({ ...range, to: target.value })}
+            />
+            {amount.unit}
+          </>
+        ) : dates ? (
           <select
             aria-label="How to choose dates"
             autoFocus={!touch}
@@ -169,7 +195,7 @@ export function FilterWindow<Row>({ column, button, offered, filter, onFilter, o
             onChange={({ target }) => setSearch(target.value)}
           />
         )}
-        {!rule && (
+        {!rule && !amount && (
           <button
             type="button"
             className={css.several}
@@ -201,7 +227,7 @@ export function FilterWindow<Row>({ column, button, offered, filter, onFilter, o
           )}
         </div>
       )}
-      {!rule && (
+      {!rule && !amount && (
         <div className={css.values}>
           {[...(withAll ? [all] : []), ...lines].map((line) => {
             const { id, values, depth, folds } = line;
