@@ -305,7 +305,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
                 onLabel:
                   entry.kind === 'line'
                     ? () => ask({ about: 'speaker', at })
-                    : entry.kind === 'music' && musicBefore(at)
+                    : entry.kind === 'music'
                       ? () => ask({ about: 'music', at })
                       : undefined,
               })}
@@ -348,7 +348,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
       {question?.about === 'music' && (
         <MusicWindow
           continues={goesOn(entries[question.at])}
-          earlier={wordsOf(musicBefore(question.at))}
+          earlier={musicBefore(question.at) && wordsOf(musicBefore(question.at))}
           onPick={(continues) => changeMusic(question.at, continues)}
           onClose={() => setAsked(undefined)}
         />
@@ -384,7 +384,7 @@ function tappedLetter({ clientX, clientY, target }: MouseEvent): number | undefi
   return place && words?.contains(place.offsetNode) ? place.offset : undefined;
 }
 
-const names = { music: 'Music', ambience: 'Ambience', effect: 'Effect', pause: 'No speech' };
+const names = { music: 'Music, new', ambience: 'Ambience', effect: 'Effect', pause: 'No speech' };
 
 const hints: Record<Entry['kind'], string> = {
   chapter: 'Chapter title',
