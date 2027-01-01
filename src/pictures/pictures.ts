@@ -1,0 +1,77 @@
+import { type KeyedShot, complete, keyed } from '../data/belonging';
+import { type Cinematic, type Picture, type Shot, isNotMade } from '../data/cinematic';
+
+/** The rules of pictures. Each that changes something takes a cinematic and gives the changed one. */
+
+/** The picture of a shot. */
+export const pictureOf = (pictures: readonly Picture[] | undefined, { picture }: Pick<Shot, 'picture'>) =>
+  picture === undefined ? undefined : pictures?.find(({ id }) => id === picture);
+
+/** Whether a shot still waits for its picture. Those of the sample are drawn. */
+export const isEmpty = (pictures: readonly Picture[] | undefined, shot: Shot) =>
+  isNotMade(shot.palette) && !pictureOf(pictures, shot);
+
+/** The shots that show a picture, in order. */
+export const shotsWith = (shots: readonly Shot[], id: string): KeyedShot[] =>
+  keyed(shots).filter(({ picture }) => picture === id);
+
+/** Puts a picture into a shot instead of the one it has, or takes that one out. */
+export function putInShot(original: Cinematic, key: string, id: string | undefined): Cinematic {
+  const cinematic = complete(original);
+  const shots = cinematic.shots.map((shot) => {
+    if (shot.key !== key) return shot;
+    const changed = { ...shot, picture: id };
+    if (id === undefined) delete changed.picture;
+    return changed;
+  });
+  return { ...cinematic, shots };
+}
+
+export interface Goal {
+  /** The `key` of the shot that a new picture is for. */
+  shot?: string;
+  /** The `id` of the picture that it takes the place of. */
+  replaces?: string;
+}
+
+/**
+ * Brings in a picture that was just stored. When the shot or the picture it was meant for is gone
+ * by then, it is only added.
+ */
+export function bringIn(cinematic: Cinematic, added: Picture, { shot, replaces }: Goal): Cinematic {
+  const { pictures = [] } = cinematic;
+  if (replaces !== undefined && pictures.some(({ id }) => id === replaces)) {
+    // The old prompt did not make this one.
+    return { ...cinematic, pictures: pictures.map((one) => (one.id === replaces ? { ...added, id: replaces } : one)) };
+  }
+  const result = { ...cinematic, pictures: [...pictures, added] };
+  return shot === undefined ? result : putInShot(result, shot, added.id);
+}
+
+/** Removes a picture, also from the shots that show it. */
+export function removePicture(original: Cinematic, id: string): Cinematic {
+  const cinematic = shotsWith(original.shots, id).reduce(
+    (now, { key }) => putInShot(now, key, undefined),
+    original,
+  );
+  return { ...cinematic, pictures: cinematic.pictures?.filter((one) => one.id !== id) };
+}
+
+/** Long enough for any prompt, so that what is pasted is not cut. */
+export const MAX_PROMPT = 10_000;
+
+export const setPrompt = (cinematic: Cinematic, id: string, prompt: string): Cinematic => ({
+  ...cinematic,
+  pictures: cinematic.pictures?.map((one) => {
+    if (one.id !== id) return one;
+    const changed: Picture = { ...one, prompt };
+    if (!prompt) delete changed.prompt;
+    return changed;
+  }),
+});
+
+/** The next shot without a picture after this moment, or else the first one. */
+export function nextEmpty({ shots, pictures }: Cinematic, time: number): Shot | undefined {
+  const empty = shots.filter((shot) => isEmpty(pictures, shot));
+  return empty.find(({ start }) => start > time) ?? empty[0];
+}

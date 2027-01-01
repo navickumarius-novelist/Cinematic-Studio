@@ -15,8 +15,8 @@ interface State {
 
 const rowAt = (cinematic: Cinematic, at: number) => {
   const entry = listEntries(toScript(cinematic))[at];
-  // Neither the time nor the names of shots say that it is another row.
-  const aside = { start: 0, duration: 0, key: undefined, shot: undefined, offset: undefined };
+  // Neither the time, nor the names of shots, nor another picture say that it is another row.
+  const aside = { start: 0, duration: 0, key: undefined, shot: undefined, offset: undefined, picture: undefined };
   return entry && JSON.stringify([entry.kind, { ...entry.item, ...aside }]);
 };
 
