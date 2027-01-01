@@ -56,7 +56,7 @@ export interface Placed extends View {
 
 /**
  * Where a carried row lands when it is let go: the place it goes below, or for a picture the place
- * of the picture it takes. `rows` stand where they did before; `now` is where the carried one is.
+ * it takes, which is that of another picture or of a row between it and the next one. `rows` stand where they did before; `now` is where the carried one is.
  * It passes another one when its edge reaches the middle of that. Undefined where nothing would change.
  */
 export function dropPlace(rows: readonly Placed[], at: number, now: View): number | undefined {
@@ -65,7 +65,17 @@ export function dropPlace(rows: readonly Placed[], at: number, now: View): numbe
   if (rows[carried]?.kind === 'picture') {
     const pictures = rows.filter(({ kind }) => kind === 'picture');
     const up = pictures.find((other) => other.at < at && middle(other) > now.top);
-    return (up ?? pictures.findLast((other) => other.at > at && middle(other) <= now.bottom))?.at;
+    const other = up ?? pictures.findLast((one) => one.at > at && middle(one) <= now.bottom);
+    if (other) return other.at;
+    // A chapter begins with its picture, so that one only changes places with other pictures.
+    if (carried === 0 || rows[carried - 1]!.kind === 'chapter') return undefined;
+    const ends = ({ kind }: Placed) => kind === 'picture' || kind === 'chapter';
+    const next = rows.findIndex((row, index) => index > carried && ends(row));
+    const above = rows.slice(rows.slice(0, carried).findLastIndex(ends) + 1, carried);
+    const below = rows.slice(carried + 1, next < 0 ? undefined : next);
+    return (
+      above.find((row) => middle(row) > now.top) ?? below.findLast((row) => middle(row) <= now.bottom)
+    )?.at;
   }
   const passed = (row: Placed) => row.at !== at && middle(row) <= (row.at < at ? now.top : now.bottom);
   let above = Math.max(0, rows.findLastIndex(passed));
@@ -88,7 +98,10 @@ export function makeWay(rows: readonly Placed[], at: number, onto: number | unde
   const target = rows.findIndex((row) => row.at === onto);
   if (carried < 0 || target < 0) return rows.map(() => 0);
 
-  if (rows[carried]!.kind === 'picture') {
+  if (rows[carried]!.kind === 'picture' && rows[target]!.kind !== 'picture') {
+    order.splice(carried, 1);
+    order.splice(target, 0, carried);
+  } else if (rows[carried]!.kind === 'picture') {
     // Only the pictures change places among themselves.
     const slots = order.filter((index) => rows[index]!.kind === 'picture');
     const pictures = slots.filter((index) => index !== carried);

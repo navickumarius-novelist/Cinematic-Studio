@@ -55,15 +55,21 @@ export function ScriptWindow(props: ScriptWindowProps) {
         <div className={css.top}>
           <h2>Script</h2>
           {editable && (
-            <button type="button" className={css.action} title="Ctrl+Z" disabled={!onUndo} onClick={onUndo}>
+            <button type="button" className={css.action}
+              aria-label="Undo"
+              title="Undo (Ctrl+Z)"
+              disabled={!onUndo}
+              onClick={onUndo}
+            >
               <Icon name="undo" />
-              Undo
             </button>
           )}
           {editable && rows.entries.length > 0 && (
             <button
               type="button"
               className={css.edit}
+              aria-label="Edit"
+              title="Edit"
               aria-pressed={changing}
               onClick={() => {
                 rows.choose(undefined);
@@ -71,7 +77,6 @@ export function ScriptWindow(props: ScriptWindowProps) {
               }}
             >
               <Icon name={changing ? 'check' : 'edit'} />
-              Edit
             </button>
           )}
           {rows.entries.length > 0 && (

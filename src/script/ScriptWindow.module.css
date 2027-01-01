@@ -73,11 +73,10 @@
 
 /* Mint while it is on, as on the phone. */
 .edit {
+  width: 32px;
   height: 28px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
+  display: grid;
+  place-items: center;
   border: var(--hairline) solid var(--ink);
 }
 

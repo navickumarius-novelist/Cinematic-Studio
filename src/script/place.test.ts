@@ -93,8 +93,19 @@ describe('carrying a row', () => {
   it('takes the place of another picture with a picture', () => {
     expect(carry(1, 254)).toBeUndefined();
     expect(carry(1, 255)).toBe(4);
-    expect(carry(4, -200)).toBeUndefined();
     expect(carry(4, -260)).toBe(1);
+  });
+
+  it('passes the rows next to it with a picture, but not with the first one of a chapter', () => {
+    expect(carry(4, 54)).toBeUndefined();
+    expect(carry(4, 55)).toBe(5);
+    expect(carry(4, -55)).toBeUndefined();
+    expect(carry(4, -56)).toBe(3);
+    expect(carry(4, -200)).toBe(2);
+    expect(carry(1, 200)).toBeUndefined();
+    expect(makeWay(rows, 4, 5)).toEqual([0, 0, 0, 0, 100, -100]);
+    // Two pictures stand closer together than a picture and a line.
+    expect(makeWay(rows, 4, 2)).toEqual([0, 0, 90, 90, -210, -10]);
   });
 
   it('makes way by the space it takes', () => {

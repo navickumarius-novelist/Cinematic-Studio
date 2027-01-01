@@ -51,9 +51,15 @@ export function Header({ item, safe, overlaps, onUndo, onDetails }: HeaderProps)
         </span>
       )}
       {!item.sample && (
-        <button type="button" className={css.action} title="Ctrl+Z" disabled={!onUndo} onClick={onUndo}>
+        <button
+          type="button"
+          className={css.action}
+          aria-label="Undo"
+          title="Undo (Ctrl+Z)"
+          disabled={!onUndo}
+          onClick={onUndo}
+        >
           <Icon name="undo" />
-          Undo
         </button>
       )}
       <button type="button" className={css.action} {...notBuilt}>

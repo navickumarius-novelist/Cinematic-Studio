@@ -380,7 +380,26 @@ describe('moving a picture', () => {
   it('takes the place of the picture whose words it is dropped on', () => {
     const { cinematic } = done(moveTo(before, find(before, '[Sea]'), find(before, 'Three')));
     expect(cinematic.shots.at(-1)?.description).toBe('Sea');
-    expect(moveTo(before, find(before, '[Sea]'), find(before, 'One'))).toBeUndefined();
+  });
+
+  it('passes the rows right below and above it, one or several', () => {
+    const shots = write('[Sea]', 'One', '[Lamp]', '=Wind', '!Knock', 'Two');
+    const down = done(moveTo(shots, find(shots, '[Lamp]'), find(shots, '=Wind')));
+    expect(script(down.cinematic)).toEqual(['# ', '[]', '[Sea]', 'One', '=Wind', '[Lamp]', '!Knock', 'Two']);
+    expect(label(entries(down.cinematic)[down.at]!)).toBe('[Lamp]');
+    expectSound(down.cinematic);
+    const end = done(moveTo(shots, find(shots, '[Lamp]'), find(shots, 'Two')));
+    expect(script(end.cinematic)).toEqual(['# ', '[]', '[Sea]', 'One', '=Wind', '!Knock', 'Two', '[Lamp]']);
+    expectSound(end.cinematic);
+    const up = done(moveTo(end.cinematic, end.at, find(end.cinematic, 'One')));
+    expect(script(up.cinematic)).toEqual(['# ', '[]', '[Sea]', '[Lamp]', 'One', '=Wind', '!Knock', 'Two']);
+    expectSound(up.cinematic);
+  });
+
+  it('stays at the beginning of its chapter', () => {
+    const two = write('One', '# Next', 'Two');
+    expect(moveTo(two, 1, find(two, 'One'))).toBeUndefined();
+    expect(moveTo(two, find(two, '# Next') + 1, find(two, 'Two'))).toBeUndefined();
   });
 });
 
@@ -445,7 +464,14 @@ describe('any edits one after another', () => {
         const next = moveTo(now, at, below);
         if (!next) continue;
         const after = script(next.cinematic);
-        if (kind === 'picture') {
+        const passed = entries(now).slice(Math.min(at, below), Math.max(at, below) + 1);
+        const near = passed.every((row, index) => row.kind !== 'chapter' && (row.kind !== 'picture' || index === (at < below ? 0 : passed.length - 1)));
+        if (kind === 'picture' && near) {
+          const moved = [...before];
+          moved.splice(below, 0, ...moved.splice(at, 1));
+          expect(after).toEqual(moved);
+          expect(next.at).toBe(below);
+        } else if (kind === 'picture') {
           const others = (all: Cinematic) => {
             const { shots, ...rest } = unnamed(all);
             return [rest, shots.map(({ start }) => start)];

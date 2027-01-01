@@ -298,13 +298,17 @@ export const add = (cinematic: Cinematic, at: number, kind: Addable) =>
     return { kind: 'row', part, row };
   });
 
-/** Moves a row to right below another one, wherever that stands. A picture takes the place of the picture there. */
+/** Moves a row to right below another one, wherever that stands. A picture takes the place of what stands there. */
 export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
   edit(cinematic, at, (board, target, targets) => {
     const there = targets[below];
     if (!there || target.kind === 'chapter') return undefined;
     const { part } = target;
-    if (target.kind === 'picture') return movePicture(board, part, there.part);
+    if (target.kind === 'picture') {
+      return there.kind === 'row'
+        ? passRows(board, part, there.part, there.part.rows.indexOf(there.row))
+        : movePicture(board, part, there.part);
+    }
 
     const { row } = target;
     const from = part.rows.indexOf(row);
@@ -312,16 +316,37 @@ export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
     // It leaves its own place first.
     if (there.part === part && index > from) index -= 1;
     if (there.part === part && index === from) return undefined;
-    if ('end' in row) {
-      const until = chapterEnd(board, there.part);
-      if (until !== chapterEnd(board, part)) row.end = { part: until };
-    }
-    takeOut(board, part, row);
-    row.over = undefined;
-    insert(board, there.part, index, row);
-    takeOver(board, there.part, row);
+    moveRow(board, part, row, there.part, index);
     return { kind: 'row', part: there.part, row };
   });
+
+function moveRow(board: Board, from: Part, row: BoardRow, to: Part, index: number) {
+  if ('end' in row) {
+    const until = chapterEnd(board, to);
+    if (until !== chapterEnd(board, from)) row.end = { part: until };
+  }
+  takeOut(board, from, row);
+  row.over = undefined;
+  insert(board, to, index, row);
+  takeOver(board, to, row);
+}
+
+/**
+ * A picture passes rows next to it: its own first ones go under the picture before it, or the last
+ * ones of that come under it. It is the same as moving each of those rows past the picture. Further
+ * away it takes the place of the picture there.
+ */
+function passRows(board: Board, part: Part, there: Part, index: number): Target | undefined {
+  const previous = part.chapter ? undefined : board[board.indexOf(part) - 1];
+  if (there === part) {
+    // A chapter begins with its picture, and so does the script.
+    if (!previous) return undefined;
+    for (const row of part.rows.slice(0, index + 1)) moveRow(board, part, row, previous, previous.rows.length);
+  } else if (there === previous) {
+    previous.rows.slice(index).forEach((row, place) => moveRow(board, previous, row, part, place));
+  } else return movePicture(board, part, there);
+  return { kind: 'picture', part };
+}
 
 /** Only the pictures change places. The words and sounds stay as they are, and so does all timing. */
 function movePicture(board: Board, from: Part, to: Part): Target | undefined {
