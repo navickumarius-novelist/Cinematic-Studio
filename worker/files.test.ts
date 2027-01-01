@@ -71,15 +71,19 @@ describe('files', () => {
     expect(await counted()).toEqual([id]);
   });
 
-  it('does not count a file that could not be stored, and takes it later', async () => {
+  it('keeps counting a file whose storing failed, because it may be there, and takes it later', async () => {
     const broken: Bucket = {
       head: () => Promise.resolve(null),
       get: () => Promise.resolve(null),
-      put: () => Promise.reject(new Error('Storage is down')),
+      put: async (...stored) => {
+        await bucket.put(...stored);
+        throw new Error('The answer got lost');
+      },
     };
     await expect(send('PUT', id, png(), { to: broken })).rejects.toThrow();
-    expect(await counted()).toEqual([]);
+    expect(await counted()).toEqual([id]);
     expect((await send('PUT', id, png())).status).toBe(200);
+    expect(await counted()).toEqual([id]);
   });
 
   it('knows only its own names and ways', async () => {

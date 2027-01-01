@@ -52,12 +52,8 @@ async function store(request: Request, files: FileStore, id: string, now: number
   if (claimed === 'other') return answer(409, { error: 'Another file has this name' });
   // Sent again because the answer got lost.
   if (claimed === 'known' && (await files.bucket.head(id))) return answer(200, {});
-  try {
-    await files.bucket.put(id, content, { httpMetadata: { contentType: type } });
-  } catch (error) {
-    await rows(files.db, 'DELETE FROM files WHERE id = ?', id);
-    throw error;
-  }
+  // Stays counted when this fails: it may have been stored all the same, and then it costs room.
+  await files.bucket.put(id, content, { httpMetadata: { contentType: type } });
   return answer(200, {});
 }
 
