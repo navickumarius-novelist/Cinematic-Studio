@@ -93,7 +93,11 @@ export function nameMusic(music: readonly Music[]): Music[] {
     const before = named.at(-1);
     if (!clip.continues || before?.name === clip.name) named.push(clip);
     else if (before) named.push({ ...clip, name: before.name });
-    else named.push({ name: clip.name, start: clip.start, duration: clip.duration });
+    else {
+      const first = { ...clip };
+      delete first.continues;
+      named.push(first);
+    }
   }
   return named;
 }

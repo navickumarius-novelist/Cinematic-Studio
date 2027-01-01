@@ -4,6 +4,7 @@ import {
   type Board,
   type BoardRow,
   type Part,
+  SHORTEST_SOUND,
   type Target,
   chapterEnd,
   newPart,
@@ -39,8 +40,6 @@ const GAP = 0.5;
 const TAIL = 1;
 /** Keeps two things in their order when the earlier one would otherwise be listed second. */
 const STEP = 0.1;
-/** The least that music or ambience plays before another one takes over. */
-const SHORTEST_SOUND = 1;
 
 /** How long the words take to say: a calm voice says about 14 letters a second. */
 export const speakingTime = (text: string): number =>
@@ -72,20 +71,30 @@ function speechEnd({ rows }: Part): number {
 }
 const effectEnd = ({ rows }: Part) => latest(rows.filter(({ kind }) => kind === 'effect').map(endOf));
 
-/** Notes what lies over something else before the change, so that the change does not pull it apart. */
-function noteOverlaps(board: Board, part: Part) {
-  let spokenUntil = carriedInto(board, part);
-  let effectUntil = 0;
-  for (const row of part.rows) {
-    if (isSpeech(row)) {
-      row.over = Math.max(0, spokenUntil - row.start);
-      spokenUntil = Math.max(spokenUntil, endOf(row));
-    } else if (row.kind === 'effect') {
-      row.over = Math.max(0, effectUntil - row.start);
-      effectUntil = endOf(row);
-    }
+/** Goes through all parts, each with what `carriedInto` says of it, without counting anew for each. */
+function eachCarried(board: Board, visit: (part: Part, carried: number) => void) {
+  let carried = 0;
+  for (const part of board) {
+    visit(part, round(Math.max(0, carried)));
+    carried = Math.max(carried, speechEnd(part)) - part.duration;
   }
 }
+
+/** Notes what lies over something else before the change, so that the change does not pull it apart. */
+const noteOverlaps = (board: Board) =>
+  eachCarried(board, (part, carried) => {
+    let spokenUntil = carried;
+    let effectUntil = 0;
+    for (const row of part.rows) {
+      if (isSpeech(row)) {
+        row.over = Math.max(0, spokenUntil - row.start);
+        spokenUntil = Math.max(spokenUntil, endOf(row));
+      } else if (row.kind === 'effect') {
+        row.over = Math.max(0, effectUntil - row.start);
+        effectUntil = endOf(row);
+      }
+    }
+  });
 
 /** Moves rows later where they would overlap, or be listed in another order than they stand in. */
 function straighten(board: Board, part: Part) {
@@ -168,7 +177,7 @@ function edit(
 ): Edited | undefined {
   const { board, targets } = takeApart(cinematic);
   const target = targets[at];
-  for (const part of board) noteOverlaps(board, part);
+  noteOverlaps(board);
   const next = target && change(board, target, targets);
   if (!next) return undefined;
   settleCarried(board);
@@ -176,12 +185,11 @@ function edit(
 }
 
 /** Words that sound on over the next picture may by now reach the first ones there. */
-function settleCarried(board: Board) {
-  for (const part of board) {
+const settleCarried = (board: Board) =>
+  eachCarried(board, (part, carried) => {
     const first = part.rows.find(isSpeech);
-    if (first && first.start < carriedInto(board, part) - (first.over ?? 0) - SLACK) adapt(board, part, () => undefined);
-  }
-}
+    if (first && first.start < carried - (first.over ?? 0) - SLACK) adapt(board, part, () => undefined);
+  });
 
 /** Changes the words of any row: a line, a cue, a description or a chapter's title. */
 export const setText = (cinematic: Cinematic, at: number, text: string) =>
@@ -458,7 +466,7 @@ export function writePictures(
   first = false,
 ): Cinematic | undefined {
   const { board } = takeApart(cinematic);
-  for (const part of board) noteOverlaps(board, part);
+  noteOverlaps(board);
   const before = board[place - 1];
   const after = board[place];
   const added = pictures.map(({ chapter, title, note, description, length = SHORTEST_PICTURE }) => {
