@@ -186,7 +186,7 @@ describe('the tools', () => {
     const name = `Story ${id}`;
     const chapters = [{ title: 'Viena', shots: [{ description: 'Ąžuolas.', rows: [{ kind: 'line', text: 'Labas, pasauli!' }] }] }];
     const made = await call('create_cinematic', { name, description: 'Trumpa.', chapters });
-    expect(made.data).toMatchObject({ name, revision: 1, shots: 1, chapters: [{ chapter: 'c1', title: 'Viena', shots: 1 }] });
+    expect(made.data).toMatchObject({ name, revision: 1, chapters: [{ chapter: 'c1', title: 'Viena', shots: ['s1'] }] });
     const { data } = await stored(made.data.cinematic);
     expect(data.lines[0]).toMatchObject({ speaker: 'Narrator', text: 'Labas, pasauli!' });
 
@@ -214,11 +214,14 @@ describe('the tools', () => {
   it('change it, tell what changed, and keep every state before', async () => {
     const first = await call('edit_script', { cinematic: id, revision: 1, change: [{ row: 's1.3', text: 'One.' }] });
     expect(first.data).toMatchObject({ revision: 2 });
-    expect(first.data.changed_chapters.map(({ chapter }: { chapter: string }) => chapter)).toEqual(['c1']);
+    const changed = ({ data }: typeof first) => data.changed_shots.map(({ shot }: { shot: string }) => shot);
+    expect(changed(first)).toEqual(['s1']);
+    expect(first.data.chapters[1].shots).toEqual(['s5', 's6', 's7', 's8', 's9', 's10']);
     const second = await call('edit_shots', { cinematic: id, revision: 2, change_shots: [{ shot: 's5', title: 'Two' }] });
     expect(second.data).toMatchObject({ revision: 3 });
     const third = await call('remove_parts', { cinematic: id, revision: 3, rows: ['s1.3'] });
     expect(third.data).toMatchObject({ revision: 4 });
+    expect([changed(second), changed(third)]).toEqual([['s5'], ['s1']]);
     const before = await kept(id);
     expect(before.map(({ lines }) => lines[0]!.text)).toEqual([sampleCinematic.lines[0]!.text, 'One.', 'One.']);
     expect(before.map(({ shots }) => shots[4]!.title)).toEqual(['Lamp room', 'Lamp room', 'Two']);
@@ -231,6 +234,14 @@ describe('the tools', () => {
     const { data } = await call('edit_script', { cinematic: id, revision: 2, move: [{ row: 's1.3', after: 's1.2' }] });
     expect(data).toMatchObject({ revision: 2, saved: expect.stringContaining('Nothing') });
     expect((await stored(id)).rev).toBe(2);
+  });
+
+  it('tell only about the shots that changed when one gets longer or goes away', async () => {
+    const longer = await call('edit_shots', { cinematic: id, revision: 1, change_shots: [{ shot: 's2', length: 20 }] });
+    expect(longer.data.changed_shots).toHaveLength(1);
+    const fewer = await call('remove_parts', { cinematic: id, revision: 2, shots: ['s2'] });
+    expect(fewer.data.changed_shots).toEqual([]);
+    expect(fewer.data.chapters[0].shots).toEqual(['s1', 's3', 's4']);
   });
 
   it('save nothing when nothing changes', async () => {

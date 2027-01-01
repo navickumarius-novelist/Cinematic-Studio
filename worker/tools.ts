@@ -15,6 +15,7 @@ import { Refused, type Shape, checkShape, fields } from '../src/story/shape';
 import {
   type Story,
   type ToldChapter,
+  briefly,
   chapterTitle,
   chaptersShape,
   fromStory,
@@ -46,9 +47,11 @@ export const instructions = `Cinematic Studio keeps cinematics: stories told wit
 
 A cinematic has chapters. A chapter has shots, and each shot is one picture. Under a shot stand the rows of the script, in order: spoken lines, pauses, music, ambience and effects. The studio works out all timing from the words.
 
-To write a new story, send all of it with create_cinematic in one call. To change one, call read_cinematic first, then send the "revision" you read with the change, and put as many changes as you can into one call. Every change answers with the new revision, which the next change needs.
+To write a new story, send all of it with create_cinematic in one call. To change one, call read_cinematic first, then send the "revision" you read with the change, and put as many changes as you can into one call. Every change answers with the new revision, which the next change needs, the shots of each chapter in order, and in full only the shots that changed. There is no need to read again after it.
 
-Things are called by names such as "c2" (chapter), "s5" (shot) and "s5.3" (row). A shot keeps its name when it moves. Chapters and rows are counted again after each change, so use the names from the latest answer.
+Things are called by names such as "c2" (chapter), "s5" (shot) and "s5.3" (row). A shot keeps its name when it moves. Chapters and the rows under a shot are counted again after each change. Under a shot that is not in the answer, the rows kept their names.
+
+Music and ambience belong to the shot they stand under, like everything else there. Music that continues goes on from whatever music comes before it.
 
 Write story text in the language the person is using for the story.`;
 
@@ -93,8 +96,15 @@ async function find(db: Database, id: string): Promise<Stored> {
   return stored;
 }
 
-const countShots = (chapters: readonly ToldChapter[]) =>
-  chapters.map(({ chapter, title, shots }) => ({ chapter, title, shots: shots.length }));
+/** Which shots each chapter has, in order, and nothing of what is in them. */
+const outline = (chapters: readonly ToldChapter[]) =>
+  chapters.map(({ chapter, title, shots }) => ({ chapter, title, shots: shots.map(({ shot }) => shot) }));
+
+/** What is said about each shot, without its number: that follows from the order, which `outline` tells. */
+const shotsOf = (cinematic: Cinematic) =>
+  toStory(withRefs(cinematic)).flatMap(({ shots }) =>
+    shots.map((told) => ({ told, said: JSON.stringify({ ...told, number: undefined }) })),
+  );
 
 const facts = ({ id, rev, data }: Stored) => ({
   cinematic: id,
@@ -130,12 +140,12 @@ async function edit(db: Database, { cinematic: id, revision }: Edit, now: number
   if (sameContent(data, withoutRefs(withRefs(stored.data)))) return { ...facts(stored), saved: 'Nothing to save: it already was like this.' };
   const saved = await store(db, id, revision, data, now);
   if (!saved) throw changedMeanwhile();
-  const before = new Set(toStory(withRefs(stored.data)).map((told) => JSON.stringify(told)));
-  const chapters = toStory(withRefs(data));
+  // Only what is different now: the rest the assistant has read already.
+  const before = new Set(shotsOf(stored.data).map(({ said }) => said));
   return {
     ...facts(saved),
-    chapters: countShots(chapters),
-    changed_chapters: chapters.filter((told) => !before.has(JSON.stringify(told))),
+    chapters: outline(toStory(withRefs(data))),
+    changed_shots: shotsOf(data).flatMap(({ told, said }) => (before.has(said) ? [] : [told])),
   };
 }
 
@@ -175,7 +185,7 @@ const all: Tool[] = [
       if (only === undefined) return { ...about, chapters };
       const wanted = chapters.find((told) => told.chapter === only);
       if (!wanted) throw new Refused(`There is no chapter "${only}". There are ${chapters.length}, called "c1" and on.`);
-      return { ...about, chapters: countShots(chapters), chapter: wanted };
+      return { ...about, chapters: outline(chapters), chapter: wanted };
     },
   },
   {
@@ -196,14 +206,14 @@ const all: Tool[] = [
       }
       const saved = await store(db, crypto.randomUUID(), 0, data, now);
       if (!saved) throw new Error('A new cinematic was refused');
-      return { ...facts(saved), shots: data.shots.length, chapters: countShots(toStory(withRefs(data))) };
+      return { ...facts(saved), chapters: outline(toStory(withRefs(data))) };
     },
   },
   {
     name: 'edit_script',
     title: 'Edit the script',
     description:
-      'Changes, moves and adds rows of the script: lines, pauses, music, ambience and effects. All names are those of the revision you read, for the whole call. Everything in the call is saved together, or nothing. To remove rows, use remove_parts.',
+      'Changes, moves and adds rows of the script: lines, pauses, music, ambience and effects. Names are those of the revision you read, for the whole call. All of it is saved, or nothing. To remove rows, use remove_parts.',
     inputSchema: edits({
       change: list('Changes rows. Fields left out stay as they are.', fields({ row, ...rowWords }, ['row'])),
       move: list('Moves rows, also under another shot.', fields({ row, after: afterRow }, ['row', 'after'])),
@@ -219,7 +229,7 @@ const all: Tool[] = [
     name: 'edit_shots',
     title: 'Edit shots and chapters',
     description:
-      'Renames, describes, moves and adds shots and chapters, and sets how long a shot is. All names are those of the revision you read, for the whole call. Everything in the call is saved together, or nothing. Lines, pauses and effects move with their shot. Music and ambience keep their time when shots are moved or get another length, so look in the answer where they start by then, and move them with edit_script if they should start elsewhere. A chapter whose last shot is moved out goes away at once, and its name with it. To remove shots or chapters, use remove_parts.',
+      'Renames, describes, moves and adds shots and chapters, and sets how long a shot is. Names are those of the revision you read, for the whole call. All of it is saved, or nothing. The rows under a shot move with it. A chapter whose last shot is moved out goes away at once, and its name with it. To remove shots or chapters, use remove_parts.',
     inputSchema: edits({
       change_chapters: list('Renames chapters.', fields({ chapter, title: chapterTitle }, ['chapter', 'title'])),
       change_shots: list(
@@ -243,12 +253,12 @@ const all: Tool[] = [
       move_chapters: list('Moves chapters with their shots.', fields({ chapter, after: afterChapter }, ['chapter', 'after'])),
       move_shots: list('Moves shots, also into another chapter.', fields({ shot, after: afterShot }, ['shot', 'after'])),
       add_shots: list(
-        'Adds shots. They go to the very end when "after" is left out.',
-        fields({ after: afterShot, shots: shotsShape }, ['shots']),
+        'Adds shots, written as in create_cinematic. They go to the very end when "after" is left out.',
+        fields({ after: afterShot, shots: briefly(shotsShape) }, ['shots']),
       ),
       add_chapters: list(
-        'Adds chapters with their shots. They go to the very end when "after" is left out.',
-        fields({ after: afterChapter, chapters: chaptersShape }, ['chapters']),
+        'Adds chapters with their shots, written as in create_cinematic. They go to the very end when "after" is left out.',
+        fields({ after: afterChapter, chapters: briefly(chaptersShape) }, ['chapters']),
       ),
     }),
     annotations: adds,
@@ -261,7 +271,7 @@ const all: Tool[] = [
     name: 'remove_parts',
     title: 'Remove rows, shots or chapters',
     description:
-      'Removes parts of a story. A shot goes with its lines, pauses and effects; move the ones to keep to another shot first. Of a chapter only the heading goes, and its shots join the chapter before it; to remove the shots as well, name them too. Music and ambience keep their time, also when they stood under a removed shot, so look in the answer where they start by then. The last shot and the only chapter stay. A whole cinematic cannot be deleted.',
+      'Removes parts of a story. A shot goes with the rows under it; move the ones to keep to another shot first. Music and ambience that also play over later shots stay, and start with the next one. Of a chapter only the heading goes, and its shots join the chapter before it; to remove the shots as well, name them too. The last shot and the only chapter stay. A whole cinematic cannot be deleted.',
     inputSchema: edits({
       rows: list('Rows to remove.', row),
       shots: list('Shots to remove.', shot),
