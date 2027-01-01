@@ -19,6 +19,7 @@ export const refusals = {
   otherType: 'is not a picture. Use JPG, PNG or WebP.',
   damaged: 'cannot be opened. It may be damaged.',
   already: 'is already in Pictures.',
+  arriving: 'is on its way already.',
   full: 'did not fit. The room for pictures and sound is full.',
 };
 
@@ -73,9 +74,12 @@ export async function isSame(a: Blob, b: Blob): Promise<boolean> {
   return one!.every((byte, index) => byte === other![index]);
 }
 
+/** Reading only spares an upload, so it is not waited for long. In milliseconds. */
+const READ_TIMEOUT = 60 * 1000;
+
 /** A stored file. */
 export async function read(id: string): Promise<Blob> {
-  const answer = await fetch(fileAddress(id));
+  const answer = await fetch(fileAddress(id), { signal: AbortSignal.timeout(READ_TIMEOUT) });
   if (!answer.ok) throw new Error(`Reading a picture: ${answer.status}`);
   return answer.blob();
 }

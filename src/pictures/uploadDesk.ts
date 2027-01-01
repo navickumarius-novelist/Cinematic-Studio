@@ -27,8 +27,25 @@ interface Job {
   /** Made once, so that trying again sends the same. */
   small?: Blob;
   measured: boolean;
+  /** It was looked for among everything that is stored. */
+  compared?: boolean;
   /** The same file is stored already, so it is not sent. */
   stored?: boolean;
+}
+
+/** The same file, where it is stored already. */
+interface Twin {
+  picture: Picture;
+  /** In this cinematic, and not in another one. */
+  here: boolean;
+}
+
+/** One that is being uploaded right now. */
+interface Running {
+  id: string;
+  file: File;
+  /** Gives the picture once it is in its cinematic, or nothing when it did not get there. */
+  landed: Promise<Picture | undefined>;
 }
 
 /** What is on its way into one cinematic. */
@@ -57,6 +74,7 @@ const TRIES = 20;
 export class UploadDesk {
   private readonly arriving = new Map<string, Arriving>();
   private readonly jobs = new Map<string, Job>();
+  private readonly running = new Set<Running>();
   private readonly opened = new Map<string, Opened>();
   private readonly listeners = new Set<() => void>();
 
@@ -101,9 +119,11 @@ export class UploadDesk {
         this.refuse(id, file.name, why);
         continue;
       }
-      // Chosen twice at once, or again before the first has landed.
-      if (goal.shot === undefined && goal.replaces === undefined && (await this.isOnItsWay(id, file))) {
-        this.refuse(id, file.name, refusals.already);
+      // Chosen twice at once, or again before the first has landed or after it failed.
+      const first = goal.shot === undefined && goal.replaces === undefined && (await this.sameOnItsWay(id, file));
+      if (first) {
+        if (first.failed) this.retry(id, first.id);
+        else this.refuse(id, file.name, refusals.arriving);
         continue;
       }
       const data = this.dataOf(id);
@@ -125,13 +145,13 @@ export class UploadDesk {
           })),
         ],
       }));
-      void inTurn(() => this.run(id, added.id));
+      this.start(id, added.id);
     }
   }
 
   retry(id: string, key: string) {
     this.update(id, key, { failed: false, progress: 0 });
-    void inTurn(() => this.run(id, key));
+    this.start(id, key);
   }
 
   /** Gives up on one that did not upload, or is done with one that did. */
@@ -148,12 +168,26 @@ export class UploadDesk {
     this.change(id, () => ({ refused: [] }));
   }
 
-  private async isOnItsWay(id: string, file: File) {
+  private start(id: string, key: string) {
+    void inTurn(async () => {
+      const file = this.jobs.get(key)?.file;
+      if (!file) return;
+      // Only those that began before this one, so that no two can wait for each other.
+      const before = [...this.running];
+      const now: Running = { id, file, landed: this.run(id, key, before) };
+      this.running.add(now);
+      await now.landed;
+      this.running.delete(now);
+    });
+  }
+
+  private async sameOnItsWay(id: string, file: File): Promise<Upload | undefined> {
     for (const { id: key } of this.of(id).uploads) {
       const other = this.jobs.get(key)?.file;
-      if (other && (await isSame(file, other).catch(() => false))) return true;
+      // Asked for again, because it can have landed or failed meanwhile.
+      if (other && (await isSame(file, other).catch(() => false))) return this.find(id, key);
     }
-    return false;
+    return undefined;
   }
 
   private find = (id: string, key: string) => this.of(id).uploads.find((one) => one.id === key);
@@ -177,20 +211,20 @@ export class UploadDesk {
     this.change(id, ({ refused }) => ({ refused: [...refused, { name, why }] }));
   }
 
-  private async run(id: string, key: string) {
+  private async run(id: string, key: string, before: readonly Running[]): Promise<Picture | undefined> {
     const job = this.jobs.get(key);
-    if (!job) return;
+    if (!job) return undefined;
     const { file, picture } = job;
     try {
-      if (!job.measured) {
-        const twin = await this.twinOf(id, file);
+      if (!job.compared) {
+        const twin = (await this.twinAmong(before, id, file)) ?? (await this.twinOf(id, job));
         if (twin) {
-          const { shot, replaces } = this.find(id, key) ?? {};
-          if (twin.here && shot === undefined && (replaces === undefined || replaces === twin.picture.id)) {
-            throw new Refused(refusals.already);
-          }
+          if (twin.here && this.changesNothing(id, key, twin.picture.id)) throw new Refused(refusals.already);
           const { file: same, small, width, height } = twin.picture;
+          // It may have been measured before, when it could not be compared.
+          delete picture.small;
           Object.assign(picture, { file: same, width, height }, small && { small });
+          job.compared = true;
           job.stored = true;
           job.measured = true;
         }
@@ -206,16 +240,18 @@ export class UploadDesk {
         }
       }
       const { small } = job;
-      const before = small?.size ?? 0;
-      const sent = (bytes: number) => this.update(id, key, { progress: bytes / (before + file.size) });
+      const smallSize = small?.size ?? 0;
+      const sent = (bytes: number) => this.update(id, key, { progress: bytes / (smallSize + file.size) });
       if (!job.stored) {
         if (small && picture.small) await this.ways.send(picture.small, small, sent);
-        await this.ways.send(picture.file, file, (bytes) => sent(before + bytes));
+        await this.ways.send(picture.file, file, (bytes) => sent(smallSize + bytes));
       }
-      if (!(await this.land(id, key, { ...picture, addedAt: Date.now() }))) {
+      const landing = { ...picture, addedAt: Date.now() };
+      if (!(await this.land(id, key, landing))) {
         throw new Error('The cinematic kept changing');
       }
       this.discard(id, key);
+      return landing;
     } catch (error) {
       if (error instanceof Refused) {
         this.refuse(id, picture.name, error.message);
@@ -223,14 +259,34 @@ export class UploadDesk {
       } else {
         this.update(id, key, { failed: true });
       }
+      return undefined;
     }
+  }
+
+  /** Whether a picture that is here already is also where this upload should put it. */
+  private changesNothing(id: string, key: string, picture: string) {
+    const { shot, replaces } = this.find(id, key) ?? {};
+    if (replaces !== undefined) return replaces === picture;
+    return shot === undefined || keyed(this.dataOf(id)?.shots ?? []).find((one) => one.key === shot)?.picture === picture;
+  }
+
+  /** The same file among those that began to upload before this one. Waits until it is there. */
+  private async twinAmong(before: readonly Running[], id: string, file: File): Promise<Twin | undefined> {
+    for (const one of before) {
+      if (!(await isSame(file, one.file).catch(() => false))) continue;
+      const picture = await one.landed;
+      if (picture) return { picture, here: one.id === id };
+    }
+    return undefined;
   }
 
   /**
    * The same file, where it is stored already: in this cinematic, or else in another one. Two files
    * of exactly the same size are hardly ever different, so hardly any is read for nothing.
    */
-  private async twinOf(id: string, file: File): Promise<{ picture: Picture; here: boolean } | undefined> {
+  private async twinOf(id: string, job: Job): Promise<Twin | undefined> {
+    const { file } = job;
+    let sure = true;
     const others = this.studio.getSnapshot().items.filter((item) => item.id !== id);
     const inside = (data: Cinematic | undefined, here: boolean) =>
       (data?.pictures ?? []).filter(({ size }) => size === file.size).map((picture) => ({ picture, here }));
@@ -241,9 +297,11 @@ export class UploadDesk {
       try {
         if (await isSame(file, await this.ways.read(one.picture.file))) return one;
       } catch {
-        // It cannot be compared, so it counts as another one.
+        // It cannot be compared now, so it counts as another one until it is tried again.
+        sure = false;
       }
     }
+    job.compared = sure;
     return undefined;
   }
 

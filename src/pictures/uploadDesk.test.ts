@@ -18,6 +18,7 @@ let sent: { done: () => void; fail: (error: Error) => void }[];
 /** What is stored, by its name there. */
 let stored: Map<string, Blob>;
 let others: Item[];
+let offline: boolean;
 let desk: UploadDesk;
 beforeEach(() => {
   const made = addShot(newCinematic('Boats', ''), undefined)!;
@@ -26,6 +27,7 @@ beforeEach(() => {
   sent = [];
   stored = new Map();
   others = [];
+  offline = false;
   desk = new UploadDesk(
     {
       getSnapshot: () => ({ items: [{ id: 'a', data } as Item, ...others], loaded: true, now: 0, safe: true }),
@@ -42,7 +44,7 @@ beforeEach(() => {
           stored.set(id, content);
           sent.push({ done, fail });
         }),
-      read: (id) => Promise.resolve(stored.get(id)!),
+      read: (id) => (offline ? Promise.reject(new Error('No connection')) : Promise.resolve(stored.get(id)!)),
     },
   );
 });
@@ -196,9 +198,73 @@ it('uses the stored file of another cinematic', async () => {
 it('takes the same file once when it is chosen twice, and another one of the same size', async () => {
   await desk.upload('a', [file('boat.jpg'), file('copy.jpg', 'boat.jpg'), file('ship.jpg')]);
   await waiting(2);
-  expect(desk.of('a').refused.map(({ name }) => name)).toEqual(['copy.jpg']);
+  expect(desk.of('a').refused).toEqual([{ name: 'copy.jpg', why: 'is on its way already.' }]);
   sent.forEach(({ done }) => done());
   await settled(0);
   await desk.upload('a', [file('mast.jpg')]);
   await waiting(3);
+});
+
+const failed = () => vi.waitFor(() => expect(desk.of('a').uploads[0]?.failed).toBe(true));
+
+it('tries one that failed again when the same file is chosen', async () => {
+  await desk.upload('a', [file('boat.jpg')]);
+  await waiting(1);
+  sent[0]!.fail(new Error('No connection'));
+  await failed();
+  await desk.upload('a', [file('boat.jpg')]);
+  await waiting(2);
+  sent[1]!.done();
+  await settled(0);
+  expect(data.pictures).toHaveLength(1);
+  expect(desk.of('a').refused).toEqual([]);
+});
+
+it('looks for the same file again when it could not be read the first time', async () => {
+  await desk.upload('a', [file('boat.jpg')]);
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  offline = true;
+  await desk.upload('a', [file('copy.jpg', 'boat.jpg')], { shot });
+  await waiting(2);
+  sent[1]!.fail(new Error('No connection'));
+  await failed();
+  offline = false;
+  desk.retry('a', desk.of('a').uploads[0]!.id);
+  await settled(0);
+  expect(shown()).toBe('boat.jpg');
+  expect(data.pictures).toHaveLength(1);
+  expect(sent).toHaveLength(2);
+});
+
+it('waits for the same file that is on its way, and sends it itself when that one fails', async () => {
+  await desk.upload('a', [file('boat.jpg')]);
+  await desk.upload('a', [file('copy.jpg', 'boat.jpg')], { shot });
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  expect(shown()).toBe('boat.jpg');
+  expect(data.pictures).toHaveLength(1);
+  expect(sent).toHaveLength(1);
+
+  await desk.upload('a', [file('ship.jpg')]);
+  await desk.upload('a', [file('other.jpg', 'ship.jpg')], { shot });
+  await waiting(2);
+  sent[1]!.fail(new Error('No connection'));
+  await waiting(3);
+  sent[2]!.done();
+  await settled(1);
+  expect(shown()).toBe('other.jpg');
+});
+
+it('says so when the shot has this picture already', async () => {
+  await desk.upload('a', [file('boat.jpg')], { shot });
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  await desk.upload('a', [file('boat.jpg')], { shot });
+  await settled(0);
+  await vi.waitFor(() => expect(desk.of('a').refused).toHaveLength(1));
+  expect(shown()).toBe('boat.jpg');
 });

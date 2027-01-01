@@ -10,6 +10,11 @@ import { formatSize } from './upload';
 
 const NOT_USED = 'Not used';
 const MB = 1024 * 1024;
+/** As it is shown, so that what reads 3.3 MB is found by 3.3. Smaller files need to be told apart more. */
+const megabytes = (size: number) => {
+  const steps = size < MB ? 100 : 10;
+  return Math.round((size / MB) * steps) / steps;
+};
 const NO_PROMPT = 'No prompt';
 /** The `key` of the column that says which cinematic a picture is in. */
 export const CINEMATIC = 'cinematic';
@@ -152,7 +157,7 @@ export function pictureColumns(cinematic: Cinematic, { open, names }: Shown, now
       width: '76px',
       end: true,
       values: ({ size }) => [formatSize(size)],
-      amount: { unit: 'MB', of: ({ size }) => Math.round((size / MB) * 100) / 100 },
+      amount: { unit: 'MB', of: ({ size }) => megabytes(size) },
       order: ({ size }) => size,
     },
     {

@@ -86,3 +86,16 @@ it('shows a picture of another cinematic once, and takes it into this one', () =
   expect(taken.shots[1]!.picture).toBe(added.id);
   expect(added).not.toHaveProperty('own');
 });
+
+it('filters by the size that is shown', () => {
+  const data = story();
+  const MB = 1024 * 1024;
+  const sizes = [3.34 * MB, 3.36 * MB, 0.26 * MB];
+  data.pictures = data.pictures!.map((one, index) => ({ ...one, size: Math.round(sizes[index]!) }));
+  const all = allPictures({ id: 'boats', data }, []);
+  const by = (from: string, to: string) =>
+    see(all.rows, pictureColumns(data, all, NOW), { search: '', filters: { size: { rule: 'range', from, to } } }, '').rows;
+  expect(by('3.3', '3.3')).toHaveLength(1);
+  expect(by('', '0.26')).toHaveLength(1);
+  expect(by('0.3', '')).toHaveLength(2);
+});

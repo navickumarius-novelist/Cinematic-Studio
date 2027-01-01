@@ -69,9 +69,10 @@ export function List<Row>(props: ListProps<Row>) {
   const [menuAt, setMenuAt] = useState<{ at: { x: number; y: number }; ids: string[] }>();
   const shown = list.rows.map(idOf);
 
-  // What a filter hides is no longer one of several, or it would be removed without being seen.
+  // What a filter hides is no longer chosen, or it could be removed without being seen.
+  // One that was picked for a purpose stays picked.
   useEffect(() => {
-    if (chosen.length < 2) return;
+    if (!several) return;
     const left = chosen.filter((id) => shown.includes(id));
     if (left.length < chosen.length) onChoose(left);
   });
@@ -80,7 +81,7 @@ export function List<Row>(props: ListProps<Row>) {
     const ctrl = several && (event.ctrlKey || event.metaKey);
     const shift = several && event.shiftKey;
     onChoose(select(id, { shown, chosen, ctrl, since: shift ? since : undefined }));
-    if (!shift) setSince(id);
+    if (!shift || since === undefined || !shown.includes(since)) setSince(id);
   };
   const rowProps = (row: Row) => ({
     type: 'button' as const,
