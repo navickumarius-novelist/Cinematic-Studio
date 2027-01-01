@@ -2,17 +2,18 @@ import {
   type Chapter,
   type Cinematic,
   type Line,
-  type Music,
+  type LongSound,
   type Pause,
   type Shot,
   type SoundClip,
-  nameMusic,
+  nameSounds,
 } from '../data/cinematic';
+
+export type LongKind = 'music' | 'ambience';
 
 export type Row =
   | { kind: 'picture'; item: Shot }
-  | { kind: 'music'; item: Music }
-  | { kind: 'ambience'; item: SoundClip }
+  | { kind: LongKind; item: LongSound }
   | { kind: 'effect'; item: SoundClip }
   | { kind: 'pause'; item: Pause }
   | { kind: 'line'; item: Line };
@@ -34,8 +35,8 @@ export function toScript(cinematic: Cinematic): Scene[] {
   const rows: Row[] = [
     ...shots.map((item) => ({ kind: 'picture' as const, item })),
     // A change made by an older version of the app can leave these behind.
-    ...nameMusic(music).map((item) => ({ kind: 'music' as const, item })),
-    ...ambience.map((item) => ({ kind: 'ambience' as const, item })),
+    ...nameSounds(music).map((item) => ({ kind: 'music' as const, item })),
+    ...nameSounds(ambience).map((item) => ({ kind: 'ambience' as const, item })),
     ...effects.map((item) => ({ kind: 'effect' as const, item })),
     ...pauses.map((item) => ({ kind: 'pause' as const, item })),
     ...lines.map((item) => ({ kind: 'line' as const, item })),
@@ -71,5 +72,10 @@ export function wordsOf(entry: Entry): string {
   return kind === 'line' || kind === 'pause' ? item.text : item.name;
 }
 
-/** Whether a row lets the music before it go on. */
-export const goesOn = (entry: Entry | undefined) => entry?.kind === 'music' && entry.item.continues === true;
+/** Whether a row is music or ambience, which play over several pictures and can go on. */
+export const isLong = <T extends { kind: string }>(row: T): row is Extract<T, { kind: LongKind }> =>
+  row.kind === 'music' || row.kind === 'ambience';
+
+/** Whether a row lets the music or ambience before it go on. */
+export const goesOn = (entry: Entry | undefined) =>
+  entry !== undefined && isLong(entry) && entry.item.continues === true;

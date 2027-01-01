@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { isCinematic } from '../data/check';
-import { type Cinematic, type InShot, musicPieces, newCinematic } from '../data/cinematic';
+import { type Cinematic, type InShot, newCinematic, soundPieces } from '../data/cinematic';
 import { sampleCinematic } from '../data/sample';
 import { putTogether, takeApart } from './board';
 import {
@@ -16,7 +16,7 @@ import {
   speakingTime,
   startScript,
 } from './edit';
-import { type Entry, listEntries, toScript } from './script';
+import { type Entry, isLong, listEntries, toScript } from './script';
 
 const entries = (cinematic: Cinematic) => listEntries(toScript(cinematic));
 const label = ({ kind, item }: Entry) => {
@@ -246,69 +246,90 @@ describe('music and what follows it', () => {
   });
 });
 
-describe('music that goes on', () => {
-  const before = write('~Theme', 'One', '# Next', 'Two', '~Other', 'Three');
-  const { cinematic: on, at } = done(setContinues(before, find(before, '~Other'), true));
-  const ends = ({ music }: Cinematic) => music.map(({ start, duration }) => start + duration);
+describe.each([
+  { kind: 'music', sign: '~' },
+  { kind: 'ambience', sign: '=' },
+] as const)('$kind that goes on', ({ kind, sign }) => {
+  const [theme, other] = [`${sign}Theme`, `${sign}Other`];
+  const track = (cinematic: Cinematic) => cinematic[kind];
+  const before = write(theme, 'One', '# Next', 'Two', other, 'Three');
+  const { cinematic: on, at } = done(setContinues(before, find(before, other), true));
+  const ends = (cinematic: Cinematic) => track(cinematic).map(({ start, duration }) => start + duration);
 
   it('is one piece from the first chapter through the second', () => {
     expect(ends(before)[0]).toBeCloseTo(before.chapters[1]!.start);
-    expect(ends(on)[0]).toBeCloseTo(on.music[1]!.start);
-    const [piece, ...others] = musicPieces(on.music);
+    expect(ends(on)[0]).toBeCloseTo(track(on)[1]!.start);
+    const [piece, ...others] = soundPieces(track(on));
     expect(others).toEqual([]);
-    expect(piece).toMatchObject({ name: '~Theme', start: 0 });
+    expect(piece).toMatchObject({ name: theme, start: 0 });
     expect(piece!.duration).toBeCloseTo(on.duration);
     expectSound(on);
   });
 
-  it('takes the name of the music before it, and keeps up with it', () => {
-    expect(on.music[1]!.name).toBe('~Theme');
-    const { cinematic } = done(setText(on, find(on, '~Theme'), 'Renamed'));
-    expect(cinematic.music.map(({ name }) => name)).toEqual(['Renamed', 'Renamed']);
+  it('takes the name of the one before it, and keeps up with it', () => {
+    expect(track(on)[1]!.name).toBe(theme);
+    const { cinematic } = done(setText(on, find(on, theme), 'Renamed'));
+    expect(track(cinematic).map(({ name }) => name)).toEqual(['Renamed', 'Renamed']);
     expect(setText(on, at, 'Its own')).toBeUndefined();
   });
 
-  it('gives way to other music, and the first ends with its own chapter again', () => {
+  it('gives way to another one, and the first ends with its own chapter again', () => {
     const { cinematic } = done(setContinues(on, at, false));
-    expect(cinematic.music[1]).toMatchObject({ name: '' });
-    expect(cinematic.music[1]).not.toHaveProperty('continues');
+    expect(track(cinematic)[1]).toMatchObject({ name: '' });
+    expect(track(cinematic)[1]).not.toHaveProperty('continues');
     expect(ends(cinematic)).toEqual(ends(before));
     expect(ends(remove(on, at)!.cinematic)).toEqual([ends(before)[0]]);
   });
 
   it('starts by itself once nothing is before it', () => {
-    const { cinematic } = remove(on, find(on, '~Theme'))!;
-    expect(cinematic.music).toHaveLength(1);
-    expect(cinematic.music[0]).toMatchObject({ name: '~Theme' });
-    expect(cinematic.music[0]).not.toHaveProperty('continues');
-    expect(setContinues(before, find(before, '~Theme'), true)).toBeUndefined();
+    const { cinematic } = remove(on, find(on, theme))!;
+    expect(track(cinematic)).toHaveLength(1);
+    expect(track(cinematic)[0]).toMatchObject({ name: theme });
+    expect(track(cinematic)[0]).not.toHaveProperty('continues');
+    expect(setContinues(before, find(before, theme), true)).toBeUndefined();
   });
 
-  it('leaves no silence before other music that starts in the middle of it', () => {
-    const long = write('~Theme', 'One', '# Next', 'Two', 'Three', '# Last', 'Four', '~Other');
-    const going = done(setContinues(long, find(long, '~Other'), true)).cinematic;
+  it('leaves no silence before another one that starts in the middle of it', () => {
+    const long = write(theme, 'One', '# Next', 'Two', 'Three', '# Last', 'Four', other);
+    const going = done(setContinues(long, find(long, other), true)).cinematic;
     const expectNoSilence = ({ cinematic }: Required<Edited>) => {
-      const [first, second] = cinematic.music;
+      const [first, second] = track(cinematic);
       expect(second!.start).toBeGreaterThan(cinematic.chapters[1]!.start);
       expect(first!.start + first!.duration).toBeCloseTo(second!.start);
     };
-    const added = done(add(going, find(going, 'Two'), 'music'));
+    const added = done(add(going, find(going, 'Two'), kind));
     expectNoSilence(added);
     const aside = done(moveTo(added.cinematic, added.at, find(added.cinematic, 'Four')));
     expectNoSilence(done(moveTo(aside.cinematic, aside.at, find(aside.cinematic, 'Two'))));
   });
 
   it('is put right after a version of the app that did not know it', () => {
-    const [first, second] = on.music;
-    const renamed = { ...on, music: [{ ...first!, name: 'Renamed' }, second!] };
+    const [first, second] = track(on);
+    const renamed = { ...on, [kind]: [{ ...first!, name: 'Renamed' }, second!] };
     expect(script(renamed).filter((text) => text === 'Renamed')).toHaveLength(2);
-    const alone = entries({ ...on, music: [second!] }).find(({ kind }) => kind === 'music');
+    const alone = entries({ ...on, [kind]: [second!] }).find((entry) => entry.kind === kind);
     expect(alone?.item).not.toHaveProperty('continues');
   });
 
   it('changes nothing when the same is chosen again', () => {
     expect(done(setContinues(on, at, true)).cinematic).toEqual(on);
-    expect(done(setContinues(before, find(before, '~Other'), false)).cinematic).toEqual(before);
+    expect(done(setContinues(before, find(before, other), false)).cinematic).toEqual(before);
+  });
+
+  it('is saved with a mark that is yes or no, or with none as in older cinematics', () => {
+    const marked = (continues: unknown) => ({ ...on, [kind]: [{ ...track(on)[0]!, continues }] });
+    expect([undefined, true, false, 'yes', null].map((mark) => isCinematic(marked(mark)))).toEqual([true, true, true, false, false]);
+  });
+
+  it('leaves the other kind alone', () => {
+    const both = write('~Theme', '=Theme', 'One', '# Next', 'Two', '~Other', '=Other');
+    const beside = kind === 'music' ? 'ambience' : 'music';
+    const going = done(setContinues(both, find(both, other), true)).cinematic;
+    expect(track(going)[1]).toMatchObject({ name: theme, continues: true });
+    expect(going[beside]).toEqual(both[beside]);
+    // The first one of a kind has nothing to go on with, whatever the other kind does before it.
+    const mixed = write(kind === 'music' ? '=Sea' : '~Song', 'One', other);
+    expect(setContinues(mixed, find(mixed, other), true)).toBeUndefined();
   });
 });
 
@@ -558,15 +579,15 @@ describe('any edits one after another', () => {
     }
   });
 
-  it.each([1, 2, 3, 4])('keep music going on without a break (%i)', (seed) => {
+  it.each([1, 2, 3, 4])('keep music and ambience going on without a break (%i)', (seed) => {
     const roll = dice(seed);
     const pick = (count: number) => Math.floor(roll() * count);
     let now = sampleCinematic;
-    let going = 0;
-    for (let turn = 0; turn < 200; turn++) {
+    const going = { music: 0, ambience: 0 };
+    for (let turn = 0; turn < 600; turn++) {
       const all = entries(now);
       const at = pick(all.length);
-      const songs = all.flatMap(({ kind }, index) => (kind === 'music' ? [index] : []));
+      const songs = all.flatMap(({ kind }, index) => (isLong({ kind }) ? [index] : []));
       const song = songs[pick(songs.length)] ?? at;
       const next = [
         () => setContinues(now, song, pick(3) > 0),
@@ -577,15 +598,18 @@ describe('any edits one after another', () => {
       if (!next) continue;
       now = next.cinematic;
       expectSound(now);
-      now.music.forEach((clip, index) => {
-        if (!clip.continues) return;
-        going += 1;
-        const before = now.music[index - 1]!;
-        expect(clip.name).toBe(before.name);
-        expect(before.start + before.duration).toBeCloseTo(clip.start);
-      });
+      for (const kind of ['music', 'ambience'] as const) {
+        now[kind].forEach((clip, index) => {
+          if (!clip.continues) return;
+          going[kind] += 1;
+          const before = now[kind][index - 1]!;
+          expect(clip.name).toBe(before.name);
+          expect(before.start + before.duration).toBeCloseTo(clip.start);
+        });
+      }
       expect(putTogether(now, takeApart(now).board).cinematic).toEqual(now);
     }
-    expect(going).toBeGreaterThan(20);
+    expect(going.music).toBeGreaterThan(20);
+    expect(going.ambience).toBeGreaterThan(20);
   });
 });

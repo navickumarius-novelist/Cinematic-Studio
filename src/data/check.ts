@@ -30,7 +30,8 @@ const colour: Check = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.
 const span = { start: seconds, duration: seconds };
 /** Older cinematics have neither of these. */
 const inShot = { ...span, shot: optional(text), offset: optional(seconds) };
-const sounds = listOf(shape({ ...span, name: text }));
+/** Older cinematics do not say whether one goes on. */
+const longSounds = listOf(shape({ ...span, name: text, continues: optional(yesOrNo) }));
 
 const cinematic = shape({
   name: (value) => typeof value === 'string' && value.trim() !== '' && value.length <= MAX_NAME,
@@ -50,8 +51,8 @@ const cinematic = shape({
   ),
   lines: listOf(shape({ ...inShot, speaker: text, text })),
   pauses: optional(listOf(shape({ ...inShot, text }))),
-  music: listOf(shape({ ...span, name: text, continues: optional(yesOrNo) })),
-  ambience: sounds,
+  music: longSounds,
+  ambience: longSounds,
   effects: listOf(shape({ ...inShot, name: text })),
 });
 

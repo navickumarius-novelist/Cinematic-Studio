@@ -55,8 +55,9 @@ export interface SoundClip extends Span {
   name: string;
 }
 
-export interface Music extends SoundClip {
-  /** The music before it goes on here instead of other music starting. Never set on the first one. */
+/** Music or ambience. Each of the two has one track and plays on behind the pictures. */
+export interface LongSound extends SoundClip {
+  /** The one before it goes on here instead of another one starting. Never set on the first one. */
   continues?: boolean;
 }
 
@@ -71,8 +72,8 @@ export interface Cinematic {
   lines: Line[];
   /** Missing in cinematics made before silences could be written down. */
   pauses?: Pause[];
-  music: Music[];
-  ambience: SoundClip[];
+  music: LongSound[];
+  ambience: LongSound[];
   effects: Effect[];
 }
 
@@ -86,10 +87,10 @@ export function lastStarted<T extends Span>(items: readonly T[], time: number): 
   return items.findLast((item) => time >= item.start);
 }
 
-/** What goes on has the name of the music before it, and the first cannot go on. The rest is left as it is. */
-export function nameMusic(music: readonly Music[]): Music[] {
-  const named: Music[] = [];
-  for (const clip of music) {
+/** What goes on has the name of the sound before it, and the first cannot go on. The rest is left as it is. */
+export function nameSounds(track: readonly LongSound[]): LongSound[] {
+  const named: LongSound[] = [];
+  for (const clip of track) {
     const before = named.at(-1);
     if (!clip.continues || before?.name === clip.name) named.push(clip);
     else if (before) named.push({ ...clip, name: before.name });
@@ -98,10 +99,10 @@ export function nameMusic(music: readonly Music[]): Music[] {
   return named;
 }
 
-/** The music as it sounds: what goes on is one piece with the music before it. */
-export function musicPieces(music: readonly Music[]): SoundClip[] {
+/** Music or ambience as it sounds: what goes on is one piece with what was before it. */
+export function soundPieces(track: readonly LongSound[]): SoundClip[] {
   const pieces: SoundClip[] = [];
-  for (const { name, start, duration, continues } of music) {
+  for (const { name, start, duration, continues } of track) {
     const last = pieces.at(-1);
     if (continues && last) last.duration = start + duration - last.start;
     else pieces.push({ name, start, duration });
