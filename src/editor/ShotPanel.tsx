@@ -2,12 +2,13 @@ import { type KeyboardEvent, useId, useState } from 'react';
 
 import type { KeyedShot } from '../data/belonging';
 import { MAX_NAME } from '../data/check';
+import { secondsOf } from '../lib/time';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { Panel } from './Panel';
 import css from './Panel.module.css';
 import { LENGTH_STEP, SHORTEST_SHOT, type Scene, type belongings } from './shots';
-import { nameOfChapter, secondsOf } from './words';
+import { nameOfChapter } from './words';
 
 interface ShotPanelProps {
   shot: KeyedShot;

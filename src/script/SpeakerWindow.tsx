@@ -28,7 +28,7 @@ export function SpeakerWindow({ lines, speaker, onPick, onClose }: SpeakerWindow
       if (name.trim()) onPick(name.trim());
     };
     return (
-      <Window title="New character" onClose={onClose}>
+      <Window title="New character" typed onClose={onClose}>
         <form className={css.form} onSubmit={submit}>
           <input
             aria-label="Name"

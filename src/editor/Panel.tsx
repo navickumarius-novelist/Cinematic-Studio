@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { Icon } from '../parts/Icon';
+import { CloseButton } from '../parts/CloseButton';
 import css from './Panel.module.css';
 
 interface PanelProps {
@@ -17,9 +17,7 @@ export function Panel({ title, onBusy, onClose, children }: PanelProps) {
     <section className={css.panel} aria-label={title} onFocusCapture={onBusy} onPointerDownCapture={onBusy}>
       <div className={css.top}>
         <h2>{title}</h2>
-        <button type="button" className={css.close} aria-label="Close" onClick={onClose}>
-          <Icon name="close" />
-        </button>
+        <CloseButton onClose={onClose} />
       </div>
       <div className={css.content}>{children}</div>
     </section>

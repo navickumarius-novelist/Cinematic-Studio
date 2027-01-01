@@ -32,6 +32,9 @@ export class Typing {
 const fieldOf = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target : undefined;
 
+/** Marks a window in which the cinematic itself is edited, so that Undo works there too. */
+export const EDITS = 'data-edits';
+
 /** Takes the last change back with the keyboard. `onUndo` is missing while there is nothing to undo. */
 export function useUndoKey(onUndo: (() => void) | undefined) {
   const latest = useRef(onUndo);
@@ -50,8 +53,8 @@ export function useUndoKey(onUndo: (() => void) | undefined) {
       const field = fieldOf(event.target);
       if (event.key === 'Enter' && field instanceof HTMLInputElement) typing.settle();
       if (!isUndoKey(event) || event.defaultPrevented || !latest.current) return;
-      // A window over the editor has words of its own, and is not part of the cinematic yet.
-      if (document.querySelector('dialog[open]') || typing.isIn(field?.value)) return;
+      // Any other window over the editor has words of its own, and is not part of the cinematic yet.
+      if (document.querySelector(`dialog[open]:not([${EDITS}])`) || typing.isIn(field?.value)) return;
       event.preventDefault();
       // A key that is held down would take back everything.
       if (event.repeat) return;

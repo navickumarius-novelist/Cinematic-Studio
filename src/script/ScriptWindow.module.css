@@ -1,0 +1,215 @@
+.beside {
+  --script-gutter: 16px;
+  --script-picture: 96px;
+
+  width: 460px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-left: var(--hairline) solid var(--ink);
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+.middle {
+  --script-gutter: 24px;
+  --script-picture: 160px;
+
+  /* Centred in the main area, beside the side menu. */
+  left: var(--sidebar);
+  width: 1240px;
+  max-width: calc(100% - var(--sidebar) - 32px);
+  height: calc(100% - 72px);
+  max-height: none;
+  flex-direction: column;
+  padding: 0;
+  border: var(--hairline) solid var(--ink);
+  outline: none;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--window-shadow);
+  font-variant-numeric: tabular-nums;
+}
+
+.middle[open] {
+  display: flex;
+}
+
+.middle::backdrop {
+  left: var(--sidebar);
+  background: var(--behind-window);
+}
+
+.top {
+  --switch: 28px;
+
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 16px;
+  border-bottom: var(--hairline) solid var(--ink);
+}
+
+.top h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+
+.action {
+  height: var(--control);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.action:disabled {
+  color: var(--text-muted);
+}
+
+/* Mint while it is on, as on the phone. */
+.edit {
+  width: 32px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+}
+
+.edit:hover {
+  background: var(--fill-neutral);
+}
+
+.edit[aria-pressed='true'] {
+  background: var(--mint);
+}
+
+.box {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ink);
+}
+
+[aria-pressed='true'] > .box {
+  border-color: var(--rose-on-ink);
+  background: var(--rose-on-ink);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.middle .body {
+  flex-direction: row;
+}
+
+/* Many chapters go on in another line of numbers, up to three. */
+.chapters {
+  max-height: 104px;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 12px;
+  overflow-y: auto;
+  background: var(--ink);
+  color: var(--paper-on-ink);
+}
+
+.number {
+  min-width: 38px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+}
+
+.chapters [aria-current] .number {
+  background: var(--mint);
+  color: var(--ink);
+}
+
+.middle .chapters {
+  width: 220px;
+  max-height: none;
+  flex-flow: column nowrap;
+  gap: 0;
+  padding: 12px 0;
+  border-right: var(--hairline) solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.middle .chapters button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  text-align: left;
+}
+
+.middle .chapters button:hover {
+  background: var(--fill-neutral);
+}
+
+.middle .number {
+  min-width: 28px;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name b {
+  display: block;
+  font-weight: 600;
+}
+
+.name small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+}
+
+.rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  font-size: var(--text-phone);
+}
+
+.empty {
+  flex: 1;
+  padding: 24px 16px;
+}
+
+.empty h3 {
+  margin: 0;
+  font-size: var(--text-subtitle);
+  font-weight: 600;
+}
+
+.empty p {
+  max-width: 34em;
+  margin: 8px 0 16px;
+  line-height: 1.35;
+}
+
+.noLines {
+  margin: 0;
+  padding: 16px;
+  color: var(--text-muted);
+}

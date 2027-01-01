@@ -40,7 +40,7 @@ export function DetailsForm({ item, onChange, onClose }: DetailsFormProps) {
   };
 
   return (
-    <Window title={item ? 'Name and description' : 'New cinematic'} onClose={onClose}>
+    <Window title={item ? 'Name and description' : 'New cinematic'} typed onClose={onClose}>
       <form className={css.form} onSubmit={submit}>
         <div className={css.field}>
           <label htmlFor={`${id}-name`}>Name</label>

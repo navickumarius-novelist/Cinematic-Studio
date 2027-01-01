@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { Cinematic } from '../data/cinematic';
-import { type Item, sameContent } from '../saving/studio';
-import { useHistory } from '../saving/useHistory';
+import { sameContent } from '../saving/studio';
+import type { useHistory } from '../saving/useHistory';
 import type { Edited } from './edit';
 import { listEntries, toScript } from './script';
 
@@ -20,35 +20,40 @@ const rowAt = (cinematic: Cinematic, at: number) => {
   return entry && JSON.stringify([entry.kind, { ...entry.item, ...aside }]);
 };
 
-/** Editing the script of one cinematic: which row is chosen, and changes to it. */
-export function useEditing(item: Item) {
-  const { data } = item;
-  const history = useHistory<undefined>(item);
+export type Editing = ReturnType<typeof useEditing>;
+
+/**
+ * Editing the script of one cinematic: which row is chosen, and changes to it. `mark` goes with
+ * each change into the history, which the rest of the editor can share.
+ */
+export function useEditing<Mark>(
+  data: Cinematic,
+  history: Pick<ReturnType<typeof useHistory<Mark>>, 'change' | 'stopWriting'>,
+  mark: Mark,
+) {
   const [{ seen, open }, setState] = useState<State>({ seen: data });
 
   // Changed on another device, another row may stand at that place.
-  if (data !== seen && !sameContent(data, seen)) {
+  const unchanged = useMemo(() => data === seen || sameContent(data, seen), [data, seen]);
+  if (!unchanged) {
     const same = open !== undefined && rowAt(data, open) === rowAt(seen, open);
     setState({ seen: data, open: same ? open : undefined });
   }
 
   return {
     open,
-    canUndo: history.canUndo,
     setOpen(at: number | undefined) {
       history.stopWriting();
       setState({ seen, open: at });
     },
-    /** Makes a change made with the rules in `edit.ts`. Undefined, a refusal, changes nothing. */
-    apply(edited: Edited | undefined, written = false) {
-      if (!edited) return;
+    /** Makes a change made with the rules in `edit.ts`. Undefined, a refusal, changes nothing. Says whether it was made. */
+    apply(edited: Edited | undefined, written = false): boolean {
+      if (!edited) return false;
       const { cinematic, at } = edited;
-      const result = history.change(cinematic, undefined, written ? String(at) : undefined);
-      if (result !== 'refused') setState({ seen: result === 'made' ? cinematic : data, open: at });
-    },
-    undo() {
-      const before = history.undo();
-      if (before) setState({ seen: before.cinematic });
+      const result = history.change(cinematic, mark, written ? String(at) : undefined);
+      if (result === 'refused') return false;
+      setState({ seen: result === 'made' ? cinematic : data, open: at });
+      return true;
     },
   };
 }
