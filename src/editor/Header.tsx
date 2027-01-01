@@ -9,7 +9,16 @@ import { SaveStatus } from '../parts/SaveStatus';
 import type { Item } from '../saving/studio';
 import css from './Header.module.css';
 
-export function Header({ item, safe }: { item: Item; safe: boolean }) {
+interface HeaderProps {
+  item: Item;
+  safe: boolean;
+  /** How many voice lines are heard together with another one. */
+  overlaps: number;
+  /** Missing while there is nothing to undo. */
+  onUndo?: () => void;
+}
+
+export function Header({ item, safe, overlaps, onUndo }: HeaderProps) {
   const [open, setOpen] = useState<'details' | 'conflict'>();
   const close = () => setOpen(undefined);
 
@@ -33,7 +42,19 @@ export function Header({ item, safe }: { item: Item; safe: boolean }) {
       ) : (
         <SaveStatus state={item.state} safe={safe} onConflict={() => setOpen('conflict')} />
       )}
-      <button type="button" className={css.versions} {...notBuilt}>
+      {overlaps > 0 && (
+        <span className={css.overlaps}>
+          <Icon name="warning" />
+          {overlaps} voice lines overlap
+        </span>
+      )}
+      {!item.sample && (
+        <button type="button" className={css.action} disabled={!onUndo} onClick={onUndo}>
+          <Icon name="undo" />
+          Undo
+        </button>
+      )}
+      <button type="button" className={css.action} {...notBuilt}>
         <Icon name="versions" />
         Versions
       </button>

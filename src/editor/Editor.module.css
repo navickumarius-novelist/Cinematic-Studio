@@ -12,3 +12,11 @@
   display: flex;
   flex-direction: column;
 }
+
+/* The picture, and beside it what is chosen on the timeline. */
+.middle {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
