@@ -362,6 +362,11 @@
   box-shadow: inset 3px 0 var(--music);
 }
 
+/* Its name is written where the music starts. */
+.same .text {
+  color: var(--text-muted);
+}
+
 .ambience {
   background: var(--ambience-tint);
   box-shadow: inset 3px 0 var(--ambience);
@@ -430,7 +435,7 @@
 }
 
 /* As tall as the name alone, so nothing moves, but easier to hit. */
-.speaker {
+.pick {
   position: relative;
   max-width: 100%;
   display: inline-flex;
@@ -442,7 +447,7 @@
   text-transform: inherit;
 }
 
-.speaker::before {
+.pick::before {
   position: absolute;
   inset: -14px -12px -8px;
   content: '';

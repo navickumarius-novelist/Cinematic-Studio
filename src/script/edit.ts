@@ -194,7 +194,8 @@ export const setText = (cinematic: Cinematic, at: number, text: string) =>
           if (later.start >= end - SLACK) later.start = round(later.start + moved);
         }
       });
-    } else target.row.item = { ...target.row.item, name: text };
+    } else if (target.row.kind === 'music' && target.row.item.continues) return undefined;
+    else target.row.item = { ...target.row.item, name: text };
     return target;
   });
 
@@ -203,6 +204,21 @@ export const setSpeaker = (cinematic: Cinematic, at: number, speaker: string) =>
   edit(cinematic, at, (_, target) => {
     if (target.kind !== 'row' || target.row.kind !== 'line') return undefined;
     target.row.item = { ...target.row.item, speaker };
+    return target;
+  });
+
+/**
+ * Lets the music before a row go on there, or other music start. What goes on takes its name from
+ * the music before it, so other music begins without one.
+ */
+export const setContinues = (cinematic: Cinematic, at: number, continues: boolean) =>
+  edit(cinematic, at, (board, target) => {
+    if (target.kind !== 'row' || target.row.kind !== 'music') return undefined;
+    const { row } = target;
+    if (continues && allRows(board).find(({ kind }) => kind === 'music') === row) return undefined;
+    if (continues !== Boolean(row.item.continues)) {
+      row.item = continues ? { ...row.item, continues } : { ...none, name: '' };
+    }
     return target;
   });
 
@@ -220,6 +236,14 @@ function newRow(board: Board, part: Part, kind: Exclude<Addable, 'picture' | 'ch
 }
 
 const allRows = (board: Board) => board.flatMap(({ rows }) => rows);
+
+/** Other music that starts where the earlier one was going on leaves no silence before it. */
+function takeOver(board: Board, part: Part, row: BoardRow) {
+  const songs = allRows(board).filter((one) => one.kind === 'music');
+  const index = songs.findIndex((song) => song === row);
+  const before = songs[index - 1];
+  if (before && songs[index + 1]?.item.continues) before.end = { part: chapterEnd(board, part) };
+}
 
 /** Puts a new picture after `part`; the rows from `index` on go under it. */
 function split(board: Board, part: Part, index: number, chapterTitle?: string): Part {
@@ -270,6 +294,7 @@ export const add = (cinematic: Cinematic, at: number, kind: Addable) =>
     }
     const row = newRow(board, part, kind);
     insert(board, part, index, row);
+    takeOver(board, part, row);
     return { kind: 'row', part, row };
   });
 
@@ -294,6 +319,7 @@ export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
     takeOut(board, part, row);
     row.over = undefined;
     insert(board, there.part, index, row);
+    takeOver(board, there.part, row);
     return { kind: 'row', part: there.part, row };
   });
 

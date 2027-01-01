@@ -4,7 +4,7 @@ import { complete } from '../data/belonging';
 import { isCinematic } from '../data/check';
 import { type Cinematic, type InShot, newCinematic } from '../data/cinematic';
 import { sampleCinematic } from '../data/sample';
-import { type Edited, add, moveTo, remove, setText, startScript } from '../script/edit';
+import { type Edited, add, moveTo, remove, setContinues, setText, startScript } from '../script/edit';
 import { sameContent } from '../saving/studio';
 import { listEntries, toScript } from '../script/script';
 import {
@@ -350,6 +350,7 @@ describe('any changes one after another, on both devices', () => {
         () => setText(now, pick(rows), 'word '.repeat(pick(12))),
         () => moveTo(now, pick(rows), pick(rows)),
         () => remove(now, pick(rows)),
+        () => setContinues(now, pick(rows), roll() < 0.7),
       ];
       const action = pick(actions.length);
       const before = now;
@@ -357,6 +358,12 @@ describe('any changes one after another, on both devices', () => {
       if (!next) continue;
       now = next.cinematic;
       expectSound(now);
+      now.music.forEach((clip, index) => {
+        if (!clip.continues) return;
+        const earlier = now.music[index - 1]!;
+        expect(earlier.name).toBe(clip.name);
+        expect(earlier.start + earlier.duration).toBeCloseTo(clip.start, 5);
+      });
       if (action < 8) expect([now.music, now.ambience]).toEqual([before.music, before.ambience]);
     }
   });

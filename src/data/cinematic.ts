@@ -55,6 +55,11 @@ export interface SoundClip extends Span {
   name: string;
 }
 
+export interface Music extends SoundClip {
+  /** The music before it goes on here instead of other music starting. Never set on the first one. */
+  continues?: boolean;
+}
+
 export type Effect = SoundClip & InShot;
 
 export interface Cinematic {
@@ -66,7 +71,7 @@ export interface Cinematic {
   lines: Line[];
   /** Missing in cinematics made before silences could be written down. */
   pauses?: Pause[];
-  music: SoundClip[];
+  music: Music[];
   ambience: SoundClip[];
   effects: Effect[];
 }
@@ -79,6 +84,29 @@ export function itemAt<T extends Span>(items: readonly T[], time: number): T | u
 /** The last item that has begun. For chapters and shots, which follow each other without gaps. */
 export function lastStarted<T extends Span>(items: readonly T[], time: number): T | undefined {
   return items.findLast((item) => time >= item.start);
+}
+
+/** What goes on has the name of the music before it, and the first cannot go on. The rest is left as it is. */
+export function nameMusic(music: readonly Music[]): Music[] {
+  const named: Music[] = [];
+  for (const clip of music) {
+    const before = named.at(-1);
+    if (!clip.continues || before?.name === clip.name) named.push(clip);
+    else if (before) named.push({ ...clip, name: before.name });
+    else named.push({ name: clip.name, start: clip.start, duration: clip.duration });
+  }
+  return named;
+}
+
+/** The music as it sounds: what goes on is one piece with the music before it. */
+export function musicPieces(music: readonly Music[]): SoundClip[] {
+  const pieces: SoundClip[] = [];
+  for (const { name, start, duration, continues } of music) {
+    const last = pieces.at(-1);
+    if (continues && last) last.duration = start + duration - last.start;
+    else pieces.push({ name, start, duration });
+  }
+  return pieces;
 }
 
 export const newCinematic = (name: string, description: string): Cinematic => ({

@@ -39,6 +39,14 @@
   font-weight: 400;
 }
 
+.note {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
 .form {
   display: flex;
   gap: 8px;

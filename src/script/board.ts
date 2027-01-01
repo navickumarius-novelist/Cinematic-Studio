@@ -4,10 +4,12 @@ import {
   type Cinematic,
   type Effect,
   type Line,
+  type Music,
   NO_PICTURE,
   type Pause,
   type Shot,
   type SoundClip,
+  nameMusic,
 } from '../data/cinematic';
 import { listEntries, toScript } from './script';
 
@@ -36,7 +38,7 @@ export type BoardRow = {
   | { kind: 'pause'; item: Pause }
   | { kind: 'effect'; item: Effect }
   /** Music and ambience play over several pictures, so where they end is kept as a place too. */
-  | { kind: 'music'; item: SoundClip; end: Place }
+  | { kind: 'music'; item: Music; end: Place }
   | { kind: 'ambience'; item: SoundClip; end: Place }
 );
 
@@ -77,7 +79,7 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
     return part;
   };
 
-  const ends: { row: Extract<BoardRow, { end: Place }>; time: number }[] = [];
+  const ends: { row: Extract<BoardRow, { end: Place }>; under: Part; time: number }[] = [];
   listEntries(toScript(cinematic)).forEach((entry, index) => {
     if (entry.kind === 'chapter') {
       // A chapter without a picture gets one, because everything in a script stands under a picture.
@@ -99,7 +101,7 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
     if (entry.kind === 'music' || entry.kind === 'ambience') {
       const long = { ...times, ...entry, end: { part } };
       row = long;
-      ends.push({ row: long, time: start + entry.item.duration });
+      ends.push({ row: long, under: part, time: start + entry.item.duration });
     } else {
       row = { ...times, ...entry };
     }
@@ -112,15 +114,18 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
     const next = board[index + 1];
     if (next) part.duration = round(next.shot.start - part.shot.start);
   });
-  for (const { row, time } of ends) {
+  for (const { row, under, time } of ends) {
     const part = board.findLast(({ shot }) => shot.start < time - SLACK) ?? board[0]!;
     const inside = round(time - part.shot.start);
-    const meetsNext = ends.some(
+    const next = ends.find(
       (other) => other.row.kind === row.kind && Math.abs(other.row.item.start - time) < SLACK,
     );
     // Cut off by the next one of its kind. If that one moves away, it plays on, as a new one would.
-    if (meetsNext) row.end = { part: chapterEnd(board, part) };
-    else if (inside < part.duration - SLACK) row.end = { part, at: inside };
+    if (next) {
+      // One that goes on carried it there. Without that, it ends with its own chapter.
+      const goesOn = next.row.kind === 'music' && next.row.item.continues;
+      row.end = { part: chapterEnd(board, goesOn ? under : part) };
+    } else if (inside < part.duration - SLACK) row.end = { part, at: inside };
     else row.end = { part, beyond: round(inside - part.duration) };
   }
   return { board, targets };
@@ -159,7 +164,7 @@ export function putTogether(
   const shots: Shot[] = [];
   const lines: Line[] = [];
   const pauses: Pause[] = [];
-  const music: SoundClip[] = [];
+  const music: Music[] = [];
   const ambience: SoundClip[] = [];
   const effects: Effect[] = [];
   const lists = { line: lines, pause: pauses, music, ambience, effect: effects };
@@ -206,11 +211,19 @@ export function putTogether(
     });
   }
 
+  music.forEach((clip, index) => {
+    const before = music[index - 1];
+    if (before && clip.continues) before.duration = round(clip.start - before.start);
+  });
+  const named = nameMusic(music);
+  const renamed = music.findIndex((clip) => clip === found);
+  if (renamed >= 0) found = named[renamed];
+
   duration = lengthWith(duration, lines);
   const last = chapters.at(-1);
   if (last) last.duration = round(duration - last.start);
 
-  const result: Cinematic = { ...cinematic, duration, chapters, shots, lines, music, ambience, effects };
+  const result: Cinematic = { ...cinematic, duration, chapters, shots, lines, music: named, ambience, effects };
   if (pauses.length > 0 || cinematic.pauses) result.pauses = pauses;
   const at = found && listEntries(toScript(result)).findIndex(({ item }) => item === found);
   return { cinematic: complete(result), at };

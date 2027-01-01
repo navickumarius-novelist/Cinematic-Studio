@@ -1,6 +1,6 @@
 import { type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, memo, useLayoutEffect, useRef, useState } from 'react';
 
-import { type Cinematic, type Span } from '../data/cinematic';
+import { type Cinematic, type Span, musicPieces } from '../data/cinematic';
 import { followPlayhead } from '../lib/follow';
 import { DEFAULT_SCALE, rulerStep, zoomBy } from '../lib/scale';
 import { scrub } from '../lib/scrub';
@@ -301,7 +301,7 @@ const Lanes = memo(function Lanes(props: LanesProps) {
         ))}
       </div>
       <div className={css.track}>
-        {heard(music).map((clip, index) => (
+        {heard(musicPieces(music)).map((clip, index) => (
           <Clip key={index} look={css.music} style={place(clip)} wave={steadyWave}>
             {clip.name}
           </Clip>

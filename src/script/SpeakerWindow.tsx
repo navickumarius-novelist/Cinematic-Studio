@@ -5,7 +5,7 @@ import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { Window } from '../parts/Window';
 import { NARRATOR } from './edit';
-import css from './SpeakerWindow.module.css';
+import css from './WindowList.module.css';
 
 const MAX_SPEAKER = 60;
 

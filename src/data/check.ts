@@ -8,6 +8,7 @@ type Check = (value: unknown) => boolean;
 const text: Check = (value) => typeof value === 'string';
 /** A day is far more than any cinematic, and little enough for a timeline to be drawn. */
 const MAX_SECONDS = 24 * 60 * 60;
+const yesOrNo: Check = (value) => typeof value === 'boolean';
 const optional =
   (check: Check): Check =>
   (value) =>
@@ -49,7 +50,7 @@ const cinematic = shape({
   ),
   lines: listOf(shape({ ...inShot, speaker: text, text })),
   pauses: optional(listOf(shape({ ...inShot, text }))),
-  music: sounds,
+  music: listOf(shape({ ...span, name: text, continues: optional(yesOrNo) })),
   ambience: sounds,
   effects: listOf(shape({ ...inShot, name: text })),
 });

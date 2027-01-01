@@ -1,8 +1,17 @@
-import type { Chapter, Cinematic, Line, Pause, Shot, SoundClip } from '../data/cinematic';
+import {
+  type Chapter,
+  type Cinematic,
+  type Line,
+  type Music,
+  type Pause,
+  type Shot,
+  type SoundClip,
+  nameMusic,
+} from '../data/cinematic';
 
 export type Row =
   | { kind: 'picture'; item: Shot }
-  | { kind: 'music'; item: SoundClip }
+  | { kind: 'music'; item: Music }
   | { kind: 'ambience'; item: SoundClip }
   | { kind: 'effect'; item: SoundClip }
   | { kind: 'pause'; item: Pause }
@@ -24,7 +33,8 @@ export function toScript(cinematic: Cinematic): Scene[] {
   const { chapters, shots, music, ambience, effects, pauses = [], lines } = cinematic;
   const rows: Row[] = [
     ...shots.map((item) => ({ kind: 'picture' as const, item })),
-    ...music.map((item) => ({ kind: 'music' as const, item })),
+    // A change made by an older version of the app can leave these behind.
+    ...nameMusic(music).map((item) => ({ kind: 'music' as const, item })),
     ...ambience.map((item) => ({ kind: 'ambience' as const, item })),
     ...effects.map((item) => ({ kind: 'effect' as const, item })),
     ...pauses.map((item) => ({ kind: 'pause' as const, item })),
