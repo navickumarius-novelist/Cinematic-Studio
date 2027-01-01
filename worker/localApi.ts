@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Plugin } from 'vite';
 import type { PlatformProxy } from 'wrangler';
 
-import type { Database } from './database';
+import type { Stores } from './serve';
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
@@ -22,7 +22,7 @@ async function toRequest(message: IncomingMessage): Promise<Request> {
 }
 
 /**
- * Saving on this computer, for `npm run dev`: the same service on a database in `.wrangler`, away
+ * Saving on this computer, for `npm run dev`: the same service on a database and files in `.wrangler`, away
  * from the live one. There is no sign-in here, so only this computer is let in.
  */
 export function localApi(): Plugin {
@@ -30,7 +30,7 @@ export function localApi(): Plugin {
     name: 'local-api',
     apply: 'serve',
     configureServer(server) {
-      let platform: Promise<PlatformProxy<{ DB: Database }>> | undefined;
+      let platform: Promise<PlatformProxy<Stores & Record<string, unknown>>> | undefined;
       server.httpServer?.on('close', () => void platform?.then((running) => running.dispose()));
       server.middlewares.use(async (message, response, next) => {
         if (!message.url?.startsWith('/api/')) return next();
@@ -39,11 +39,11 @@ export function localApi(): Plugin {
           return;
         }
         try {
-          platform ??= import('wrangler').then((wrangler) => wrangler.getPlatformProxy());
-          const { handle } = (await server.ssrLoadModule('/worker/api.ts')) as typeof import('./api');
-          const result = await handle(await toRequest(message), (await platform).env.DB);
+          platform ??= import('wrangler').then((wrangler) => wrangler.getPlatformProxy<Stores & Record<string, unknown>>());
+          const { serve } = (await server.ssrLoadModule('/worker/serve.ts')) as typeof import('./serve');
+          const result = await serve(await toRequest(message), (await platform).env);
           response.writeHead(result.status, Object.fromEntries(result.headers));
-          response.end(await result.text());
+          response.end(Buffer.from(await result.arrayBuffer()));
         } catch (error) {
           next(error);
         }

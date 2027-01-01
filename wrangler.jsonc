@@ -15,7 +15,10 @@
   // saving service uses them to check for itself who is asking.
   "vars": {
     "ACCESS_TEAM": "https://autumn-base-4a20.cloudflareaccess.com",
-    "ACCESS_AUDIENCE": "54e1f677279547796090e4a61f954c4a739acec97a8509c65470b44d744f3437"
+    "ACCESS_AUDIENCE": "54e1f677279547796090e4a61f954c4a739acec97a8509c65470b44d744f3437",
+    // Cloudflare stores 10 GB for free and has no limit after that. The studio stops before it, and
+    // previews share the same 10 GB, so the two together have to stay below it.
+    "FILE_ROOM_MB": "9000"
   },
   // The real cinematics. A database number opens nothing without signing in to Cloudflare.
   "d1_databases": [
@@ -25,12 +28,15 @@
       "database_id": "ea48fcc3-98cc-4498-9ca5-a9e75ecaa9b8"
     }
   ],
+  // Pictures. The files have names that say nothing, and open only through the saving service.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "cinematic-studio" }],
   // Branch previews inherit nothing from above. They get their own database, so
   // trying something out never touches real cinematics.
   "previews": {
     "vars": {
       "ACCESS_TEAM": "https://autumn-base-4a20.cloudflareaccess.com",
-      "ACCESS_AUDIENCE": "54e1f677279547796090e4a61f954c4a739acec97a8509c65470b44d744f3437"
+      "ACCESS_AUDIENCE": "54e1f677279547796090e4a61f954c4a739acec97a8509c65470b44d744f3437",
+      "FILE_ROOM_MB": "500"
     },
     "d1_databases": [
       {
@@ -38,6 +44,7 @@
         "database_name": "cinematic-studio-preview",
         "database_id": "cd1f3247-750e-4617-80e7-7f65d8ec30df"
       }
-    ]
+    ],
+    "r2_buckets": [{ "binding": "FILES", "bucket_name": "cinematic-studio-preview" }]
   }
 }

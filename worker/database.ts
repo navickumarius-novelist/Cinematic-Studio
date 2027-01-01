@@ -33,6 +33,13 @@ const tables = [
     picked INTEGER NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS states_by_cinematic ON states (cinematic_id, kept_at)',
+  // What is in the file storage. It is counted here, because asking the storage itself takes long.
+  `CREATE TABLE IF NOT EXISTS files (
+    id TEXT PRIMARY KEY,
+    size INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    added_at INTEGER NOT NULL
+  )`,
 ];
 
 const prepared = new WeakMap<Database, Promise<unknown>>();
@@ -51,7 +58,7 @@ async function ready(db: Database): Promise<void> {
   await making;
 }
 
-async function rows<T>(db: Database, sql: string, ...values: unknown[]): Promise<T[]> {
+export async function rows<T>(db: Database, sql: string, ...values: unknown[]): Promise<T[]> {
   await ready(db);
   const [result] = await db.batch([db.prepare(sql).bind(...values)]);
   return (result?.results ?? []) as T[];

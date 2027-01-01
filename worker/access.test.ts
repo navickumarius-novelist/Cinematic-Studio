@@ -81,6 +81,10 @@ describe('sign-in', () => {
     const response = await worker.fetch(ask(), {
       ACCESS_TEAM: 'https://team',
       ACCESS_AUDIENCE: 'studio',
+      FILE_ROOM_MB: '1',
+      get FILES(): never {
+        throw new Error('The files were asked');
+      },
       get DB(): never {
         throw new Error('The database was asked');
       },
