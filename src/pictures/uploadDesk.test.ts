@@ -91,6 +91,55 @@ it('gives a shot what was asked for last, whichever arrives first', async () => 
   expect(data.pictures).toHaveLength(2);
 });
 
+it('replaces a picture with what was asked for last', async () => {
+  await desk.upload('a', [file('old.jpg')], { shot });
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  const replaces = data.pictures![0]!.id;
+  await desk.upload('a', [file('first.jpg')], { replaces });
+  await desk.upload('a', [file('second.jpg')], { replaces });
+  await waiting(3);
+  sent[2]!.done();
+  await settled(1);
+  sent[1]!.done();
+  await settled(0);
+  expect(shown()).toBe('second.jpg');
+});
+
+it('does not go into a shot that was added later with the key of the one it was for', async () => {
+  await desk.upload('a', [file('boat.jpg')], { shot });
+  const before = data;
+  desk.open('a', { data: { ...data, shots: [] }, land: () => false })();
+  data = before;
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  expect(shown()).toBeUndefined();
+  expect(data.pictures).toHaveLength(1);
+});
+
+it('takes the place of one that landed just as it was chosen', async () => {
+  await desk.upload('a', [file('first.jpg')], { shot });
+  await waiting(1);
+  const slow = file('second.jpg');
+  const slice = slow.slice.bind(slow);
+  slow.slice = (...part) => {
+    const head = slice(...part);
+    head.arrayBuffer = async () => {
+      sent[0]!.done();
+      await settled(0);
+      return slice(...part).arrayBuffer();
+    };
+    return head;
+  };
+  await desk.upload('a', [slow], { shot });
+  await waiting(2);
+  sent[1]!.done();
+  await settled(0);
+  expect(shown()).toBe('second.jpg');
+});
+
 it('names what was not taken until it is read, and takes the rest', async () => {
   await desk.upload('a', [new File(['words'], 'notes.txt'), file('boat.jpg'), file('full.jpg')]);
   await waiting(2);

@@ -44,10 +44,14 @@ describe('pictures', () => {
   it('takes the place of another in all its shots, without its prompt', () => {
     const old = made('old.jpg', { prompt: 'A boat' });
     const used = putInShot(bringIn(story(), old, { shot: '1' }), '3', old.id);
-    const now = bringIn(used, made('new.png'), { replaces: old.id });
+    const now = bringIn(used, made('new.png'), { replaces: old.id, prompt: old.prompt });
     expect(shown(now)).toEqual(['new.png', undefined, 'new.png']);
     expect(now.pictures).toHaveLength(1);
     expect(now.pictures![0]!.prompt).toBeUndefined();
+    // Written while it was on its way, so it is about the new one.
+    const written = setPrompt(used, old.id, 'A newer boat');
+    const then = bringIn(written, made('new.png'), { replaces: old.id, prompt: old.prompt });
+    expect(then.pictures![0]!.prompt).toBe('A newer boat');
   });
 
   it('is only added when what it was meant for is gone', () => {

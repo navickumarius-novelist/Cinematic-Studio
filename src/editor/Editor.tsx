@@ -210,7 +210,10 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
       : undefined,
   );
   const landing = dragged?.several || picturesOpen ? undefined : dragged?.landing;
-  const arriving = uploads.uploads.find((one) => one.shot !== undefined && one.shot === shot?.key);
+  // Not when the shot was given another picture meanwhile, which then stays.
+  const arriving = uploads.uploads.find(
+    (one) => one.shot !== undefined && one.shot === shot?.key && one.was === shot.picture,
+  );
   const overPicture = () => {
     if (!editable || playback.playing) return undefined;
     if (dragged) {

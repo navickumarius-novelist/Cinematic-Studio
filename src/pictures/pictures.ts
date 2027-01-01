@@ -34,17 +34,22 @@ export interface Goal {
   was?: string;
   /** The `id` of the picture that it takes the place of. */
   replaces?: string;
+  /** The prompt that one had then. Words written since are about the new one. */
+  prompt?: string;
 }
 
 /**
  * Brings in a picture that was just stored. When the shot or the picture it was meant for is gone
  * by then, or the shot was given another picture meanwhile, it is only added.
  */
-export function bringIn(cinematic: Cinematic, added: Picture, { shot, was, replaces }: Goal): Cinematic {
+export function bringIn(cinematic: Cinematic, added: Picture, { shot, was, replaces, prompt }: Goal): Cinematic {
   const { pictures = [] } = cinematic;
-  if (replaces !== undefined && pictures.some(({ id }) => id === replaces)) {
+  const old = replaces === undefined ? undefined : pictures.find(({ id }) => id === replaces);
+  if (old) {
     // The old prompt did not make this one.
-    return { ...cinematic, pictures: pictures.map((one) => (one.id === replaces ? { ...added, id: replaces } : one)) };
+    const written = old.prompt !== undefined && old.prompt !== prompt && { prompt: old.prompt };
+    const now: Picture = { ...added, id: old.id, ...written };
+    return { ...cinematic, pictures: pictures.map((one) => (one === old ? now : one)) };
   }
   const result = { ...cinematic, pictures: [...pictures, added] };
   const waits = keyed(cinematic.shots).some(({ key, picture }) => key === shot && picture === was);

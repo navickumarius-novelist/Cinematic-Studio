@@ -78,6 +78,14 @@ export class UploadDesk {
   /** Tells what is on screen, until the answer is called. */
   open(id: string, opened: Opened) {
     this.opened.set(id, opened);
+    // A shot that is gone stays gone for an upload: one added later can get the same key.
+    const keys = keyed(opened.data.shots).map(({ key }) => key);
+    const lost = ({ shot }: Upload) => shot !== undefined && !keys.includes(shot);
+    if (this.of(id).uploads.some(lost)) {
+      this.change(id, ({ uploads }) => ({
+        uploads: uploads.map((one) => (lost(one) ? { ...one, shot: undefined } : one)),
+      }));
+    }
     return () => {
       if (this.opened.get(id) === opened) this.opened.delete(id);
     };
@@ -85,24 +93,29 @@ export class UploadDesk {
 
   /** Takes files from this device. Those that are no good are named, and the rest still go in. */
   async upload(id: string, files: readonly File[], goal: Goal = {}) {
-    const shots = keyed(this.dataOf(id)?.shots ?? []);
-    const was = shots.find(({ key }) => key === goal.shot)?.picture;
     for (const file of files) {
       const why = await refusalOf(file);
       if (why) {
         this.refuse(id, file.name, why);
         continue;
       }
+      const data = this.dataOf(id);
+      const was = keyed(data?.shots ?? []).find(({ key }) => key === goal.shot)?.picture;
+      const prompt = data?.pictures?.find((one) => one.id === goal.replaces)?.prompt;
       const name = file.name.slice(0, MAX_NAME);
       const picture = { id: crypto.randomUUID(), file: crypto.randomUUID(), name, size: file.size };
       const preview = URL.createObjectURL(file);
-      const added: Upload = { ...goal, was, id: picture.id, name, preview, progress: 0, failed: false };
+      const added: Upload = { ...goal, was, prompt, id: picture.id, name, preview, progress: 0, failed: false };
       this.jobs.set(added.id, { file, measured: false, picture: { ...picture, width: 0, height: 0, addedAt: 0 } });
       this.change(id, ({ uploads }) => ({
-        // The shot gets the one that was asked for last. An earlier one still goes into Pictures.
+        // The one that was asked for last gets the place. An earlier one still goes into Pictures.
         uploads: [
           added,
-          ...uploads.map((one) => (goal.shot !== undefined && one.shot === goal.shot ? { ...one, shot: undefined } : one)),
+          ...uploads.map((one) => ({
+            ...one,
+            shot: one.shot === goal.shot ? undefined : one.shot,
+            replaces: one.replaces === goal.replaces ? undefined : one.replaces,
+          })),
         ],
       }));
       void inTurn(() => this.run(id, added.id));
