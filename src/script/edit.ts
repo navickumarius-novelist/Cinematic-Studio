@@ -133,15 +133,24 @@ function insert(board: Board, part: Part, index: number, ...rows: BoardRow[]) {
   adapt(board, part, () => {
     const before = part.rows.slice(0, index);
     const previous = before.at(-1);
+    const spoken = Math.max(carriedInto(board, part), latest(before.filter(isSpeech).map(endOf)));
     let start: number;
     if (isSpeech(first)) {
-      const spokenUntil = Math.max(carriedInto(board, part), latest(before.filter(isSpeech).map(endOf)));
-      start = spokenUntil > 0 ? spokenUntil + GAP : LEAD;
+      start = spoken > 0 ? spoken + GAP : LEAD;
       if (previous?.kind === 'effect') start = Math.max(start, endOf(previous));
     } else {
       start = previous ? (isLong(previous) ? previous.start : endOf(previous)) : 0;
     }
-    const shift = start - first.start;
+    if (previous) start = Math.max(start, previous.start + (rank[previous.kind] > rank[first.kind] ? STEP : 0));
+    let shift = start - first.start;
+    // When one of them has to wait for what stands there already, all of them do.
+    const words = rows.find(isSpeech);
+    if (words && words.start + shift < spoken - SLACK) shift = spoken + GAP - words.start;
+    for (const kind of ['music', 'ambience', 'effect']) {
+      const same = before.findLast((row) => row.kind === kind);
+      const next = rows.find((row) => row.kind === kind);
+      if (same && next) shift = Math.max(shift, (isLong(same) ? same.start + SHORTEST_SOUND : endOf(same)) - next.start);
+    }
     for (const row of rows) row.start = round(row.start + shift);
     part.rows.splice(index, 0, ...rows);
   });
@@ -328,22 +337,22 @@ export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
     return { kind: 'row', part: there.part, row };
   });
 
-/** The moment so long after the start of a part, which can be in a later one. */
+/** The moment so long after the start of a part, which can be in a later one, but not after the last. */
 function momentAfter(board: Board, part: Part, time: number): Place {
   const next = board[board.indexOf(part) + 1];
   if (time < part.duration - SLACK) return { part, at: time };
   if (next && time > part.duration + SLACK) return momentAfter(board, next, round(time - part.duration));
-  return { part, beyond: round(Math.max(0, time - part.duration)) };
+  return { part };
 }
 
 /** Moves rows that stand right below each other, without changing how they are timed among themselves. */
 function moveRows(board: Board, from: Part, rows: BoardRow[], to: Part, index: number) {
   const [ending, until] = [chapterEnd(board, from), chapterEnd(board, to)];
-  // What was given an end of its own keeps its length. The rest plays to the end of its chapter.
+  // What was given an end of its own keeps its length. The rest plays to the end of a chapter.
   const own: Extract<BoardRow, { end: Place }>[] = [];
   for (const row of rows) {
     if (!('end' in row)) continue;
-    if (row.end.part !== ending || row.end.at !== undefined) own.push(row);
+    if (row.end.at !== undefined || row.end.part !== chapterEnd(board, row.end.part)) own.push(row);
     else if (until !== ending) row.end = { part: until };
   }
   takeOut(board, from, ...rows);

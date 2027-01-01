@@ -424,6 +424,34 @@ describe('moving a picture', () => {
     expectSound(up.cinematic);
   });
 
+  it('leaves a sound that plays through the next chapter playing to its end', () => {
+    const one = write('[Sea]', 'One', '[Lamp]', '=Wind', 'Two', '# Next', 'Three');
+    const long: Cinematic = {
+      ...one,
+      ambience: one.ambience.map((clip) => ({ ...clip, duration: one.duration - clip.start })),
+    };
+    const end = ({ ambience: [wind] }: Cinematic) => wind!.start + wind!.duration;
+    const passed = done(moveTo(long, find(long, '[Lamp]'), find(long, 'Two'))).cinematic;
+    expect(end(passed)).toBeCloseTo(passed.duration);
+    for (const below of ['One', 'Two', 'Three']) {
+      const moved = done(moveTo(long, find(long, '=Wind'), find(long, below))).cinematic;
+      expect(end(moved)).toBeCloseTo(moved.duration);
+    }
+  });
+
+  it('lets what it passes wait together for what stands there already', () => {
+    const words = write('[Sea]', '!Bell', '=Wind', '[Lamp]', 'Two that is a good deal longer to say', '!Knock');
+    const between = (all: Cinematic) => all.effects.at(-1)!.start - all.lines[0]!.start;
+    const down = done(moveTo(words, find(words, '[Lamp]'), find(words, '!Knock'))).cinematic;
+    expect(between(down)).toBeCloseTo(between(words));
+
+    const songs = write('[Sea]', '~Dawn', '[Lamp]', '~Storm', '!Knock', 'Two');
+    const after = ({ music, effects, lines }: Cinematic) =>
+      [effects[0]!.start, lines[0]!.start].map((start) => Math.round((start - music.at(-1)!.start) * 10) / 10);
+    const all = done(moveTo(songs, find(songs, '[Lamp]'), find(songs, 'Two'))).cinematic;
+    expect(after(all)).toEqual(after(songs));
+  });
+
   it('stays at the beginning of its chapter', () => {
     const two = write('One', '# Next', 'Two');
     expect(moveTo(two, 1, find(two, 'One'))).toBeUndefined();
