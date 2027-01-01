@@ -71,6 +71,18 @@ export function lastStarted<T extends Span>(items: readonly T[], time: number): 
   return items.findLast((item) => time >= item.start);
 }
 
+/** What goes on has the name of the music before it, and the first cannot go on. The rest is left as it is. */
+export function nameMusic(music: readonly Music[]): Music[] {
+  const named: Music[] = [];
+  for (const clip of music) {
+    const before = named.at(-1);
+    if (!clip.continues || before?.name === clip.name) named.push(clip);
+    else if (before) named.push({ ...clip, name: before.name });
+    else named.push({ name: clip.name, start: clip.start, duration: clip.duration });
+  }
+  return named;
+}
+
 /** The music as it sounds: what goes on is one piece with the music before it. */
 export function musicPieces(music: readonly Music[]): SoundClip[] {
   const pieces: SoundClip[] = [];

@@ -7,6 +7,7 @@ import {
   type Pause,
   type Shot,
   type SoundClip,
+  nameMusic,
 } from '../data/cinematic';
 import { listEntries, toScript } from './script';
 
@@ -201,17 +202,14 @@ export function putTogether(
   }
 
   music.forEach((clip, index) => {
-    if (!clip.continues) return;
     const before = music[index - 1];
-    if (!before) {
-      delete clip.continues;
-      return;
-    }
-    clip.name = before.name;
-    before.duration = round(clip.start - before.start);
+    if (before && clip.continues) before.duration = round(clip.start - before.start);
   });
+  const named = nameMusic(music);
+  const renamed = music.findIndex((clip) => clip === found);
+  if (renamed >= 0) found = named[renamed];
 
-  const result: Cinematic = { ...cinematic, duration, chapters, shots, lines, music, ambience, effects };
+  const result: Cinematic = { ...cinematic, duration, chapters, shots, lines, music: named, ambience, effects };
   if (pauses.length > 0 || cinematic.pauses) result.pauses = pauses;
   const at = found && listEntries(toScript(result)).findIndex(({ item }) => item === found);
   return { cinematic: result, at };

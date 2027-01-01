@@ -280,6 +280,28 @@ describe('music that goes on', () => {
     expect(setContinues(before, find(before, '~Theme'), true)).toBeUndefined();
   });
 
+  it('leaves no silence before other music that starts in the middle of it', () => {
+    const long = write('~Theme', 'One', '# Next', 'Two', 'Three', '# Last', 'Four', '~Other');
+    const going = done(setContinues(long, find(long, '~Other'), true)).cinematic;
+    const expectNoSilence = ({ cinematic }: Required<Edited>) => {
+      const [first, second] = cinematic.music;
+      expect(second!.start).toBeGreaterThan(cinematic.chapters[1]!.start);
+      expect(first!.start + first!.duration).toBeCloseTo(second!.start);
+    };
+    const added = done(add(going, find(going, 'Two'), 'music'));
+    expectNoSilence(added);
+    const aside = done(moveTo(added.cinematic, added.at, find(added.cinematic, 'Four')));
+    expectNoSilence(done(moveTo(aside.cinematic, aside.at, find(aside.cinematic, 'Two'))));
+  });
+
+  it('is put right after a version of the app that did not know it', () => {
+    const [first, second] = on.music;
+    const renamed = { ...on, music: [{ ...first!, name: 'Renamed' }, second!] };
+    expect(script(renamed).filter((text) => text === 'Renamed')).toHaveLength(2);
+    const alone = entries({ ...on, music: [second!] }).find(({ kind }) => kind === 'music');
+    expect(alone?.item).not.toHaveProperty('continues');
+  });
+
   it('changes nothing when the same is chosen again', () => {
     expect(done(setContinues(on, at, true)).cinematic).toEqual(on);
     expect(done(setContinues(before, find(before, '~Other'), false)).cinematic).toEqual(before);

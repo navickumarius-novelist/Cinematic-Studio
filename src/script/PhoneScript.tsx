@@ -138,6 +138,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
   };
   const changeMusic = (at: number, continues: boolean) => {
     setAsked(undefined);
+    if (writing) setCursor({});
     if (continues === goesOn(entries[at])) return;
     const edited = setContinues(cinematic, at, continues);
     if (!continues) return start(edited);

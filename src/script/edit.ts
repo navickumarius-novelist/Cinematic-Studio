@@ -219,6 +219,14 @@ function newRow(board: Board, part: Part, kind: Exclude<Addable, 'picture' | 'ch
 
 const allRows = (board: Board) => board.flatMap(({ rows }) => rows);
 
+/** Other music that starts where the earlier one was going on leaves no silence before it. */
+function takeOver(board: Board, part: Part, row: BoardRow) {
+  const songs = allRows(board).filter((one) => one.kind === 'music');
+  const index = songs.findIndex((song) => song === row);
+  const before = songs[index - 1];
+  if (before && songs[index + 1]?.item.continues) before.end = { part: chapterEnd(board, part) };
+}
+
 /** Puts a new picture after `part`; the rows from `index` on go under it. */
 function split(board: Board, part: Part, index: number, chapterTitle?: string): Part {
   const added = newPart(chapterTitle);
@@ -268,6 +276,7 @@ export const add = (cinematic: Cinematic, at: number, kind: Addable) =>
     }
     const row = newRow(board, part, kind);
     insert(board, part, index, row);
+    takeOver(board, part, row);
     return { kind: 'row', part, row };
   });
 
@@ -291,6 +300,7 @@ export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
     }
     takeOut(board, part, row);
     insert(board, there.part, index, row);
+    takeOver(board, there.part, row);
     return { kind: 'row', part: there.part, row };
   });
 
