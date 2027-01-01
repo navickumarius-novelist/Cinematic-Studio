@@ -2,6 +2,7 @@ import type { Cinematic } from './cinematic';
 
 export const MAX_NAME = 200;
 export const MAX_DESCRIPTION = 5000;
+export const MAX_SPEAKER = 60;
 
 type Check = (value: unknown) => boolean;
 

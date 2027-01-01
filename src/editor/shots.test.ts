@@ -13,6 +13,7 @@ import {
   addShot,
   belongings,
   describeShot,
+  moveChapter,
   moveShot,
   overlapping,
   placeAt,
@@ -159,6 +160,24 @@ describe('words', () => {
     const emptied = describeShot(describeShot(written, key, { title: '' }), key, { note: '' });
     expect(sameContent(emptied, plain)).toBe(true);
     expect(isCinematic(emptied)).toBe(true);
+  });
+});
+
+describe('moving a chapter', () => {
+  it('takes its shots along, and what belongs to them', () => {
+    const moved = moveChapter(sampleCinematic, 2, undefined)!;
+    expectSound(moved);
+    expect(moved.chapters.map(({ title }) => title)).toEqual(['The storm', 'The harbour', 'The lamp', 'Morning']);
+    expect(line(moved, 'The storm came in before midnight.').start).toBe(1);
+    expect(moved.shots[0]).toMatchObject({ id: '01A', key: '11', title: 'Black clouds' });
+    const back = moveChapter(moved, 0, 2)!;
+    expect(back).toEqual(complete(sampleCinematic));
+  });
+
+  it('cannot go after itself or after one that is not there', () => {
+    expect(moveChapter(sampleCinematic, 1, 1)).toBeUndefined();
+    expect(moveChapter(sampleCinematic, 1, 9)).toBeUndefined();
+    expect(moveChapter(sampleCinematic, 9, 1)).toBeUndefined();
   });
 });
 
