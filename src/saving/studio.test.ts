@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { complete } from '../data/belonging';
 import type { Stored } from './messages';
 import { Outbox } from './outbox';
 import { type SaveResult, type Service, ServiceError, type Trouble } from './service';
@@ -110,6 +111,44 @@ beforeEach(() => {
   service = new FakeService();
   storage = fakeStorage();
   studio = open(storage);
+});
+
+describe('a cinematic saved in the older form', () => {
+  const shot = { id: '01A', start: 0, duration: 4, palette: { sky: '#29292d', haze: '#29292d', ground: '#29292d' } };
+
+  it('is kept as it was at its first change, and only then', async () => {
+    const id = studio.create('Old', '');
+    await studio.sync();
+    const { data } = find(id);
+    studio.change(id, data, { ...data, duration: 4, shots: [shot] });
+    await studio.sync();
+    rename(id, 'Renamed');
+    await studio.sync();
+    expect(service.kept).toEqual([]);
+    const old = find(id).data;
+    studio.change(id, old, complete(old));
+    await studio.sync();
+    expect(service.kept).toEqual(['Renamed']);
+    rename(id, 'Later');
+    await studio.sync();
+    expect(service.kept).toEqual(['Renamed']);
+  });
+});
+
+describe('work of an older copy that could never be saved', () => {
+  it('gets its music mended and is saved', async () => {
+    const id = studio.create('Storm', '');
+    await studio.sync();
+    const { data } = find(id);
+    service.trouble = 'offline';
+    studio.change(id, data, { ...data, music: [{ name: 'Theme', start: 9, duration: -2 }] });
+    await studio.sync();
+    service.trouble = undefined;
+    const later = open(storage);
+    await later.sync();
+    expect(find(id, later).state).toBe('saved');
+    expect(service.stored.get(id)?.data.music).toEqual([{ name: 'Theme', start: 9, duration: 0.5 }]);
+  });
 });
 
 describe('saving', () => {

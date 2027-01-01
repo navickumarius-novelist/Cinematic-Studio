@@ -1,14 +1,22 @@
 import { type FormEvent, useId, useState } from 'react';
 
 import { MAX_DESCRIPTION, MAX_NAME } from '../data/check';
+import type { Cinematic } from '../data/cinematic';
 import { Button } from '../parts/Button';
 import { Window } from '../parts/Window';
 import type { Item } from '../saving/studio';
 import { studio } from '../saving/useStudio';
 import css from './DetailsForm.module.css';
 
+interface DetailsFormProps {
+  item?: Item;
+  /** Saves the change where it can be undone. False when it was not `seen` that would be changed. */
+  onChange?: (seen: Cinematic, data: Cinematic) => boolean;
+  onClose: () => void;
+}
+
 /** Name and description: of a new cinematic, or of `item` when there is one. */
-export function DetailsForm({ item, onClose }: { item?: Item; onClose: () => void }) {
+export function DetailsForm({ item, onChange, onClose }: DetailsFormProps) {
   const [seen, setSeen] = useState(item?.data);
   const [name, setName] = useState(item?.data.name ?? '');
   const [description, setDescription] = useState(item?.data.description ?? '');
@@ -17,11 +25,12 @@ export function DetailsForm({ item, onClose }: { item?: Item; onClose: () => voi
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    const change = onChange ?? ((from: Cinematic, to: Cinematic) => !!item && studio.change(item.id, from, to));
     const details = { name: name.trim(), description: description.trim() };
     if (!details.name) return;
     if (!item || !seen) {
       studio.create(details.name, details.description);
-    } else if (!studio.change(item.id, seen, { ...item.data, ...details })) {
+    } else if (!change(seen, { ...item.data, ...details })) {
       // Another window or device was faster. Saving a second time is then a decision.
       setSeen(item.data);
       setChangedMeanwhile(true);

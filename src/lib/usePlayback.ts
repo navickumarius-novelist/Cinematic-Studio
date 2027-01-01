@@ -4,7 +4,9 @@ import * as clocks from './clock';
 
 export interface Playback extends clocks.Clock {
   toggle: () => void;
-  seek: (time: number) => void;
+  pause: () => void;
+  /** `length` is for a cinematic that gets another length at the same moment. */
+  seek: (time: number, length?: number) => void;
 }
 
 /** The clock of the editor. It only counts time; there is no sound to follow yet. */
@@ -26,9 +28,12 @@ export function usePlayback(duration: number): Playback {
 
   const toggle = useCallback(() => setClock((now) => clocks.toggle(now, duration)), [duration]);
   const seek = useCallback(
-    (target: number) => setClock((now) => clocks.seek(now, target, duration)),
+    (target: number, length = duration) => setClock((now) => clocks.seek(now, target, length)),
     [duration],
   );
 
-  return { ...clock, toggle, seek };
+  const pause = useCallback(() => setClock((now) => (now.playing ? { ...now, playing: false } : now)), []);
+
+  // It may have become shorter than where the clock stands.
+  return { ...clock, time: Math.min(clock.time, duration), toggle, pause, seek };
 }
