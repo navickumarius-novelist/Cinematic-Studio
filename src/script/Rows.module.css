@@ -310,6 +310,7 @@
 /* On the computer: smaller things to hit, and the whole width of the picture. */
 .wide .heading {
   padding: 8px var(--script-gutter);
+  border-top: 1px solid var(--ink-raised);
 }
 
 .wide .heading h2 {
@@ -353,7 +354,7 @@
 
 .wide .tools,
 .wide .rows .tools {
-  top: 3px;
+  top: 1px;
   right: 6px;
   bottom: auto;
   border: var(--hairline) solid var(--ink);
@@ -368,7 +369,12 @@
 
 .wide .tools button {
   width: 30px;
-  height: 24px;
+  height: 22px;
+}
+
+/* Clear of the words, which begin higher here. */
+.wide .rows .line .tools {
+  top: -4px;
 }
 
 .wide .tools button:hover:enabled {
