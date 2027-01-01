@@ -4,17 +4,36 @@ import { Logo } from './Logo';
 import { notBuilt } from './notBuilt';
 import css from './Sidebar.module.css';
 
-function Item({ icon, label }: { icon: IconName; label: string }) {
+interface ItemProps {
+  icon: IconName;
+  label: string;
+  /** Whether its window is open. */
+  open?: boolean;
+  /** Missing for what is not built yet. */
+  onOpen?: () => void;
+}
+
+function Item({ icon, label, open = false, onOpen }: ItemProps) {
   return (
-    <button type="button" className={css.item} {...notBuilt}>
+    <button
+      type="button"
+      className={`${css.item} ${open ? css.here : ''}`}
+      aria-expanded={onOpen && open}
+      {...(onOpen ? { onClick: onOpen } : notBuilt)}
+    >
       <Icon name={icon} />
       {label}
     </button>
   );
 }
 
+interface SidebarProps {
+  inCinematic?: boolean;
+  script?: { open: boolean; onOpen: () => void };
+}
+
 /** Every item keeps its place when a cinematic is opened; only the words change. */
-export function Sidebar({ inCinematic = false }: { inCinematic?: boolean }) {
+export function Sidebar({ inCinematic = false, script }: SidebarProps) {
   return (
     <nav className={css.sidebar} aria-label="Main">
       <div className={css.brand}>
@@ -30,7 +49,7 @@ export function Sidebar({ inCinematic = false }: { inCinematic?: boolean }) {
         All cinematics
       </a>
       <Item icon="characters" label={inCinematic ? 'Characters' : 'All characters'} />
-      <Item icon="script" label={inCinematic ? 'Script' : 'All scripts'} />
+      <Item icon="script" label={inCinematic ? 'Script' : 'All scripts'} {...script} />
       <Item icon="voices" label={inCinematic ? 'Voices' : 'All voices'} />
       <Item icon="pictures" label={inCinematic ? 'Pictures' : 'All pictures'} />
       <span className={css.space} />

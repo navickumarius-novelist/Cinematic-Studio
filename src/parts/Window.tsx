@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 
-import { Icon } from './Icon';
+import { CloseButton } from './CloseButton';
 import css from './Window.module.css';
 
 interface WindowProps {
@@ -36,9 +36,7 @@ export function Window({ title, onClose, children }: WindowProps) {
     >
       <div className={css.top}>
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className={css.close} aria-label="Close" onClick={onClose}>
-          <Icon name="close" />
-        </button>
+        <CloseButton onClose={onClose} />
       </div>
       <div className={css.content}>{children}</div>
     </dialog>

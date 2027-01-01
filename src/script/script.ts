@@ -63,3 +63,13 @@ export const listEntries = (scenes: readonly Scene[]): Entry[] =>
   scenes.flatMap(({ chapter, rows }) =>
     chapter ? [{ kind: 'chapter' as const, item: chapter }, ...rows] : rows,
   );
+
+export function wordsOf(entry: Entry): string {
+  const { kind, item } = entry;
+  if (kind === 'chapter') return item.title;
+  if (kind === 'picture') return item.description ?? '';
+  return kind === 'line' || kind === 'pause' ? item.text : item.name;
+}
+
+/** Whether a row lets the music before it go on. */
+export const goesOn = (entry: Entry | undefined) => entry?.kind === 'music' && entry.item.continues === true;

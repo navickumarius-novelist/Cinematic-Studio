@@ -1,3 +1,5 @@
+import type { Entry } from './script';
+
 /** A chapter counts as reached when its heading is this close to the top, in pixels. */
 const REACHED = 60;
 /** Places on screen come in parts of a pixel, but scrolling is told in whole ones. */
@@ -115,3 +117,22 @@ export function makeWay(rows: readonly Placed[], at: number, onto: number | unde
   });
   return shifts;
 }
+
+/**
+ * The place of the row that has been reached at this moment: the last words or picture that began.
+ * Music and sounds go on behind them. With the cues hidden only lines are seen.
+ */
+export function rowAtTime(entries: readonly Entry[], time: number, cues: boolean): number | undefined {
+  const at = entries.findLastIndex(
+    ({ kind, item }) =>
+      item.start <= time && (kind === 'line' || (cues && (kind === 'picture' || kind === 'pause'))),
+  );
+  return at < 0 ? undefined : at;
+}
+
+/** A bigger step than this, in seconds, is somebody going to another moment and not the clock running. */
+const JUMP = 0.5;
+
+/** Whether somebody went to another moment. Otherwise time stood still or the clock was running. */
+export const hasJumped = (from: number, to: number, playing: boolean) =>
+  from !== to && (!playing || to < from || to - from > JUMP);

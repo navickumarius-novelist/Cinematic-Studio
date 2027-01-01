@@ -39,6 +39,19 @@
   padding: 0 14px;
 }
 
+.beside {
+  position: fixed;
+  font-size: var(--text);
+}
+
+.beside button {
+  height: var(--control);
+}
+
+.beside button:hover {
+  background: var(--fill-neutral);
+}
+
 .swatch {
   width: 8px;
   height: 16px;

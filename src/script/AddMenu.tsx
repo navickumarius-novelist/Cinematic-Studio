@@ -13,19 +13,30 @@ const addables: { kind: Addable; name: string }[] = [
   { kind: 'chapter', name: 'Chapter' },
 ];
 
+/** Its height on the computer, in pixels, to know whether it fits under the button. */
+const HEIGHT = 240;
+
 interface AddMenuProps {
+  /** The button that opened it, to stand beside. Without one it stands in the corner of the screen. */
+  beside?: DOMRect;
   onAdd: (kind: Addable) => void;
   onClose: () => void;
 }
 
 /** What to add. A tap beside it closes it. */
-export function AddMenu({ onAdd, onClose }: AddMenuProps) {
+export function AddMenu({ beside, onAdd, onClose }: AddMenuProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
   }, []);
+
+  const below = beside && beside.bottom + HEIGHT <= window.innerHeight;
+  const place = beside && {
+    right: window.innerWidth - beside.right,
+    ...(below ? { top: beside.bottom + 2 } : { bottom: window.innerHeight - beside.top + 2 }),
+  };
 
   return (
     <dialog
@@ -38,7 +49,7 @@ export function AddMenu({ onAdd, onClose }: AddMenuProps) {
       }}
       onClick={({ target, currentTarget }) => target === currentTarget && onClose()}
     >
-      <div className={css.menu}>
+      <div className={`${css.menu} ${beside ? css.beside : ''}`} style={place}>
         {addables.map(({ kind, name }) => (
           <button key={kind} type="button" onClick={() => onAdd(kind)}>
             <span className={`${css.swatch} ${css[kind]}`} />

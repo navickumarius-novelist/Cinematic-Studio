@@ -9,6 +9,7 @@ import {
   type Edited,
   add,
   moveTo,
+  nextPlace,
   remove,
   setContinues,
   setSpeaker,
@@ -505,5 +506,62 @@ describe('any edits one after another', () => {
       expect(putTogether(now, takeApart(now).board).cinematic).toEqual(now);
     }
     expect(going).toBeGreaterThan(20);
+  });
+});
+
+describe('moving a row one place', () => {
+  const step = (cinematic: Cinematic, at: number, by: 'up' | 'down', linesOnly = false) => {
+    const onto = nextPlace(entries(cinematic), at, by, linesOnly);
+    return onto === undefined ? undefined : done(moveTo(cinematic, at, onto));
+  };
+
+  it('passes one row, whatever it is', () => {
+    const before = write('A', '!Knock', 'B');
+    const up = step(before, find(before, 'B'), 'up')!;
+    expect(script(up.cinematic)).toEqual(['# ', '[]', 'A', 'B', '!Knock']);
+    const down = step(up.cinematic, up.at, 'down')!;
+    expect(script(down.cinematic)).toEqual(script(before));
+  });
+
+  it('takes a line past a picture into the next shot, and past a heading into the next chapter', () => {
+    const before = write('A', '[Second]', 'B', '# Two', 'C');
+    const next = step(before, find(before, 'A'), 'down')!;
+    expect(script(next.cinematic)).toEqual(['# ', '[]', '[Second]', 'A', 'B', '# Two', '[]', 'C']);
+    const chapter = step(before, find(before, 'B'), 'down')!;
+    expect(script(chapter.cinematic)).toEqual(['# ', '[]', 'A', '[Second]', '# Two', '[]', 'B', 'C']);
+    const back = step(chapter.cinematic, chapter.at, 'up')!;
+    expect(script(back.cinematic)).toEqual(script(before));
+  });
+
+  it('gives a picture the place of the next picture, and leaves the words', () => {
+    const before = write('A', '[Second]', 'B');
+    const moved = step(before, 1, 'down')!;
+    expect(script(moved.cinematic)).toEqual(['# ', '[Second]', 'A', '[]', 'B']);
+  });
+
+  it('passes the next line that is seen while the cues are hidden', () => {
+    const before = write('A', '!Knock', '[Second]', 'B');
+    const moved = step(before, find(before, 'A'), 'down', true)!;
+    expect(script(moved.cinematic)).toEqual(['# ', '[]', '!Knock', '[Second]', 'B', 'A']);
+  });
+
+  it('goes nowhere at either end, and never for a heading', () => {
+    const all = entries(write('A', 'B'));
+    expect(nextPlace(all, 0, 'down')).toBeUndefined();
+    expect(nextPlace(all, 1, 'up')).toBeUndefined();
+    expect(nextPlace(all, 2, 'up')).toBeUndefined();
+    expect(nextPlace(all, 3, 'down')).toBeUndefined();
+  });
+
+  it('moves every row of the sample where it can go, and nothing is lost', () => {
+    entries(sampleCinematic).forEach((_, at) => {
+      for (const by of ['up', 'down'] as const) {
+        const moved = step(sampleCinematic, at, by);
+        if (!moved) continue;
+        expect(moved.at, `${by} from ${at}`).not.toBe(at);
+        expect(script(moved.cinematic).sort()).toEqual(script(sampleCinematic).sort());
+        expectSound(moved.cinematic);
+      }
+    });
   });
 });

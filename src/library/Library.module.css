@@ -33,23 +33,6 @@
   font-weight: 600;
 }
 
-.views {
-  display: flex;
-  border: var(--hairline) solid var(--ink);
-}
-
-.views button {
-  width: 36px;
-  height: calc(var(--control) - 1px);
-  display: grid;
-  place-items: center;
-}
-
-.views button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--paper);
-}
-
 .fullScreen {
   width: var(--touch);
   height: var(--touch);

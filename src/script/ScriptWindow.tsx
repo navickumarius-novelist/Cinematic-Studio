@@ -1,0 +1,332 @@
+import { type MouseEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+
+import type { Cinematic } from '../data/cinematic';
+import { EDITS } from '../lib/undoKey';
+import { Button } from '../parts/Button';
+import { CloseButton } from '../parts/CloseButton';
+import { Icon } from '../parts/Icon';
+import { ViewSwitch } from '../parts/ViewSwitch';
+import { RowTools, type Tool, WordsField } from './OpenRow';
+import { Questions } from './Questions';
+import { type Chosen, SceneRows, hints, listLook, range, tappedLetter } from './Rows';
+import css from './ScriptWindow.module.css';
+import { nextPlace, startScript } from './edit';
+import { hasJumped, rowAtTime, scrollToShow } from './place';
+import { type Scene, goesOn, listEntries, toScript, wordsOf } from './script';
+import { PLACE, useCarry } from './useCarry';
+import { useCues } from './useCues';
+import type { Editing } from './useEditing';
+import { type Rows, useRows } from './useRows';
+
+/** Beside the picture, or in the middle over the dimmed editor. */
+export type ScriptView = 'beside' | 'middle';
+
+interface ScriptWindowProps {
+  cinematic: Cinematic;
+  /** The sample is only read. */
+  editable: boolean;
+  editing: Editing;
+  view: ScriptView;
+  onView: (view: ScriptView) => void;
+  time: number;
+  playing: boolean;
+  /** Somebody chose a row: the player goes to it. */
+  onGo: (cinematic: Cinematic, at: number) => void;
+  /** Somebody went to another moment without choosing a row. */
+  onSeek: (time: number) => void;
+  /** Missing while there is nothing to undo. */
+  onUndo?: () => void;
+  onClose: () => void;
+}
+
+/** The whole script on the computer, as agreed in issue #9. */
+export function ScriptWindow(props: ScriptWindowProps) {
+  const { cinematic, editable, view, onUndo, onClose } = props;
+  const scroller = useRef<HTMLDivElement>(null);
+  const { cues, showCues, toggleCues } = useCues(scroller);
+  const rows = useRows(cinematic, props.editing, { onCue: showCues, onGo: props.onGo });
+  const Frame = view === 'beside' ? Beside : Middle;
+
+  return (
+    <>
+      <Frame onClose={onClose}>
+        <div className={css.top}>
+          <h2>Script</h2>
+          {editable && (
+            <button type="button" className={css.action} title="Ctrl+Z" disabled={!onUndo} onClick={onUndo}>
+              <Icon name="undo" />
+              Undo
+            </button>
+          )}
+          {rows.entries.length > 0 && (
+            <button
+              type="button"
+              className={css.action}
+              aria-pressed={cues}
+              onClick={() => {
+                // The chosen row may be one of those that go away.
+                props.editing.setOpen(undefined);
+                toggleCues();
+              }}
+            >
+              <span className={css.box}>{cues && <Icon name="check" size={12} />}</span>
+              Cues
+            </button>
+          )}
+          <ViewSwitch
+            name="Script view"
+            views={[
+              { view: 'middle', icon: 'middle', label: 'In the middle' },
+              { view: 'beside', icon: 'beside', label: 'Beside the picture' },
+            ]}
+            chosen={view}
+            onChoose={props.onView}
+          />
+          <CloseButton onClose={onClose} />
+        </div>
+        {rows.entries.length > 0 ? (
+          <Script {...props} rows={rows} cues={cues} scroller={scroller} />
+        ) : (
+          <div className={css.empty}>
+            <h3>This script is empty</h3>
+            <p>Write the first line here. Pictures, sounds and more chapters can be added as you go.</p>
+            <Button main onClick={() => rows.start(startScript(cinematic))}>
+              Start writing
+            </Button>
+          </div>
+        )}
+      </Frame>
+      <Questions rows={rows} lines={cinematic.lines} />
+    </>
+  );
+}
+
+interface FrameProps {
+  onClose: () => void;
+  children: ReactNode;
+}
+
+function Beside({ children }: FrameProps) {
+  return (
+    <section className={css.beside} aria-label="Script">
+      {children}
+    </section>
+  );
+}
+
+function Middle({ onClose, children }: FrameProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    // The browser would start at the first button.
+    (element?.querySelector('textarea') ?? element)?.focus({ preventScroll: true });
+    return () => element?.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className={css.middle}
+      aria-label="Script"
+      tabIndex={-1}
+      {...{ [EDITS]: '' }}
+      // Escape closes it in the browser first. A close announced after it was shown again does not count.
+      onClose={() => {
+        if (!dialog.current?.open) onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+interface ScriptProps extends ScriptWindowProps {
+  rows: Rows;
+  cues: boolean;
+  scroller: RefObject<HTMLDivElement | null>;
+}
+
+/** The chapters and the rows. Drawn anew in the other view, where it goes to the current row again. */
+function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, scroller }: ScriptProps) {
+  const { entries, open, opened, writing, ask } = rows;
+  const scenes = useMemo(() => toScript(cinematic), [cinematic]);
+  /** Where in the whole script each scene begins. */
+  const firsts = useMemo(
+    () => scenes.map((_, index) => listEntries(scenes.slice(0, index)).length),
+    [scenes],
+  );
+  const here = open ?? rowAtTime(entries, time, cues);
+  const current = Math.max(0, scenes.findLastIndex(({ chapter }) => chapter && chapter.start <= time));
+
+  const { carried, hand } = useCarry(scroller, editable, cinematic, rows.move);
+
+  // The rows are not drawn again while it plays, so what they call has to find the newest state.
+  const act = {
+    tap(at: number, letter: number | undefined) {
+      if (!editable) rows.choose(at);
+      else if (!goesOn(entries[at])) {
+        // Among words being written a click only moves the cursor, and the browser does that.
+        if (at !== open || !writing) rows.write(at, letter);
+      } else if (at === open) rows.askLabel(at);
+      else rows.choose(at);
+    },
+    label: rows.askLabel,
+  };
+  const latest = useRef(act);
+  useLayoutEffect(() => {
+    latest.current = act;
+  });
+  const stable = useMemo(
+    () => ({
+      onTap: (at: number, event: MouseEvent) => latest.current.tap(at, tappedLetter(event)),
+      onLabel: (at: number) => latest.current.label(at),
+    }),
+    [],
+  );
+
+  const toolsOf = (at: number): Tool[] => {
+    const step = (by: 'up' | 'down') => {
+      const onto = nextPlace(entries, at, by, !cues);
+      return onto === undefined ? undefined : () => rows.move(at, onto);
+    };
+    return [
+      {
+        icon: 'plus',
+        name: 'Add below',
+        onClick: ({ currentTarget }) =>
+          ask({ about: 'kind', below: at, beside: currentTarget.getBoundingClientRect() }),
+      },
+      { icon: 'up', name: 'Move up', onClick: step('up') },
+      { icon: 'down', name: 'Move down', onClick: step('down') },
+      {
+        icon: 'remove',
+        name: 'Remove',
+        onClick: rows.canRemove(at) ? () => ask({ about: 'removing', at }) : undefined,
+      },
+    ];
+  };
+  const chosen: Chosen | undefined =
+    editable && open !== undefined && opened
+      ? {
+          words: writing && (
+            <WordsField
+              value={wordsOf(opened)}
+              hint={hints[opened.kind]}
+              cursor={rows.cursor}
+              single={opened.kind === 'chapter'}
+              onChange={(text) => rows.setWords(open, text)}
+            />
+          ),
+          tools: <RowTools small tools={toolsOf(open)} />,
+        }
+      : undefined;
+
+  const last = useRef<{ time: number; here?: number; open?: number; cinematic: Cinematic }>(undefined);
+  useEffect(() => {
+    const before = last.current;
+    last.current = { time, here, open, cinematic };
+    const element = scroller.current;
+    const rowAt = (at: number | undefined) => element?.querySelector(`[${PLACE}="${at}"]`);
+    const row = rowAt(here);
+    if (!element || !row) return;
+    const screen = element.getBoundingClientRect();
+    const seen = (one: Element) => {
+      const { top, bottom } = one.getBoundingClientRect();
+      return bottom > screen.top && top < screen.bottom;
+    };
+    const jumped = !before || hasJumped(before.time, time, playing);
+    const changed = open !== undefined && (open !== before?.open || cinematic !== before.cinematic);
+    // While it plays the script follows, unless somebody has scrolled away to read something else.
+    const was = before && before.here !== here ? rowAt(before.here) : undefined;
+    const follows = playing && was && seen(was);
+    if (!jumped && !changed && !follows) return;
+    if (seen(row)) {
+      const field = row.querySelector('textarea');
+      const read = field ? field.selectionEnd / Math.max(1, field.value.length) : 0;
+      element.scrollBy(0, scrollToShow(row.getBoundingClientRect(), screen, read));
+    } else {
+      element.scrollBy(0, row.getBoundingClientRect().top - screen.top - screen.height / 4);
+    }
+  }, [time, playing, here, open, cinematic, scroller]);
+
+  const jump = (index: number) => {
+    const element = scroller.current;
+    const section = element?.querySelectorAll<HTMLElement>(':scope > section')[index];
+    const { chapter } = scenes[index] ?? {};
+    if (!element || !section || !chapter) return;
+    element.scrollTo(0, section.offsetTop);
+    onSeek(chapter.start);
+  };
+
+  return (
+    <div className={css.body}>
+      <nav className={css.chapters} aria-label="Chapters">
+        {scenes.map((scene, index) => (
+          <ChapterButton
+            key={scene.number ?? 'before'}
+            scene={scene}
+            named={view === 'middle'}
+            current={index === current}
+            onClick={() => jump(index)}
+          />
+        ))}
+      </nav>
+      <div className={`${css.rows} ${listLook(editable, carried !== undefined)}`} ref={scroller} {...hand}>
+        {scenes.map((scene, index) => {
+          const first = firsts[index]!;
+          const end = firsts[index + 1] ?? entries.length;
+          const own = (at: number | undefined) =>
+            at !== undefined && at >= first && at < end ? at : undefined;
+          return (
+            <SceneRows
+              key={scene.number ?? 'before'}
+              wide
+              scene={scene}
+              cues={cues}
+              first={first}
+              open={editable ? own(open) : undefined}
+              chosen={own(open) === undefined ? undefined : chosen}
+              here={own(here)}
+              carried={own(carried)}
+              onTap={stable.onTap}
+              onLabel={editable ? stable.onLabel : undefined}
+            />
+          );
+        })}
+        {!cues && cinematic.lines.length === 0 && (
+          <p className={css.noLines}>No spoken lines yet. Turn on Cues to see the pictures and sounds.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface ChapterButtonProps {
+  scene: Scene;
+  /** With its name and times, where there is room for them. */
+  named: boolean;
+  current: boolean;
+  onClick: () => void;
+}
+
+function ChapterButton({ scene: { chapter, number }, named, current, onClick }: ChapterButtonProps) {
+  if (!chapter) return null;
+  const title = chapter.title || 'Untitled';
+  return (
+    <button
+      type="button"
+      title={named ? undefined : title}
+      aria-label={`${number} ${title}`}
+      aria-current={current ? 'location' : undefined}
+      onClick={onClick}
+    >
+      <span className={css.number}>{number}</span>
+      {named && (
+        <span className={css.name}>
+          <b>{title}</b>
+          <small>{range(chapter)}</small>
+        </span>
+      )}
+    </button>
+  );
+}

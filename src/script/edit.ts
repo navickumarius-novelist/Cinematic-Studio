@@ -10,6 +10,7 @@ import {
   putTogether,
   takeApart,
 } from './board';
+import type { Entry } from './script';
 
 /**
  * The rules of editing a script, the same on the phone and on the computer. Each takes a cinematic
@@ -322,6 +323,32 @@ export const moveTo = (cinematic: Cinematic, at: number, below: number) =>
     takeOver(board, there.part, row);
     return { kind: 'row', part: there.part, row };
   });
+
+/**
+ * Where a row goes when it is moved one place up or down: what `moveTo` needs. Undefined where there
+ * is no further place. With `linesOnly` the cues are hidden, and it passes the next line that is seen.
+ */
+export function nextPlace(
+  entries: readonly Entry[],
+  at: number,
+  by: 'up' | 'down',
+  linesOnly = false,
+): number | undefined {
+  const kind = entries[at]?.kind;
+  if (!kind || kind === 'chapter') return undefined;
+  const passed = (entry: Entry) =>
+    kind === 'picture' ? entry.kind === 'picture' : linesOnly ? entry.kind === 'line' : entry.kind !== 'chapter';
+  const other =
+    by === 'up'
+      ? entries.slice(0, at).findLastIndex(passed)
+      : entries.findIndex((entry, index) => index > at && passed(entry));
+  if (other < 0) return undefined;
+  if (kind === 'picture' || by === 'down') return other;
+  // Nothing stands between a heading and its first picture, so it goes to the end of the chapter before.
+  const first = entries[other]?.kind === 'picture' && entries[other - 1]?.kind === 'chapter';
+  const below = other - (first ? 2 : 1);
+  return below < 0 ? undefined : below;
+}
 
 /** Only the pictures change places. The words and sounds stay as they are, and so does all timing. */
 function movePicture(board: Board, from: Part, to: Part): Target | undefined {

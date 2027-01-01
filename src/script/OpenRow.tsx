@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef } from 'react';
+import { type MouseEvent, useLayoutEffect, useRef } from 'react';
 
 import { Icon, type IconName } from '../parts/Icon';
-import css from './PhoneScript.module.css';
+import css from './Rows.module.css';
 
 /** Where the cursor goes when a row opens: a place in its words. Missing means the end. */
 export type Cursor = { at?: number };
@@ -43,22 +43,15 @@ export function WordsField({ value, hint, cursor, single = false, onChange }: Wo
   );
 }
 
-interface RowToolsProps {
-  writing: boolean;
-  /** Missing where the words are not written here. */
-  onWrite?: () => void;
-  onAdd: () => void;
-  /** Missing where the row cannot be removed. */
-  onRemove?: () => void;
+export interface Tool {
+  icon: IconName;
+  name: string;
+  /** Missing where it cannot be done now. */
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
 }
 
 /** What can be done with the chosen row, in its corner. */
-export function RowTools({ writing, onWrite, onAdd, onRemove }: RowToolsProps) {
-  const button = (icon: IconName, name: string, onClick: () => void) => (
-    <button type="button" aria-label={name} data-removes={icon === 'remove' || undefined} onClick={onClick}>
-      <Icon name={icon} size={18} />
-    </button>
-  );
+export function RowTools({ tools, small = false }: { tools: Tool[]; small?: boolean }) {
   return (
     <div
       className={css.tools}
@@ -68,9 +61,19 @@ export function RowTools({ writing, onWrite, onAdd, onRemove }: RowToolsProps) {
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) => event.stopPropagation()}
     >
-      {onWrite && (writing ? button('check', 'Done writing', onWrite) : button('edit', 'Write', onWrite))}
-      {button('plus', 'Add below', onAdd)}
-      {onRemove && button('remove', 'Remove', onRemove)}
+      {tools.map(({ icon, name, onClick }) => (
+        <button
+          key={name}
+          type="button"
+          aria-label={name}
+          title={small ? name : undefined}
+          data-removes={icon === 'remove' || undefined}
+          disabled={!onClick}
+          onClick={onClick}
+        >
+          <Icon name={icon} size={small ? 13 : 18} />
+        </button>
+      ))}
     </div>
   );
 }

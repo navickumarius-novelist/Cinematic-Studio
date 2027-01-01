@@ -11,6 +11,7 @@ import { SaveStatus } from '../parts/SaveStatus';
 import { ShotPicture } from '../parts/ShotPicture';
 import { Sidebar } from '../parts/Sidebar';
 import { SignIn } from '../parts/SignIn';
+import { ViewSwitch } from '../parts/ViewSwitch';
 import type { Item, SaveState, Snapshot } from '../saving/studio';
 import { useStudio } from '../saving/useStudio';
 import { ConflictWindow } from './ConflictWindow';
@@ -69,10 +70,15 @@ export function Library() {
           {phone && <Logo className={css.logo} />}
           <h1>All cinematics</h1>
           {!phone && (
-            <div className={css.views} role="group" aria-label="View">
-              <ViewButton view="covers" label="Covers" chosen={view} onChoose={show} />
-              <ViewButton view="list" label="List" chosen={view} onChoose={show} />
-            </div>
+            <ViewSwitch
+              name="View"
+              views={[
+                { view: 'covers', icon: 'covers', label: 'Covers' },
+                { view: 'list', icon: 'list', label: 'List' },
+              ]}
+              chosen={view}
+              onChoose={show}
+            />
           )}
           {touch && canFillScreen() && <FullScreenButton />}
           {!phone && (
@@ -120,27 +126,6 @@ function FullScreenButton() {
       onClick={() => toggleFullScreen(document.documentElement)}
     >
       <Icon name={filled ? 'leaveFullScreen' : 'fullScreen'} size={16} />
-    </button>
-  );
-}
-
-interface ViewButtonProps {
-  view: View;
-  label: string;
-  chosen: View;
-  onChoose: (view: View) => void;
-}
-
-function ViewButton({ view, label, chosen, onChoose }: ViewButtonProps) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={view === chosen}
-      onClick={() => onChoose(view)}
-    >
-      <Icon name={view} />
     </button>
   );
 }

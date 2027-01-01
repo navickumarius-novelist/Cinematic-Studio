@@ -1,0 +1,19 @@
+.views {
+  /* A window's header is lower than a page's, and its buttons too. */
+  height: var(--switch, var(--control));
+  flex: none;
+  display: flex;
+  border: var(--hairline) solid var(--ink);
+}
+
+.views button {
+  width: 36px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.views button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}

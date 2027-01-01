@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { dropPlace, makeWay, rowBeingRead, scrollToShow, sectionOnScreen } from './place';
+import { sampleCinematic } from '../data/sample';
+import {
+  dropPlace,
+  hasJumped,
+  makeWay,
+  rowAtTime,
+  rowBeingRead,
+  scrollToShow,
+  sectionOnScreen,
+} from './place';
+import { listEntries, toScript, wordsOf } from './script';
 
 describe('the row being read', () => {
   const view = { top: 100, bottom: 600 };
@@ -107,5 +117,34 @@ describe('carrying a row', () => {
       { kind: 'line', at: 4, top: 176, bottom: 216 },
     ];
     expect(makeWay(tight, 4, 2)).toEqual([0, 0, 0, 52, -40]);
+  });
+});
+
+describe('the row that is played', () => {
+  const entries = listEntries(toScript(sampleCinematic));
+  const at = (time: number, cues = true) => {
+    const place = rowAtTime(entries, time, cues);
+    return place === undefined ? undefined : wordsOf(entries[place]!);
+  };
+
+  it('is the picture until its words begin, and never the music or a sound', () => {
+    expect(at(0)).toMatch(/^An empty harbour/);
+    expect(at(1)).toBe('The harbour had been quiet for years.');
+    expect(at(12.5)).toMatch(/^Ona stands/);
+  });
+
+  it('is a line while the cues are hidden, and none before the first', () => {
+    expect(at(0, false)).toBeUndefined();
+    expect(at(12.5, false)).toBe('Only one lamp was still lit every night.');
+  });
+});
+
+describe('going to another moment', () => {
+  it('is told apart from the clock running', () => {
+    expect(hasJumped(5, 5.02, true)).toBe(false);
+    expect(hasJumped(5, 5, false)).toBe(false);
+    expect(hasJumped(5, 5.02, false)).toBe(true);
+    expect(hasJumped(5, 9, true)).toBe(true);
+    expect(hasJumped(5, 4.9, true)).toBe(true);
   });
 });
