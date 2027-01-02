@@ -1,5 +1,6 @@
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
+import { usePhone } from '../../lib/usePhone';
 import { ContextMenu, type MenuItem } from '../ContextMenu';
 import { Icon } from '../Icon';
 import { ViewSwitch } from '../ViewSwitch';
@@ -67,6 +68,8 @@ export function List<Row>(props: ListProps<Row>) {
     setOpen((now) => (now?.key === key ? undefined : { key, button }));
   const textOf = ({ text, values }: ListColumn<Row>, row: Row) => (text ? text(row) : values(row).join(', '));
   const table = view === 'table' && !compact;
+  // A phone on its side is wider than that.
+  const phone = usePhone() || compact;
   const slim = view === 'table' && compact;
   const grid = { gridTemplateColumns: `${several ? '16px ' : ''}72px ${columns.map(({ width }) => width).join(' ')}` };
   /** The place that was clicked last, where a run with Shift begins. */
@@ -180,90 +183,102 @@ export function List<Row>(props: ListProps<Row>) {
   const groupable = columns.filter(canGroup);
   const items = menuAt && menu ? menu(menuAt.ids) : [];
 
-  return (
-    <div className={css.list}>
-      <div className={css.tools}>
-        {list.groups && (
-          <button
-            type="button"
-            className={css.foldAll}
-            aria-label={allFolded ? 'Expand all' : 'Collapse all'}
-            title={allFolded ? 'Expand all' : 'Collapse all'}
-            onClick={() => list.foldAll(allFolded ? [] : list.groups!.map(({ value }) => value))}
-          >
-            <Icon name={allFolded ? 'expandAll' : 'collapseAll'} />
-          </button>
-        )}
-        <label className={css.search}>
-          <Icon name="search" />
-          <input
-            type="text"
-            aria-label={`Search ${what}`}
-            placeholder="Search…"
-            autoComplete="off"
-            value={list.search}
-            onChange={({ target }) => list.setSearch(target.value)}
-          />
-        </label>
-        {!table && (
-          <div className={css.buttons}>
-            {columns
-              .filter(({ button, free }) => button && !free)
-              .map(({ key, name }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`${css.button} ${counts(list.filters[key]) ? css.on : ''}`}
-                  aria-haspopup="dialog"
-                  aria-expanded={open?.key === key}
-                  onClick={({ currentTarget }) => toggle(key, currentTarget)}
-                >
-                  <Icon name="funnel" size={12} />
-                  {name}
-                </button>
-              ))}
-          </div>
-        )}
-        {groupable.length > 0 && (
-          <label className={`${css.button} ${css.by} ${list.groupBy ? css.on : ''}`}>
-            <span>
-              {list.groupBy && <span className={css.byWords}>Group by: </span>}
-              {list.groupBy?.name ?? 'Group by'}
-            </span>
-            <Icon name="more" size={12} />
-            <select
-              aria-label="Group by"
-              value={list.groupBy?.key ?? ''}
-              onChange={({ target }) => list.group(target.value || undefined)}
+  const tools = {
+    fold: list.groups && list.groups.length > 0 && (
+      <button
+        type="button"
+        className={css.foldAll}
+        aria-label={allFolded ? 'Expand all' : 'Collapse all'}
+        title={allFolded ? 'Expand all' : 'Collapse all'}
+        onClick={() => list.foldAll(allFolded ? [] : list.groups!.map(({ value }) => value))}
+      >
+        <Icon name={allFolded ? 'expandAll' : 'collapseAll'} />
+      </button>
+    ),
+    search: (
+      <label className={css.search}>
+        <Icon name="search" />
+        <input
+          type="text"
+          aria-label={`Search ${what}`}
+          placeholder="Search…"
+          autoComplete="off"
+          value={list.search}
+          onChange={({ target }) => list.setSearch(target.value)}
+        />
+      </label>
+    ),
+    filters: !table && (
+      <div className={css.buttons}>
+        {columns
+          .filter(({ button, free }) => button && !free)
+          .map(({ key, name }) => (
+            <button
+              key={key}
+              type="button"
+              className={`${css.button} ${counts(list.filters[key]) ? css.on : ''}`}
+              aria-haspopup="dialog"
+              aria-expanded={open?.key === key}
+              onClick={({ currentTarget }) => toggle(key, currentTarget)}
             >
-              <option value="">None</option>
-              {groupable.map(({ key, name }) => (
-                <option key={key} value={key}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {list.changed && (
-          <button type="button" className={css.reset} onClick={list.reset}>
-            Reset
-          </button>
-        )}
-        {onView && (
-          <ViewSwitch
-            name="View"
-            views={[
-              { view: 'grid', icon: 'covers', label: 'Grid' },
-              { view: 'table', icon: 'list', label: compact ? 'List' : 'Table' },
-            ]}
-            chosen={view}
-            onChoose={(next) => {
-              setOpen(undefined);
-              onView(next);
-            }}
-          />
-        )}
+              <Icon name="funnel" size={12} />
+              {name}
+            </button>
+          ))}
+      </div>
+    ),
+    by: groupable.length > 0 && (
+      <label className={`${css.button} ${css.by} ${list.groupBy ? css.on : ''}`}>
+        <span>
+          {list.groupBy && <span className={css.byWords}>Group by: </span>}
+          {list.groupBy?.name ?? 'Group by'}
+        </span>
+        <Icon name="more" size={12} />
+        <select
+          aria-label="Group by"
+          value={list.groupBy?.key ?? ''}
+          onChange={({ target }) => list.group(target.value || undefined)}
+        >
+          <option value="">None</option>
+          {groupable.map(({ key, name }) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+    ),
+    reset: list.changed && (
+      <button type="button" className={css.reset} onClick={list.reset}>
+        Reset
+      </button>
+    ),
+    view: onView && (
+      <ViewSwitch
+        name="View"
+        views={[
+          { view: 'grid', icon: 'covers', label: 'Grid' },
+          { view: 'table', icon: 'list', label: compact ? 'List' : 'Table' },
+        ]}
+        chosen={view}
+        onChoose={(next) => {
+          setOpen(undefined);
+          onView(next);
+        }}
+      />
+    ),
+  };
+  /** On a phone in up to three lines: what is always needed, the filters, and what is there only at times. */
+  const order = phone
+    ? (['search', 'by', 'view', 'filters', 'fold', 'reset'] as const)
+    : (['fold', 'search', 'filters', 'by', 'reset', 'view'] as const);
+
+  return (
+    <div className={`${css.list} ${phone ? css.phone : ''}`}>
+      <div className={css.tools}>
+        {order.map((key) => (
+          <Fragment key={key}>{tools[key]}</Fragment>
+        ))}
       </div>
       <div className={`${css.scroll} ${several ? css.several : ''}`} ref={scroller} onPointerDown={lasso.press}>
         {table && (
