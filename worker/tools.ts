@@ -66,7 +66,7 @@ Things are called by names such as "c2" (chapter), "s5" (shot) and "s5.3" (row).
 
 Music and ambience belong to the shot they stand under, like everything else there. One that continues goes on from whatever comes before it of its kind.
 
-A shot without "picture" still waits for its picture. Make one from the description of the shot, in a wide 16:9 format and in the same style as the others, and put it in with put_picture, one shot at a time.
+A shot without "picture" still waits for its picture. Only when the person asks for pictures, make them from the descriptions of the shots, in a wide 16:9 format and in one style, and put each in with put_picture, one at a time.
 
 Write story text in the language the person is using for the story.`;
 
@@ -171,9 +171,18 @@ const needsSome = (given: object) => {
 
 const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const;
 
-/** The name of a file made from what is in it, so that the same picture sent again is not stored twice. */
+/** In bytes. */
+const ENDS = 512 * 1024;
+
+/**
+ * The name of a file made from what is in it, so that the same picture sent again is not stored
+ * twice. Its size, beginning and end are enough to tell: all of a large one would take the service
+ * more time than it has.
+ */
 async function nameOf(content: ArrayBuffer): Promise<string> {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', content)).slice(0, 16);
+  const parts = [new TextEncoder().encode(`${content.byteLength} `), content.slice(0, ENDS), content.slice(-ENDS)];
+  const told = await new Blob(parts).arrayBuffer();
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', told)).slice(0, 16);
   const text = [...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('');
   return text.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
@@ -221,7 +230,9 @@ const isText = (value: unknown) => typeof value === 'string';
 /** A file comes with more about it than is needed, or as a mere path when handing it over failed. */
 function prepareFile(given: unknown): unknown {
   if (typeof given !== 'object' || given === null || !('file' in given)) return given;
-  const { file } = given;
+  const { file, ...rest } = given;
+  // With a picture that is there already, no file is a fair way to say so.
+  if (file === null && 'picture' in rest) return rest;
   const { download_url, file_id, mime_type, file_name } = (file ?? {}) as Record<string, unknown>;
   if (!isText(download_url)) throw new Refused(NOT_ARRIVED);
   const known = Object.entries({ file_id, mime_type, file_name }).filter(([, value]) => isText(value));
@@ -391,8 +402,9 @@ const all: Tool[] = [
         const now = withoutRefs(withRefs(original));
         if (!added) return putInShot(now, key, picture);
         const brought = bringIn(now, added, { shot: key, was: into.picture });
-        const shown = brought.shots.find((one) => one.key === key)?.picture;
-        return prompt?.trim() && shown ? setPrompt(brought, shown, prompt.trim()) : brought;
+        const shown = pictureOf(brought.pictures, brought.shots.find((one) => one.key === key) ?? {});
+        // One that was there already may have words that the person wrote.
+        return prompt?.trim() && shown && !shown.prompt ? setPrompt(brought, shown.id, prompt.trim()) : brought;
       });
     },
   },

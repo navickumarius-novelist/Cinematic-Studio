@@ -383,6 +383,16 @@ describe('pictures from the chat', () => {
     expect((await stored(id)).data.pictures).toHaveLength(1);
   });
 
+  it('keep the words that a picture has when it is sent for another shot', async () => {
+    await put({ file: file(), prompt: 'First.' });
+    await put({ shot: 's3', file: file(), prompt: 'Second.' }, 2);
+    const { shots, pictures } = (await stored(id)).data;
+    expect(pictures!.map(({ prompt }) => prompt)).toEqual(['First.']);
+    expect(shots[2]!.picture).toBe(pictures![0]!.id);
+    await put({ shot: 's4', file: null, picture: pictures![0]!.id }, 3);
+    expect((await stored(id)).data.shots[3]!.picture).toBe(pictures![0]!.id);
+  });
+
   it('say what to do when they do not arrive', async () => {
     const lost = { isError: true, text: expect.stringContaining('did not arrive') };
     for (const given of [{}, { file: '/mnt/data/image.png' }, { file: null }, { file: {} }, { file: file({ download_url: '/mnt/a.png' }) }]) {
@@ -402,6 +412,7 @@ describe('pictures from the chat', () => {
       'https://files.oaiusercontent.com@elsewhere.test/a.png',
       'https://files.oaiusercontent.com:8443/a.png',
       'https://stranger.blob.core.windows.net/a.png',
+      'https://oaisdmntprstranger.blob.core.windows.net/a.png',
     ]) {
       expect(await put({ file: file({ download_url }) })).toMatchObject({ isError: true });
     }
@@ -411,7 +422,7 @@ describe('pictures from the chat', () => {
     expect(asked).toEqual([ADDRESS]);
     chat((address) =>
       address === ADDRESS
-        ? new Response(null, { status: 302, headers: { Location: 'https://oaisdmntprnorth.blob.core.windows.net/a.png' } })
+        ? new Response(null, { status: 302, headers: { Location: 'https://oaisdmntprdenmarkeast.blob.core.windows.net/a.png' } })
         : new Response(png()),
     );
     expect((await put({ file: file() })).isError).toBe(false);

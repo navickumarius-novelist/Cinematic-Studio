@@ -11,7 +11,12 @@ const MAX_MOVES = 3;
  * Where ChatGPT keeps the files of a chat. Any other address is refused: a text that misleads the
  * assistant could otherwise have it send a story away as part of an address.
  */
-const PLACES = [/(^|\.)oaiusercontent\.com$/, /^oaisd[a-z0-9]+\.blob\.core\.windows\.net$/];
+const PLACES = [
+  /\.oaiusercontent\.com$/,
+  // Some come straight from the storage behind it, one for each region. Anybody can open a storage
+  // there under a free name, so only names of regions fit, and nothing that merely begins the same.
+  /^oaisdmntpr(australiaeast|brazilsouth|canadacentral|canadaeast|centralus|denmarkeast|eastus|eastus2|francecentral|germanywestcentral|italynorth|japaneast|koreacentral|northcentralus|northeurope|norwayeast|polandcentral|southcentralus|southeastasia|southindia|spaincentral|swedencentral|switzerlandnorth|uaenorth|uksouth|westcentralus|westeurope|westus|westus2|westus3)\.blob\.core\.windows\.net$/,
+];
 
 export const NOT_ARRIVED =
   'The picture did not arrive. Pass the picture file of this chat itself as "file", not a path or a description of it, and try once more. If it fails again, tell the person to save the picture and to add it to the shot in the studio.';
