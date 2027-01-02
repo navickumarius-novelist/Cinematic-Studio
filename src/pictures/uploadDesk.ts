@@ -1,10 +1,12 @@
 import { keyed } from '../data/belonging';
 import { MAX_NAME } from '../data/check';
-import type { Cinematic, Picture } from '../data/cinematic';
+import type { Cinematic, Picture, Sound } from '../data/cinematic';
 import type { Studio } from '../saving/studio';
+import { listen } from '../sounds/listen';
+import { bringInSound, follow, sameGoal } from '../sounds/sounds';
 import { freeName, named } from './names';
 import { type Goal, bringIn } from './pictures';
-import { Refused, inTurn, isSame, measure, read, refusalOf, refusals, send } from './upload';
+import { type FileIs, Refused, inTurn, isSame, measure, read, refusalOf, refusals, send } from './upload';
 
 export interface Upload extends Goal {
   id: string;
@@ -42,9 +44,12 @@ export interface Answer {
   name: string;
 }
 
+/** What a file becomes in the cinematic. */
+type Made = Picture | Sound;
+
 interface Job {
   file: File;
-  picture: Picture;
+  made: Made;
   /** Made once, so that trying again sends the same. */
   small?: Blob;
   measured: boolean;
@@ -54,7 +59,7 @@ interface Job {
 
 /** The same file, where it is stored already. */
 interface Twin {
-  picture: Picture;
+  made: Made;
   /** In this cinematic, and not in another one. */
   here: boolean;
 }
@@ -63,8 +68,8 @@ interface Twin {
 interface Running {
   id: string;
   file: File;
-  /** Gives the picture once it is in its cinematic, or nothing when it did not get there. */
-  landed: Promise<Picture | undefined>;
+  /** Gives what it became once it is in its cinematic, or nothing when it did not get there. */
+  landed: Promise<Made | undefined>;
 }
 
 /** What was asked for at once, or while that was still going on, to tell how it went. */
@@ -95,15 +100,19 @@ export interface Opened {
   data: Cinematic;
   /** Gives false when something else was changed first. */
   land: (picture: Picture, goal: Goal) => boolean;
+  /** Changes the cinematic to one that has a new sound. Gives false as well. */
+  change: (next: Cinematic) => boolean;
 }
+
+const kindOf = ({ sound }: Goal): FileIs => (sound ? 'sound' : 'picture');
 
 const wait = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds));
 
-/** How often to try to save a picture that is stored, while something else changes the cinematic. */
+/** How often to try to save a file that is stored, while something else changes the cinematic. */
 const TRIES = 20;
 
 /**
- * All pictures on their way. They belong to no screen: an upload goes on when its cinematic is left,
+ * All pictures and sounds on their way. They belong to no screen: an upload goes on when its cinematic is left,
  * and one that failed is still there when somebody comes back. Only closing the studio ends them.
  */
 export class UploadDesk {
@@ -117,7 +126,7 @@ export class UploadDesk {
 
   constructor(
     private readonly studio: Pick<Studio, 'getSnapshot' | 'change'>,
-    private readonly ways = { measure, send, read },
+    private readonly ways = { measure, listen, send, read },
   ) {}
 
   subscribe = (listener: () => void) => {
@@ -143,9 +152,24 @@ export class UploadDesk {
         uploads: uploads.map((one) => (lost(one) ? { ...one, shot: undefined } : one)),
       }));
     }
+    this.follow(id, opened.data);
     return () => {
       if (this.opened.get(id) === opened) this.opened.delete(id);
     };
+  }
+
+  /** Keeps sounds on their way pointed at the line or clip they are for, whatever is changed around it. */
+  private follow(id: string, data: Cinematic) {
+    let moved = false;
+    const uploads = this.of(id).uploads.map((one) => {
+      if (!one.sound || !('on' in one.sound)) return one;
+      const on = follow(one.sound.on, data);
+      // One that is gone stays as it was. Nothing is found for it when it lands.
+      if (!on || on === one.sound.on) return one;
+      moved = true;
+      return { ...one, sound: { on } };
+    });
+    if (moved) this.change(id, () => ({ uploads }));
   }
 
   /**
@@ -176,12 +200,12 @@ export class UploadDesk {
   private async take(id: string, files: readonly File[], goal: Goal) {
     const clashes: Clash[] = [];
     for (const file of files) {
-      const why = await refusalOf(file);
+      const why = await refusalOf(file, kindOf(goal));
       if (why) {
         this.refuse(id, file.name, why);
         continue;
       }
-      if (goal.shot !== undefined || goal.replaces !== undefined) {
+      if (goal.shot !== undefined || goal.replaces !== undefined || goal.sound) {
         this.add(id, file, goal);
         continue;
       }
@@ -257,10 +281,17 @@ export class UploadDesk {
     const was = keyed(data?.shots ?? []).find(({ key }) => key === goal.shot)?.picture;
     const prompt = data?.pictures?.find((one) => one.id === goal.replaces)?.prompt;
     const name = called.slice(0, MAX_NAME);
-    const picture = { id: crypto.randomUUID(), file: crypto.randomUUID(), name, size: file.size };
+    const common = { id: crypto.randomUUID(), file: crypto.randomUUID(), name, size: file.size, addedAt: 0 };
+    const made: Made = goal.sound
+      ? { ...common, duration: 0, peaks: '' }
+      : { ...common, width: 0, height: 0 };
+    // A sound has nowhere to go but its place, so the one that was asked for last is the only one.
+    for (const { id: key, sound } of this.of(id).uploads) {
+      if (goal.sound && sound && sameGoal(goal.sound, sound)) this.discard(id, key, 'refused');
+    }
     const preview = URL.createObjectURL(file);
-    const added: Upload = { ...goal, was, prompt, id: picture.id, name, preview, progress: 0, failed: false };
-    this.jobs.set(added.id, { file, measured: false, picture: { ...picture, width: 0, height: 0, addedAt: 0 } });
+    const added: Upload = { ...goal, was, prompt, id: made.id, name, preview, progress: 0, failed: false };
+    this.jobs.set(added.id, { file, measured: false, made });
     this.change(id, ({ uploads, round }) => ({
       round: { ...round, ids: [...round.ids, added.id] },
       // The one that was asked for last gets the place. An earlier one still goes into Pictures.
@@ -376,50 +407,59 @@ export class UploadDesk {
     }));
   }
 
-  private async run(id: string, key: string, before: readonly Running[]): Promise<Picture | undefined> {
+  private async run(id: string, key: string, before: readonly Running[]): Promise<Made | undefined> {
     const job = this.jobs.get(key);
     if (!job) return undefined;
-    const { file, picture } = job;
+    const { file, made } = job;
+    const is: FileIs = 'peaks' in made ? 'sound' : 'picture';
     try {
       // Each time it is tried, as the same file can have come in meanwhile.
       if (!job.stored) {
-        const twin = (await this.twinAmong(before, id, file)) ?? (await this.twinOf(id, file));
+        const twin = (await this.twinAmong(before, id, file)) ?? (await this.twinOf(id, file, is));
         if (twin) {
-          if (twin.here && this.changesNothing(id, key, twin.picture.file)) throw new Refused(refusals.already);
-          const { file: same, small, width, height } = twin.picture;
+          if (is === 'picture' && twin.here && this.changesNothing(id, key, twin.made.file)) throw new Refused(refusals.already);
           // It may have been measured before, when it could not be compared.
-          delete picture.small;
-          Object.assign(picture, { file: same, width, height }, small && { small });
+          if ('width' in made) delete made.small;
+          // All but what is its own: that it is here, when it came and what it was called.
+          Object.assign(made, { ...twin.made, prompt: undefined, id: made.id, name: made.name, addedAt: 0 });
+          if ('prompt' in made) delete made.prompt;
           job.stored = true;
           job.measured = true;
         }
       }
       if (!job.measured) {
         try {
-          const { small, ...size } = await this.ways.measure(file);
-          Object.assign(picture, size, small && { small: crypto.randomUUID() });
-          job.small = small;
+          if (is === 'sound') Object.assign(made, await this.ways.listen(file));
+          else {
+            const { small, ...size } = await this.ways.measure(file);
+            Object.assign(made, size, small && { small: crypto.randomUUID() });
+            job.small = small;
+          }
           job.measured = true;
         } catch {
-          throw new Refused(refusals.damaged);
+          throw new Refused(refusals.damaged[is]);
         }
       }
       const { small } = job;
       const smallSize = small?.size ?? 0;
       const sent = (bytes: number) => this.update(id, key, { progress: bytes / (smallSize + file.size) });
       if (!job.stored) {
-        if (small && picture.small) await this.ways.send(picture.small, small, sent);
-        await this.ways.send(picture.file, file, (bytes) => sent(smallSize + bytes));
+        if (small && 'small' in made && made.small) await this.ways.send(made.small, small, sent);
+        await this.ways.send(made.file, file, (bytes) => sent(smallSize + bytes), is);
+        // Trying again after this only has to put it into the cinematic.
+        job.stored = true;
       }
-      const landing = { ...picture, addedAt: Date.now() };
+      const landing = { ...made, addedAt: Date.now() };
       if (!(await this.land(id, key, landing))) {
         throw new Error('The cinematic kept changing');
       }
       this.discard(id, key, 'saved');
       return landing;
     } catch (error) {
+      // Nobody waits for it any more.
+      if (!this.find(id, key)) return undefined;
       if (error instanceof Refused) {
-        this.refuse(id, picture.name, error.message);
+        this.refuse(id, made.name, error.message);
         this.discard(id, key, 'refused');
       } else {
         this.update(id, key, { failed: true });
@@ -442,8 +482,8 @@ export class UploadDesk {
   private async twinAmong(before: readonly Running[], id: string, file: File): Promise<Twin | undefined> {
     for (const one of before) {
       if (!(await isSame(file, one.file).catch(() => false))) continue;
-      const picture = await one.landed;
-      if (picture) return { picture, here: one.id === id };
+      const made = await one.landed;
+      if (made) return { made, here: one.id === id };
     }
     return undefined;
   }
@@ -452,16 +492,18 @@ export class UploadDesk {
    * The same file, where it is stored already: in this cinematic, or else in another one. Two files
    * of exactly the same size are hardly ever different, so hardly any is read for nothing.
    */
-  private async twinOf(id: string, file: File): Promise<Twin | undefined> {
+  private async twinOf(id: string, file: File, is: FileIs): Promise<Twin | undefined> {
     const others = this.studio.getSnapshot().items.filter((item) => item.id !== id);
     const inside = (data: Cinematic | undefined, here: boolean) =>
-      (data?.pictures ?? []).filter(({ size }) => size === file.size).map((picture) => ({ picture, here }));
+      ((is === 'sound' ? data?.sounds : data?.pictures) ?? [])
+        .filter(({ size }) => size === file.size)
+        .map((made: Made) => ({ made, here }));
     const looked = new Set<string>();
     for (const one of [...inside(this.dataOf(id), true), ...others.flatMap(({ data }) => inside(data, false))]) {
-      if (looked.has(one.picture.file)) continue;
-      looked.add(one.picture.file);
+      if (looked.has(one.made.file)) continue;
+      looked.add(one.made.file);
       try {
-        if (await isSame(file, await this.ways.read(one.picture.file))) return one;
+        if (await isSame(file, await this.ways.read(one.made.file))) return one;
       } catch {
         // It cannot be compared now, so it counts as another one.
       }
@@ -469,14 +511,20 @@ export class UploadDesk {
     return undefined;
   }
 
-  /** Puts the picture into the cinematic as it is by now, on screen or wherever it was left. */
-  private async land(id: string, key: string, picture: Picture): Promise<boolean> {
+  /** Puts the picture or sound into the cinematic as it is by now, on screen or wherever it was left. */
+  private async land(id: string, key: string, made: Made): Promise<boolean> {
     for (let tries = 0; tries < TRIES; tries++) {
-      const goal = this.find(id, key) ?? {};
+      const goal: Goal = this.find(id, key) ?? {};
       const opened = this.opened.get(id);
       const data = this.dataOf(id);
       if (!data) return false;
-      if (opened ? opened.land(picture, goal) : this.studio.change(id, data, bringIn(data, picture, goal))) return true;
+      if ('peaks' in made) {
+        // Given up for another one meanwhile.
+        if (!goal.sound) return false;
+        const next = bringInSound(data, made, goal.sound);
+        if (!next) throw new Refused(refusals.noPlace);
+        if (opened ? opened.change(next) : this.studio.change(id, data, next)) return true;
+      } else if (opened ? opened.land(made, goal) : this.studio.change(id, data, bringIn(data, made, goal))) return true;
       await wait(50);
     }
     return false;

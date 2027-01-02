@@ -2,6 +2,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { type Cinematic, newCinematic } from '../data/cinematic';
 import { addShot } from '../editor/shots';
+import { add, setText } from '../script/edit';
+import { goalAt, targetAt } from '../sounds/sounds';
 import type { Item } from '../saving/studio';
 import { bringIn } from './pictures';
 import { Refused } from './upload';
@@ -19,6 +21,7 @@ let sent: { done: () => void; fail: (error: Error) => void }[];
 let stored: Map<string, Blob>;
 let others: Item[];
 let offline: boolean;
+let broken: boolean;
 let desk: UploadDesk;
 beforeEach(() => {
   const made = addShot(newCinematic('Boats', ''), undefined)!;
@@ -28,6 +31,7 @@ beforeEach(() => {
   stored = new Map();
   others = [];
   offline = false;
+  broken = false;
   desk = new UploadDesk(
     {
       getSnapshot: () => ({ items: [{ id: 'a', data } as Item, ...others], loaded: true, now: 0, safe: true }),
@@ -39,6 +43,7 @@ beforeEach(() => {
     },
     {
       measure: () => Promise.resolve({ width: 10, height: 10 }),
+      listen: () => (broken ? Promise.reject(new Error('Damaged')) : Promise.resolve({ duration: 6, peaks: '0az' })),
       send: (id, content) =>
         new Promise((done, fail) => {
           stored.set(id, content);
@@ -54,7 +59,7 @@ const settled = (count: number) => vi.waitFor(() => expect(desk.of('a').uploads)
 const shown = () => data.pictures?.find(({ id }) => id === data.shots.find(({ key }) => key === shot)?.picture)?.name;
 
 it('goes on when nobody looks, and lands in the cinematic as it is by then', async () => {
-  const leave = desk.open('a', { data, land: () => false });
+  const leave = desk.open('a', { data, land: () => false, change: () => false });
   await desk.upload('a', [file('boat.jpg')], { shot });
   leave();
   data = { ...data, name: 'Ships' };
@@ -72,7 +77,7 @@ it('goes through what is on screen, and tries again when that was changed first'
     data = bringIn(data, picture, goal);
     return true;
   });
-  desk.open('a', { data, land });
+  desk.open('a', { data, land, change: () => false });
   await desk.upload('a', [file('boat.jpg')], { shot });
   await waiting(1);
   sent[0]!.done();
@@ -124,7 +129,7 @@ it('replaces a picture with what was asked for last', async () => {
 it('does not go into a shot that was added later with the key of the one it was for', async () => {
   await desk.upload('a', [file('boat.jpg')], { shot });
   const before = data;
-  desk.open('a', { data: { ...data, shots: [] }, land: () => false })();
+  desk.open('a', { data: { ...data, shots: [] }, land: () => false, change: () => false })();
   data = before;
   await waiting(1);
   sent[0]!.done();
@@ -231,6 +236,7 @@ it('looks for the same file again when it could not be read the first time', asy
   sent[1]!.fail(new Error('No connection'));
   await failed();
   offline = false;
+  broken = false;
   desk.retry('a', desk.of('a').uploads[0]!.id);
   await settled(0);
   expect(shown()).toBe('boat.jpg');
@@ -463,4 +469,78 @@ it('counts a refused file, and tells nothing more once the last failed one is di
   expect(desk.of('a').round).toMatchObject({ saved: ['boat.jpg'], refused: 1 });
   desk.discard('a', desk.of('a').uploads[0]!.id);
   expect(desk.of('a').round).toMatchObject({ ids: [], saved: [] });
+});
+
+const mp3 = (name: string, inside = name) => new File(['ID3', inside.padEnd(20)], name);
+/** Writes lines under the only shot, with these words. */
+const say = (...words: string[]) => {
+  for (const [index, text] of words.entries()) {
+    data = add(data, 1 + index, 'line')!.cinematic;
+    data = setText(data, 2 + index, text)!.cinematic;
+  }
+};
+const voices = () => data.lines.map(({ voice }) => data.sounds?.find(({ id }) => id === voice?.sound)?.name);
+
+it('puts a voice on its line, also when another line was written before it meanwhile', async () => {
+  say('Hello', 'Good evening');
+  const on = targetAt(data, 'line', 1)!;
+  await desk.upload('a', [mp3('evening.mp3')], { sound: { on } });
+  await waiting(1);
+  data = setText(add(data, 1, 'line')!.cinematic, 2, 'First')!.cinematic;
+  sent[0]!.done();
+  await settled(0);
+  expect(voices()).toEqual([undefined, undefined, 'evening.mp3']);
+  expect(data.lines[2]?.duration).toBe(6);
+});
+
+it('keeps only the sound that was asked for last, whichever arrives first', async () => {
+  say('Hello');
+  for (const name of ['first.mp3', 'second.mp3']) {
+    await desk.upload('a', [mp3(name)], { sound: { on: targetAt(data, 'line', 0)! } });
+  }
+  await waiting(2);
+  sent[1]!.done();
+  await settled(0);
+  sent[0]!.done();
+  await new Promise((done) => setTimeout(done, 20));
+  expect(voices()).toEqual(['second.mp3']);
+  expect(desk.of('a').refused).toEqual([]);
+});
+
+it('says so when the line of a voice is gone', async () => {
+  say('Hello', 'Good evening');
+  await desk.upload('a', [mp3('evening.mp3')], { sound: { on: targetAt(data, 'line', 1)! } });
+  await waiting(1);
+  data = { ...data, lines: data.lines.slice(0, 1) };
+  sent[0]!.done();
+  await settled(0);
+  expect(voices()).toEqual([undefined]);
+  expect(desk.of('a').refused[0]?.why).toContain('was not added');
+});
+
+it('changes nothing for a file that is no sound, or cannot be opened', async () => {
+  say('Hello');
+  const before = data;
+  const sound = { on: targetAt(data, 'line', 0)! };
+  await desk.upload('a', [file('boat.jpg')], { sound });
+  broken = true;
+  await desk.upload('a', [mp3('broken.mp3')], { sound });
+  await settled(0);
+  const [other, damaged] = desk.of('a').refused;
+  expect(other?.why).toContain('Use MP3, WAV, M4A or OGG');
+  expect(damaged?.why).toContain('cannot be opened');
+  expect([data, sent.length]).toEqual([before, 0]);
+});
+
+it('stores the same sound once, and lets it be used twice', async () => {
+  data = { ...data, duration: 4 };
+  await desk.upload('a', [mp3('knock.mp3')], { sound: goalAt(data, 'effect', 0)! });
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  await desk.upload('a', [mp3('knock.mp3')], { sound: goalAt(data, 'effect', 1)! });
+  await settled(0);
+  await vi.waitFor(() => expect(data.effects).toHaveLength(2));
+  expect(sent).toHaveLength(1);
+  expect(data.sounds).toHaveLength(1);
 });

@@ -1,5 +1,6 @@
 import { type KeyedShot, complete, keyed } from '../data/belonging';
 import { type Cinematic, type Picture, type Shot, isNotMade } from '../data/cinematic';
+import type { SoundGoal } from '../sounds/sounds';
 
 /** The rules of pictures. Each that changes something takes a cinematic and gives the changed one. */
 
@@ -36,6 +37,8 @@ export interface Goal {
   replaces?: string;
   /** The prompt that one had then. Words written since are about the new one. */
   prompt?: string;
+  /** The file is a sound, and this is what it is for. */
+  sound?: SoundGoal;
   /** It is added also when the same file is here already, as another picture with its own name. */
   again?: boolean;
 }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 
 import type { Cinematic } from '../data/cinematic';
 import { studio } from '../saving/useStudio';
@@ -14,7 +14,7 @@ desk.subscribe(() => {
 });
 
 /**
- * Pictures on their way into one cinematic. `make` changes it, and gives false when something else
+ * Pictures and sounds on their way into one cinematic. `make` changes it, and gives false when something else
  * was changed first. What it gets as `keep` has to be in everything that Undo goes back to as well.
  */
 export function useUploads(
@@ -32,13 +32,16 @@ export function useUploads(
         const isNew = next.pictures?.some((one) => one.id === picture.id);
         return make(next, undefined, isNew ? (before) => bringIn(before, picture, { again: goal.again }) : undefined);
       },
+      change: make,
     }),
   );
 
   const { uploads, refused, clashes } = arriving;
   return {
     arriving,
-    uploads,
+    /** Only the pictures. */
+    uploads: useMemo(() => uploads.filter(({ sound }) => !sound), [uploads]),
+    failedSounds: useMemo(() => uploads.filter(({ sound, failed }) => sound && failed), [uploads]),
     refused,
     clashes,
     answer: (answers: readonly Answer[]) => desk.answer(id, answers),

@@ -1,6 +1,6 @@
-import { HEAD, MAX_PICTURE, fileAddress, pictureType } from '../data/files';
+import { HEAD, MAX_PICTURE, MAX_SOUND, fileAddress, pictureType, soundType } from '../data/files';
 
-/** Bringing a picture from this device to the file storage. */
+/** Bringing a picture or a sound from this device to the file storage. */
 
 const KB = 1024;
 const MB = KB * KB;
@@ -11,29 +11,37 @@ export function formatSize(bytes: number): string {
   return `${Math.round((bytes / MB) * 10) / 10} MB`;
 }
 
+export type FileIs = 'picture' | 'sound';
+const MAX = { picture: MAX_PICTURE, sound: MAX_SOUND };
+const typeOf = { picture: pictureType, sound: soundType };
+
 /** What is wrong with a file, as it goes on after its name. */
 export const refusals = {
   // Rounded up, so that it never reads as the size that is allowed.
-  tooLarge: (bytes: number) =>
-    `is ${Math.ceil((bytes / MB) * 10) / 10} MB. A picture can be up to ${MAX_PICTURE / MB} MB.`,
-  otherType: 'is not a picture. Use JPG, PNG or WebP.',
-  damaged: 'cannot be opened. It may be damaged.',
+  tooLarge: (bytes: number, is: FileIs = 'picture') =>
+    `is ${Math.ceil((bytes / MB) * 10) / 10} MB. A ${is} can be up to ${MAX[is] / MB} MB.`,
+  otherType: { picture: 'is not a picture. Use JPG, PNG or WebP.', sound: 'is not a sound. Use MP3, WAV, M4A or OGG.' },
+  damaged: {
+    picture: 'cannot be opened. It may be damaged.',
+    sound: 'cannot be opened. It may be damaged, or this browser does not know its kind. Use MP3, WAV, M4A or OGG.',
+  },
+  noPlace: 'was not added. The place it was for is gone, or another sound begins there now.',
   already: 'is already in Pictures.',
   arriving: 'is on its way already.',
   full: 'did not fit. The room for pictures and sound is full.',
 };
 
 /** Why a file is not taken, as far as it can be told at once. */
-export async function refusalOf(file: Blob): Promise<string | undefined> {
+export async function refusalOf(file: Blob, is: FileIs = 'picture'): Promise<string | undefined> {
   let head: Uint8Array;
   try {
     head = new Uint8Array(await file.slice(0, HEAD).arrayBuffer());
   } catch {
     // A folder, or a file that has been moved meanwhile.
-    return refusals.otherType;
+    return refusals.otherType[is];
   }
-  if (!pictureType(head)) return refusals.otherType;
-  return file.size > MAX_PICTURE ? refusals.tooLarge(file.size) : undefined;
+  if (!typeOf[is](head)) return refusals.otherType[is];
+  return file.size > MAX[is] ? refusals.tooLarge(file.size, is) : undefined;
 }
 
 /** Wide enough for everything but the player. In pixels. */
@@ -80,7 +88,7 @@ const READ_TIMEOUT = 60 * 1000;
 /** A stored file. */
 export async function read(id: string): Promise<Blob> {
   const answer = await fetch(fileAddress(id), { signal: AbortSignal.timeout(READ_TIMEOUT) });
-  if (!answer.ok) throw new Error(`Reading a picture: ${answer.status}`);
+  if (!answer.ok) throw new Error(`Reading a file: ${answer.status}`);
   return answer.blob();
 }
 
@@ -91,7 +99,7 @@ export class Refused extends Error {}
 const TIMEOUT = 10 * 60 * 1000;
 
 /** Stores a file under a name. The same one can be sent again. Tells how many bytes have gone. */
-export function send(id: string, file: Blob, onSent: (bytes: number) => void): Promise<void> {
+export function send(id: string, file: Blob, onSent: (bytes: number) => void, is: FileIs = 'picture'): Promise<void> {
   return new Promise((done, fail) => {
     // `fetch` cannot tell how far it has got.
     const request = new XMLHttpRequest();
@@ -104,8 +112,8 @@ export function send(id: string, file: Blob, onSent: (bytes: number) => void): P
       const own = new URL(responseURL || location.href).pathname === fileAddress(id);
       if (status === 200 && own) done();
       else if (status === 507) fail(new Refused(refusals.full));
-      else if (status === 413) fail(new Refused(refusals.tooLarge(file.size)));
-      else if (status === 415) fail(new Refused(refusals.otherType));
+      else if (status === 413) fail(new Refused(refusals.tooLarge(file.size, is)));
+      else if (status === 415) fail(new Refused(refusals.otherType[is]));
       else fail(new Error(`Upload: ${status}`));
     };
     request.onerror = request.ontimeout = request.onabort = () => fail(new Error('Upload: no connection'));

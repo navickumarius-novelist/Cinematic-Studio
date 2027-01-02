@@ -33,8 +33,14 @@ const colour: Check = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.
 const span = { start: seconds, duration: seconds };
 /** Older cinematics have neither of these. */
 const inShot = { ...span, shot: optional(text), offset: optional(seconds) };
+/** Neither of the two has a file before somebody uploads one. */
+const named = { name: text, sound: optional(isId) };
+const voice = optional(shape({ sound: isId, speaker: text, text }));
 /** Older cinematics do not say whether one goes on. */
-const longSounds = listOf(shape({ ...span, name: text, continues: optional(yesOrNo) }));
+const longSounds = listOf(shape({ ...span, ...named, continues: optional(yesOrNo) }));
+/** Enough to draw any sound, and little enough for hundreds of them to be saved in one cinematic. */
+export const MAX_PEAKS = 4000;
+const peaks: Check = (value) => typeof value === 'string' && value.length <= MAX_PEAKS && /^[0-9a-z]*$/.test(value);
 
 const cinematic = shape({
   name: (value) => typeof value === 'string' && value.trim() !== '' && value.length <= MAX_NAME,
@@ -69,11 +75,14 @@ const cinematic = shape({
       }),
     ),
   ),
-  lines: listOf(shape({ ...inShot, speaker: text, text })),
+  sounds: optional(
+    listOf(shape({ id: isId, file: isId, name: text, size: amount, duration: seconds, peaks, addedAt: amount })),
+  ),
+  lines: listOf(shape({ ...inShot, speaker: text, text, voice })),
   pauses: optional(listOf(shape({ ...inShot, text }))),
   music: longSounds,
   ambience: longSounds,
-  effects: listOf(shape({ ...inShot, name: text })),
+  effects: listOf(shape({ ...inShot, ...named })),
 });
 
 /** Guards what gets stored: a broken cinematic must never replace a good one. */

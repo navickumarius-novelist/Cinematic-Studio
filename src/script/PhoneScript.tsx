@@ -193,7 +193,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
           </nav>
         )}
       </header>
-      {!shot && <Refused uploads={uploads} failed={uploads.uploads.filter((one) => one.failed)} />}
+      {!shot && <Refused uploads={uploads} failed={[...uploads.uploads.filter((one) => one.failed), ...uploads.failedSounds]} />}
       {scenes.length > 0 ? (
         <main
           className={`${css.view} ${editing ? css.room : ''} ${listLook(editing, carried !== undefined)}`}
