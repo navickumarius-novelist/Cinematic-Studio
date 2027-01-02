@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Asked, type Column, type DateRule, clicked, counts, dayOf, inOrder, pick, see, select, sorted } from './look';
+import { type Asked, type Column, type DateRule, canGroup, clicked, counts, dayOf, grouped, inOrder, pick, see, select, sorted } from './look';
 
 interface Boat {
   name: string;
@@ -180,5 +180,44 @@ describe('picking values', () => {
     expect(on(['d'], { since: ['b'] })).toEqual(['b', 'c', 'd']);
     expect(on(['a'], { since: ['c'], shown: ['a', 'c', 'd'] })).toEqual(['a', 'c']);
     expect(on(['b'], { since: ['a'], picked: ['d'], several: true })).toEqual(['d', 'a', 'b']);
+  });
+});
+
+describe('groups', () => {
+  const by = (key: string, asked: Partial<Asked> = {}) =>
+    grouped(boats, columns.find((column) => column.key === key)!, { filters: {}, levels: [], ...asked }).map(
+      ({ name, rows }) => [name, ...rows.map((row) => row.name)],
+    );
+
+  it('puts a row in the group of each of its values, and those without one last', () => {
+    expect(by('port')).toEqual([
+      ['01', 'Ana 10'],
+      ['02 Harbour', 'Ana 10', 'Brig'],
+      ['03', 'Cutter'],
+      ['None', 'ana 9'],
+    ]);
+  });
+
+  it('shows no group that the filter of the same column leaves out', () => {
+    expect(by('port', { filters: { port: ['01'] } })).toEqual([['01', 'Ana 10']]);
+  });
+
+  it('puts days together by month, and turns with the sorting', () => {
+    const months = ['December 2026', 'January 2027', 'February 2027'];
+    expect(by('day').map(([name]) => name)).toEqual(months);
+    expect(by('day', { levels: [{ key: 'day', down: true }] }).map(([name]) => name)).toEqual(months.reverse());
+    expect(by('port', { levels: [{ key: 'port', down: true }] }).map(([name]) => name)).toEqual([
+      '03',
+      '02 Harbour',
+      '01',
+      'None',
+    ]);
+  });
+
+  it('is not offered for free text and amounts', () => {
+    const [name] = columns;
+    expect(canGroup(name!)).toBe(true);
+    expect(canGroup({ ...name!, free: true })).toBe(false);
+    expect(canGroup({ ...name!, amount: { unit: 'MB', of: () => 1 } })).toBe(false);
   });
 });

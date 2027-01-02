@@ -1,11 +1,11 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { ContextMenu, type MenuItem } from '../ContextMenu';
 import { Icon } from '../Icon';
 import { ViewSwitch } from '../ViewSwitch';
 import { FilterWindow } from './FilterWindow';
 import css from './List.module.css';
-import { type Column, type Filters, type Level, counts, select } from './look';
+import { type Column, type Filters, type Level, canGroup, counts, select } from './look';
 import { ROW, useLasso } from './useLasso';
 import { useList } from './useList';
 
@@ -65,10 +65,17 @@ export function List<Row>(props: ListProps<Row>) {
   const textOf = ({ text, values }: ListColumn<Row>, row: Row) => (text ? text(row) : values(row).join(', '));
   const table = view === 'table';
   const grid = { gridTemplateColumns: `${several ? '16px ' : ''}72px ${columns.map(({ width }) => width).join(' ')}` };
-  /** The row that was clicked last, where a run with Shift begins. */
+  /** The place that was clicked last, where a run with Shift begins. */
   const [since, setSince] = useState(chosen[0]);
   const [menuAt, setMenuAt] = useState<{ at: { x: number; y: number }; ids: string[] }>();
   const shown = list.rows.map(idOf);
+  /** A row can stand in several groups, so its `id` alone does not tell its place. */
+  const placeOf = (id: string, group?: string) => (group === undefined ? id : `${group}\n${id}`);
+  const places = list.groups
+    ? list.groups.flatMap(({ value, rows, folded }) =>
+        folded ? [] : rows.map((row) => ({ id: idOf(row), place: placeOf(idOf(row), value) })),
+      )
+    : shown.map((id) => ({ id, place: id }));
 
   // What a filter hides is no longer chosen, or it could be removed without being seen.
   // One that was picked for a purpose stays picked, and so does one that an edit takes out of the list,
@@ -82,23 +89,30 @@ export function List<Row>(props: ListProps<Row>) {
     if (left.length < chosen.length) onChoose(left);
   });
 
-  const choose = (id: string, event: MouseEvent, adds = false) => {
+  const choose = (id: string, place: string, event: MouseEvent, adds = false) => {
     const ctrl = several && (adds || event.ctrlKey || event.metaKey);
     const shift = several && event.shiftKey;
-    onChoose(select(id, { shown, chosen, ctrl, since: shift ? since : undefined }));
-    if (!shift || since === undefined || !shown.includes(since)) setSince(id);
+    const begun = places.some((one) => one.place === since);
+    if (shift && begun) {
+      const run = select(place, { shown: places.map((one) => one.place), chosen: [], ctrl: false, since });
+      const ids = places.filter((one) => run.includes(one.place)).map((one) => one.id);
+      onChoose([...new Set([...(ctrl ? chosen : []), ...ids])]);
+    } else {
+      onChoose(select(id, { shown, chosen, ctrl }));
+      setSince(place);
+    }
   };
   const drawn = (ids: string[], [first]: string[]) => {
     onChoose(ids);
-    if (first !== undefined) setSince(first);
+    if (first !== undefined) setSince(places.find(({ id }) => id === first)?.place);
   };
   const lasso = useLasso(scroller, chosen, several ? drawn : undefined);
-  const rowProps = (row: Row) => ({
+  const rowProps = (row: Row, group?: string) => ({
     type: 'button' as const,
     'aria-pressed': chosen.includes(idOf(row)),
-    onClick: (event: MouseEvent) => choose(idOf(row), event),
+    onClick: (event: MouseEvent) => choose(idOf(row), placeOf(idOf(row), group), event),
   });
-  const placeProps = (row: Row) => ({
+  const placeProps = (row: Row, group?: string) => ({
     [ROW]: idOf(row),
     onContextMenu:
       menu &&
@@ -108,7 +122,7 @@ export function List<Row>(props: ListProps<Row>) {
         const ids = chosen.includes(id) ? [...chosen] : [id];
         if (!chosen.includes(id)) {
           onChoose(ids);
-          setSince(id);
+          setSince(placeOf(id, group));
         }
         // The key for it on the keyboard has no place of its own.
         const { left, bottom } = event.currentTarget.getBoundingClientRect();
@@ -116,17 +130,47 @@ export function List<Row>(props: ListProps<Row>) {
         setMenuAt({ at: byMouse ? { x: event.clientX, y: event.clientY } : { x: left, y: bottom }, ids });
       }),
   });
-  const every = shown.length > 0 && shown.every((id) => chosen.includes(id));
-  const some = shown.some((id) => chosen.includes(id));
-  const tick = (row: Row) =>
+  /** Whether all of these are chosen, or some. */
+  const ticked = (ids: string[]) =>
+    ids.length > 0 && ids.every((id) => chosen.includes(id)) ? true : ids.some((id) => chosen.includes(id)) && 'mixed';
+  const tick = (row: Row, group?: string) =>
     several && (
       <Tick
         className={css.tick}
         name={`Choose ${textOf(columns[0]!, row)}`}
         ticked={chosen.includes(idOf(row))}
-        onClick={(event) => choose(idOf(row), event, true)}
+        onClick={(event) => choose(idOf(row), placeOf(idOf(row), group), event, true)}
       />
     );
+  const one = (row: Row, group?: string) =>
+    table ? (
+      <div key={idOf(row)} {...placeProps(row, group)} className={css.line}>
+        <button {...rowProps(row, group)} className={css.row} style={grid}>
+          {several && <span />}
+          <span className={css.small}>{picture(row)}</span>
+          {columns.map((column) => (
+            <span key={column.key} className={`${css.cell} ${column.end ? css.end : ''}`}>
+              {column.cell ? column.cell(row) : textOf(column, row)}
+            </span>
+          ))}
+        </button>
+        {tick(row, group)}
+      </div>
+    ) : (
+      <div key={idOf(row)} {...placeProps(row, group)} className={css.place}>
+        <button {...rowProps(row, group)} className={css.tile}>
+          <span className={css.large}>{picture(row)}</span>
+          {tile(row)}
+        </button>
+        {tick(row, group)}
+      </div>
+    );
+  /** Chooses a whole group as well, or none of it. */
+  const chooseGroup = (ids: string[]) =>
+    onChoose(
+      ticked(ids) === true ? chosen.filter((id) => !ids.includes(id)) : [...new Set([...chosen, ...ids])],
+    );
+  const groupable = columns.filter(canGroup);
   const items = menuAt && menu ? menu(menuAt.ids) : [];
 
   return (
@@ -162,6 +206,24 @@ export function List<Row>(props: ListProps<Row>) {
               ))}
           </div>
         )}
+        {groupable.length > 0 && (
+          <label className={`${css.button} ${css.by} ${list.groupBy ? css.on : ''}`}>
+            {list.groupBy ? `Group by: ${list.groupBy.name}` : 'Group by'}
+            <Icon name="more" size={12} />
+            <select
+              aria-label="Group by"
+              value={list.groupBy?.key ?? ''}
+              onChange={({ target }) => list.group(target.value || undefined)}
+            >
+              <option value="">None</option>
+              {groupable.map(({ key, name }) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {list.changed && (
           <button type="button" className={css.reset} onClick={list.reset}>
             Reset
@@ -188,8 +250,8 @@ export function List<Row>(props: ListProps<Row>) {
             {several && (
               <Tick
                 name={`Choose all ${what}`}
-                ticked={every || (some && 'mixed')}
-                onClick={() => onChoose(every ? [] : shown)}
+                ticked={ticked(shown)}
+                onClick={() => onChoose(ticked(shown) === true ? [] : shown)}
               />
             )}
             <span />
@@ -209,30 +271,29 @@ export function List<Row>(props: ListProps<Row>) {
         )}
         <div className={table ? css.rows : css.tiles}>
           {before}
-          {list.rows.map((row) =>
-            table ? (
-              <div key={idOf(row)} {...placeProps(row)} className={css.line}>
-                <button {...rowProps(row)} className={css.row} style={grid}>
-                  {several && <span />}
-                  <span className={css.small}>{picture(row)}</span>
-                  {columns.map((column) => (
-                    <span key={column.key} className={`${css.cell} ${column.end ? css.end : ''}`}>
-                      {column.cell ? column.cell(row) : textOf(column, row)}
-                    </span>
-                  ))}
-                </button>
-                {tick(row)}
-              </div>
-            ) : (
-              <div key={idOf(row)} {...placeProps(row)} className={css.place}>
-                <button {...rowProps(row)} className={css.tile}>
-                  <span className={css.large}>{picture(row)}</span>
-                  {tile(row)}
-                </button>
-                {tick(row)}
-              </div>
-            ),
-          )}
+          {list.groups
+            ? list.groups.map(({ value, name, rows, folded }) => (
+                <Fragment key={value}>
+                  <div className={css.group}>
+                    <button type="button" aria-expanded={!folded} onClick={() => list.fold(value)}>
+                      <Icon name={folded ? 'forward' : 'more'} size={12} />
+                      {several && <i />}
+                      <b>{name}</b>
+                      <span>{rows.length}</span>
+                    </button>
+                    {several && (
+                      <Tick
+                        className={css.tick}
+                        name={`Choose all in ${name}`}
+                        ticked={ticked(rows.map(idOf))}
+                        onClick={() => chooseGroup(rows.map(idOf))}
+                      />
+                    )}
+                  </div>
+                  {!folded && rows.map((row) => one(row, value))}
+                </Fragment>
+              ))
+            : list.rows.map((row) => one(row))}
         </div>
         {list.rows.length === 0 && !before && (
           <div className={css.none}>

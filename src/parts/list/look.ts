@@ -185,6 +185,47 @@ const comparing =
 export const sorted = <Row>(rows: readonly Row[], columns: readonly Column<Row>[], levels: readonly Level[]) =>
   [...rows].sort(comparing(columns, levels));
 
+export interface Group<Row> {
+  /** The value they share. In a column of dates it is their month: "2027-01". */
+  value: string;
+  name: string;
+  rows: Row[];
+}
+
+/** Whether rows can be put together by what they have here. Free text and amounts are hardly ever the same. */
+export const canGroup = <Row>({ free, amount }: Column<Row>) => !free && !amount;
+
+/**
+ * The rows put together by one column, each in the order they came. A row with several values stands in
+ * each of their groups, but in none that the filter of this column leaves out.
+ */
+export function grouped<Row>(
+  rows: readonly Row[],
+  { key, values, label = (value) => value, none, dates }: Column<Row>,
+  { filters, levels }: Pick<Asked, 'filters' | 'levels'>,
+): Group<Row>[] {
+  const filter = filters[key];
+  const groups = new Map<string, Row[]>();
+  for (const row of rows) {
+    const own = values(row).filter((value) => !Array.isArray(filter) || filter.includes(value));
+    for (const value of new Set(dates ? own.map((day) => day.slice(0, 7)) : own)) {
+      const group = groups.get(value);
+      if (group) group.push(row);
+      else groups.set(value, [row]);
+    }
+  }
+  const nameOf = (value: string) =>
+    dates ? new Date(`${value}-01T12:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : label(value);
+  const turned = levels[0]?.key === key && levels[0].down ? -1 : 1;
+  return [...groups]
+    .map(([value, own]) => ({ value, name: nameOf(value), rows: own }))
+    .sort(
+      (a, b) =>
+        Number(a.value === none) - Number(b.value === none) ||
+        turned * (dates ? compare(a.value, b.value) : compare(a.name, b.name)),
+    );
+}
+
 /** Whether rows still stand in this order, or a value was changed since. */
 export function inOrder<Row>(rows: readonly Row[], columns: readonly Column<Row>[], levels: readonly Level[]) {
   const compareRows = comparing(columns, levels);
