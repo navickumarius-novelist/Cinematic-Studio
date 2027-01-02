@@ -36,13 +36,15 @@ export interface Goal {
   replaces?: string;
   /** The prompt that one had then. Words written since are about the new one. */
   prompt?: string;
+  /** It is added also when the same file is here already, as another picture with its own name. */
+  again?: boolean;
 }
 
 /**
  * Brings in a picture that was just stored. When the shot or the picture it was meant for is gone
  * by then, or the shot was given another picture meanwhile, it is only added.
  */
-export function bringIn(cinematic: Cinematic, added: Picture, { shot, was, replaces, prompt }: Goal): Cinematic {
+export function bringIn(cinematic: Cinematic, added: Picture, { shot, was, replaces, prompt, again }: Goal): Cinematic {
   const { pictures = [] } = cinematic;
   const old = replaces === undefined ? undefined : pictures.find(({ id }) => id === replaces);
   if (old) {
@@ -52,7 +54,7 @@ export function bringIn(cinematic: Cinematic, added: Picture, { shot, was, repla
     return { ...cinematic, pictures: pictures.map((one) => (one === old ? now : one)) };
   }
   // The same file is here already, so that picture is used and not added a second time.
-  const same = pictures.find(({ file }) => file === added.file);
+  const same = again ? undefined : pictures.find(({ file }) => file === added.file);
   const result = same ? cinematic : { ...cinematic, pictures: [...pictures, added] };
   const waits = keyed(cinematic.shots).some(({ key, picture }) => key === shot && picture === was);
   return shot !== undefined && waits ? putInShot(result, shot, (same ?? added).id) : result;

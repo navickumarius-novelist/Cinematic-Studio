@@ -3,7 +3,7 @@ import { useLayoutEffect, useSyncExternalStore } from 'react';
 import type { Cinematic } from '../data/cinematic';
 import { studio } from '../saving/useStudio';
 import { type Goal, bringIn } from './pictures';
-import { type Upload, UploadDesk } from './uploadDesk';
+import { type Answer, type Upload, UploadDesk } from './uploadDesk';
 
 const desk = new UploadDesk(studio);
 
@@ -22,7 +22,7 @@ export function useUploads(
   data: Cinematic,
   make: (next: Cinematic, written?: string, keep?: (before: Cinematic) => Cinematic) => boolean,
 ) {
-  const { uploads, refused } = useSyncExternalStore(desk.subscribe, () => desk.of(id));
+  const { uploads, refused, clashes } = useSyncExternalStore(desk.subscribe, () => desk.of(id));
   useLayoutEffect(() =>
     desk.open(id, {
       data,
@@ -30,7 +30,7 @@ export function useUploads(
         const next = bringIn(data, picture, goal);
         // One that took the place of another is no new picture, and Undo brings the other one back.
         const isNew = next.pictures?.some((one) => one.id === picture.id);
-        return make(next, undefined, isNew ? (before) => bringIn(before, picture, {}) : undefined);
+        return make(next, undefined, isNew ? (before) => bringIn(before, picture, { again: goal.again }) : undefined);
       },
     }),
   );
@@ -38,6 +38,8 @@ export function useUploads(
   return {
     uploads,
     refused,
+    clashes,
+    answer: (answers: readonly Answer[]) => desk.answer(id, answers),
     upload: (files: readonly File[], goal?: Goal) => desk.upload(id, files, goal),
     retry: (upload: Upload) => desk.retry(id, upload.id),
     discard: (upload: Upload) => desk.discard(id, upload.id),

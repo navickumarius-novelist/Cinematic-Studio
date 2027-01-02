@@ -12,6 +12,10 @@
   box-shadow: var(--window-shadow);
 }
 
+.wide {
+  width: 860px;
+}
+
 .window::backdrop {
   left: var(--sidebar);
   background: var(--behind-window);

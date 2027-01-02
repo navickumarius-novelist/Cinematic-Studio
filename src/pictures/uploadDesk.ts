@@ -2,6 +2,7 @@ import { keyed } from '../data/belonging';
 import { MAX_NAME } from '../data/check';
 import type { Cinematic, Picture } from '../data/cinematic';
 import type { Studio } from '../saving/studio';
+import { named } from './names';
 import { type Goal, bringIn } from './pictures';
 import { Refused, inTurn, isSame, measure, read, refusalOf, refusals, send } from './upload';
 
@@ -19,6 +20,26 @@ export interface Upload extends Goal {
 export interface Refusal {
   name: string;
   why: string;
+}
+
+/** A file whose name is in Pictures already, until somebody says what to do with it. */
+export interface Clash {
+  id: string;
+  name: string;
+  size: number;
+  /** Shows the file from this device. */
+  preview: string;
+  old: Picture;
+  /** Both are the same inside. */
+  same: boolean;
+}
+export type Choice = 'replace' | 'skip' | 'rename';
+export interface Answer {
+  /** The `id` of the clash. */
+  id: string;
+  choice: Choice;
+  /** The new name, for `rename`. */
+  name: string;
 }
 
 interface Job {
@@ -50,8 +71,9 @@ interface Running {
 export interface Arriving {
   uploads: Upload[];
   refused: Refusal[];
+  clashes: Clash[];
 }
-const NOTHING: Arriving = { uploads: [], refused: [] };
+const NOTHING: Arriving = { uploads: [], refused: [], clashes: [] };
 
 /** A cinematic that is on screen, where what lands has to go through its Undo. */
 export interface Opened {
@@ -72,6 +94,8 @@ const TRIES = 20;
 export class UploadDesk {
   private readonly arriving = new Map<string, Arriving>();
   private readonly jobs = new Map<string, Job>();
+  /** The files of the clashes, by their `id`. */
+  private readonly held = new Map<string, File>();
   private readonly running = new Set<Running>();
   private readonly opened = new Map<string, Opened>();
   private readonly listeners = new Set<() => void>();
@@ -90,7 +114,7 @@ export class UploadDesk {
 
   /** Whether closing the studio would lose something. */
   get busy() {
-    return [...this.arriving.values()].some(({ uploads }) => uploads.length > 0);
+    return [...this.arriving.values()].some(({ uploads, clashes }) => uploads.length + clashes.length > 0);
   }
 
   /** Tells what is on screen, until the answer is called. */
@@ -109,7 +133,10 @@ export class UploadDesk {
     };
   }
 
-  /** Takes files from this device. Those that are no good are named, and the rest still go in. */
+  /**
+   * Takes files from this device. Those that are no good are named, and the rest still go in. When one
+   * is for no shot and its name is in Pictures already, it waits for an answer.
+   */
   async upload(id: string, files: readonly File[], goal: Goal = {}) {
     for (const file of files) {
       const why = await refusalOf(file);
@@ -127,27 +154,75 @@ export class UploadDesk {
         } else this.refuse(id, file.name, refusals.arriving);
         continue;
       }
-      const data = this.dataOf(id);
-      const was = keyed(data?.shots ?? []).find(({ key }) => key === goal.shot)?.picture;
-      const prompt = data?.pictures?.find((one) => one.id === goal.replaces)?.prompt;
-      const name = file.name.slice(0, MAX_NAME);
-      const picture = { id: crypto.randomUUID(), file: crypto.randomUUID(), name, size: file.size };
-      const preview = URL.createObjectURL(file);
-      const added: Upload = { ...goal, was, prompt, id: picture.id, name, preview, progress: 0, failed: false };
-      this.jobs.set(added.id, { file, measured: false, picture: { ...picture, width: 0, height: 0, addedAt: 0 } });
-      this.change(id, ({ uploads }) => ({
-        // The one that was asked for last gets the place. An earlier one still goes into Pictures.
-        uploads: [
-          added,
-          ...uploads.map((one) => ({
-            ...one,
-            shot: one.shot === goal.shot ? undefined : one.shot,
-            replaces: one.replaces === goal.replaces ? undefined : one.replaces,
-          })),
-        ],
-      }));
-      this.start(id, added.id);
+      if (goal.shot === undefined && goal.replaces === undefined) {
+        const clash = await this.clashOf(id, file);
+        if (clash) {
+          this.held.set(clash.id, file);
+          this.change(id, ({ clashes }) => ({ clashes: [...clashes, clash] }));
+          continue;
+        }
+      }
+      this.add(id, file, goal);
     }
+  }
+
+  /** What was decided about files whose names were there already. */
+  answer(id: string, answers: readonly Answer[]) {
+    for (const { id: key, choice, name } of answers) {
+      const clash = this.of(id).clashes.find((one) => one.id === key);
+      const file = this.held.get(key);
+      if (!clash || !file) continue;
+      this.held.delete(key);
+      URL.revokeObjectURL(clash.preview);
+      this.change(id, ({ clashes }) => ({ clashes: clashes.filter((one) => one !== clash) }));
+      // Replacing a picture with itself would change nothing.
+      if (choice === 'replace' && !clash.same) this.add(id, file, { replaces: clash.old.id });
+      if (choice === 'rename') this.add(id, file, { again: true }, name);
+    }
+  }
+
+  private add(id: string, file: File, goal: Goal, called = file.name) {
+    const data = this.dataOf(id);
+    const was = keyed(data?.shots ?? []).find(({ key }) => key === goal.shot)?.picture;
+    const prompt = data?.pictures?.find((one) => one.id === goal.replaces)?.prompt;
+    const name = called.slice(0, MAX_NAME);
+    const picture = { id: crypto.randomUUID(), file: crypto.randomUUID(), name, size: file.size };
+    const preview = URL.createObjectURL(file);
+    const added: Upload = { ...goal, was, prompt, id: picture.id, name, preview, progress: 0, failed: false };
+    this.jobs.set(added.id, { file, measured: false, picture: { ...picture, width: 0, height: 0, addedAt: 0 } });
+    this.change(id, ({ uploads }) => ({
+      // The one that was asked for last gets the place. An earlier one still goes into Pictures.
+      uploads: [
+        added,
+        ...uploads.map((one) => ({
+          ...one,
+          shot: one.shot === goal.shot ? undefined : one.shot,
+          replaces: one.replaces === goal.replaces ? undefined : one.replaces,
+        })),
+      ],
+    }));
+    this.start(id, added.id);
+  }
+
+  /** The picture that has the name of this file already: the same one, or else the newest. */
+  private async clashOf(id: string, file: File): Promise<Clash | undefined> {
+    const all = named(this.dataOf(id)?.pictures ?? [], file.name.slice(0, MAX_NAME));
+    let old = all.at(-1);
+    let same = false;
+    for (const one of all) {
+      if (one.size !== file.size) continue;
+      same = await this.ways.read(one.file).then(
+        (stored) => isSame(file, stored),
+        // It cannot be compared now, so it counts as another one.
+        () => false,
+      );
+      if (same) {
+        old = one;
+        break;
+      }
+    }
+    const { name, size } = file;
+    return old && { id: crypto.randomUUID(), name, size, preview: URL.createObjectURL(file), old, same };
   }
 
   retry(id: string, key: string) {
@@ -266,7 +341,8 @@ export class UploadDesk {
 
   /** Whether a file that is here already is also where this upload should put it. */
   private changesNothing(id: string, key: string, file: string) {
-    const { shot, replaces } = this.find(id, key) ?? {};
+    const { shot, replaces, again } = this.find(id, key) ?? {};
+    if (again) return false;
     if (shot === undefined && replaces === undefined) return true;
     const data = this.dataOf(id);
     const there = replaces ?? keyed(data?.shots ?? []).find((one) => one.key === shot)?.picture;

@@ -300,3 +300,64 @@ it('does not send one that failed when the same file has landed meanwhile', asyn
   expect(data.pictures).toHaveLength(1);
   expect(sent).toHaveLength(2);
 });
+
+/** One picture that is there, and a file of the same name that waits for an answer. */
+const clashing = async (inside = 'newer') => {
+  await desk.upload('a', [file('boat.jpg')], { shot });
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  await desk.upload('a', [file('sea.jpg'), file('Boat.jpg', inside)]);
+  return desk.of('a').clashes[0]!;
+};
+const names = () => data.pictures?.map(({ name }) => name);
+
+it('asks about a name that is there, while the others go on', async () => {
+  const { name, old, same } = await clashing();
+  expect([name, old.name, same, desk.busy]).toEqual(['Boat.jpg', 'boat.jpg', false, true]);
+  expect(desk.of('a').uploads.map((one) => one.name)).toEqual(['sea.jpg']);
+  await waiting(2);
+  sent[1]!.done();
+  await settled(0);
+});
+
+it('replaces, so that the shot shows the new one', async () => {
+  const { id, name } = await clashing();
+  desk.answer('a', [{ id, name, choice: 'replace' }]);
+  await waiting(3);
+  sent[1]!.done();
+  sent[2]!.done();
+  await settled(0);
+  expect([shown(), names()?.length, desk.of('a').clashes]).toEqual(['Boat.jpg', 2, []]);
+});
+
+it('skips, and forgets the file', async () => {
+  const { id, name } = await clashing();
+  desk.answer('a', [{ id, name, choice: 'skip' }]);
+  await waiting(2);
+  sent[1]!.done();
+  await settled(0);
+  expect([names(), desk.busy]).toEqual([['boat.jpg', 'sea.jpg'], false]);
+});
+
+it('keeps both under another name, also of the same picture, which is stored once', async () => {
+  const { id, same } = await clashing('boat.jpg');
+  expect(same).toBe(true);
+  desk.answer('a', [{ id, name: 'Boat (2).jpg', choice: 'rename' }]);
+  await waiting(2);
+  sent[1]!.done();
+  await settled(0);
+  expect(names()?.sort()).toEqual(['Boat (2).jpg', 'boat.jpg', 'sea.jpg']);
+  expect(new Set(data.pictures?.map((one) => one.file)).size).toBe(2);
+  expect(sent).toHaveLength(2);
+});
+
+it('leaves everything as it is when the same picture would replace itself', async () => {
+  const { id, name } = await clashing('boat.jpg');
+  desk.answer('a', [{ id, name, choice: 'replace' }]);
+  expect(desk.of('a').uploads.map((one) => one.name)).toEqual(['sea.jpg']);
+  expect(desk.of('a').refused).toEqual([]);
+  await waiting(2);
+  sent[1]!.done();
+  await settled(0);
+});
