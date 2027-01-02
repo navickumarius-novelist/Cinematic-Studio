@@ -1,4 +1,10 @@
 .timeline {
+  /* All five rows together are always as tall: 5 × 29 is the same as 49 + 4 × 24. */
+  --row: 29px;
+  --row-thin: 24px;
+  --row-tall: 49px;
+  /* The ruler and the shots above them. */
+  --above: 58px;
   position: relative;
   flex: none;
   display: flex;
@@ -59,17 +65,16 @@
   height: 40px;
 }
 
-/* All five together are always as tall: 5 × 46 is the same as 94 + 4 × 34. */
 .track {
-  height: 46px;
+  height: var(--row);
 }
 
 .soundChosen .track {
-  height: 34px;
+  height: var(--row-thin);
 }
 
 .soundChosen .track.tall {
-  height: 94px;
+  height: var(--row-tall);
 }
 
 .label {
@@ -327,7 +332,8 @@ button.clip {
 textarea.field {
   height: auto;
   min-height: 34px;
-  max-height: 100px;
+  /* Down to the end of the last row. */
+  max-height: calc(4 * var(--row-thin));
   resize: none;
   field-sizing: content;
 }
@@ -348,24 +354,24 @@ textarea.field {
 }
 
 .field-line {
-  top: calc(58px + 94px);
+  top: calc(var(--above) + var(--row-tall));
 }
 
 /* The voices themselves, and not their words. */
 .said.field-line {
-  top: 58px;
+  top: var(--above);
 }
 
 .field-music {
-  top: calc(58px + 2 * 34px);
+  top: calc(var(--above) + 2 * var(--row-thin));
 }
 
 .field-ambience {
-  top: calc(58px + 3 * 34px);
+  top: calc(var(--above) + 3 * var(--row-thin));
 }
 
 .field-effect {
-  top: calc(58px + 4 * 34px);
+  top: calc(var(--above) + 4 * var(--row-thin));
 }
 
 .wave {
