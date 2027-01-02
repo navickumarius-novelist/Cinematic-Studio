@@ -2,6 +2,7 @@ import { type ReactNode, useLayoutEffect, useRef } from 'react';
 
 import { EDITS } from '../lib/undoKey';
 import css from './LargeWindow.module.css';
+import { useClickOutside } from './useClickOutside';
 
 interface LargeWindowProps {
   name: string;
@@ -14,7 +15,7 @@ interface LargeWindowProps {
   children: ReactNode;
 }
 
-/** A window in the middle over the dimmed editor, in which the cinematic itself is edited. */
+/** A window in the middle over the dimmed editor, in which the cinematic itself is edited. A click outside closes it. */
 export function LargeWindow({ name, whole = false, written = false, className = '', onClose, children }: LargeWindowProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -24,6 +25,7 @@ export function LargeWindow({ name, whole = false, written = false, className = 
     ((written && element?.querySelector('textarea')) || element)?.focus({ preventScroll: true });
     return () => element?.close();
   }, [written]);
+  useClickOutside(dialog);
   return (
     <dialog
       ref={dialog}

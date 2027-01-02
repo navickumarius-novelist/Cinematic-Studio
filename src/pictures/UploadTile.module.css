@@ -61,7 +61,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 20px;
+  /* Under the pictures of the rows, after their tick boxes. */
+  padding: 6px 20px 6px 46px;
   border-bottom: 1px solid var(--line-soft);
 }
 

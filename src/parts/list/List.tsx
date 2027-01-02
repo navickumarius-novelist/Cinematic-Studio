@@ -6,6 +6,7 @@ import { ViewSwitch } from '../ViewSwitch';
 import { FilterWindow } from './FilterWindow';
 import css from './List.module.css';
 import { type Column, type Filters, type Level, counts, select } from './look';
+import { ROW, useLasso } from './useLasso';
 import { useList } from './useList';
 
 export type ListView = 'grid' | 'table';
@@ -41,7 +42,7 @@ interface ListProps<Row> {
   tile: (row: Row) => ReactNode;
   chosen: readonly string[];
   onChoose: (ids: string[]) => void;
-  /** More than one can be chosen: with Ctrl one by one, with Shift a run. */
+  /** More than one can be chosen: with its tick box or Ctrl one by one, with Shift a run, or with a frame. */
   several?: boolean;
   /** What the right mouse button offers for the chosen ones. */
   menu?: (ids: string[]) => MenuItem[];
@@ -63,7 +64,7 @@ export function List<Row>(props: ListProps<Row>) {
     setOpen((now) => (now?.key === key ? undefined : { key, button }));
   const textOf = ({ text, values }: ListColumn<Row>, row: Row) => (text ? text(row) : values(row).join(', '));
   const table = view === 'table';
-  const grid = { gridTemplateColumns: `72px ${columns.map(({ width }) => width).join(' ')}` };
+  const grid = { gridTemplateColumns: `${several ? '16px ' : ''}72px ${columns.map(({ width }) => width).join(' ')}` };
   /** The row that was clicked last, where a run with Shift begins. */
   const [since, setSince] = useState(chosen[0]);
   const [menuAt, setMenuAt] = useState<{ at: { x: number; y: number }; ids: string[] }>();
@@ -81,16 +82,24 @@ export function List<Row>(props: ListProps<Row>) {
     if (left.length < chosen.length) onChoose(left);
   });
 
-  const choose = (id: string, event: MouseEvent) => {
-    const ctrl = several && (event.ctrlKey || event.metaKey);
+  const choose = (id: string, event: MouseEvent, adds = false) => {
+    const ctrl = several && (adds || event.ctrlKey || event.metaKey);
     const shift = several && event.shiftKey;
     onChoose(select(id, { shown, chosen, ctrl, since: shift ? since : undefined }));
     if (!shift || since === undefined || !shown.includes(since)) setSince(id);
   };
+  const drawn = (ids: string[], [first]: string[]) => {
+    onChoose(ids);
+    if (first !== undefined) setSince(first);
+  };
+  const lasso = useLasso(scroller, chosen, several ? drawn : undefined);
   const rowProps = (row: Row) => ({
     type: 'button' as const,
     'aria-pressed': chosen.includes(idOf(row)),
     onClick: (event: MouseEvent) => choose(idOf(row), event),
+  });
+  const placeProps = (row: Row) => ({
+    [ROW]: idOf(row),
     onContextMenu:
       menu &&
       ((event: MouseEvent) => {
@@ -107,6 +116,17 @@ export function List<Row>(props: ListProps<Row>) {
         setMenuAt({ at: byMouse ? { x: event.clientX, y: event.clientY } : { x: left, y: bottom }, ids });
       }),
   });
+  const every = shown.length > 0 && shown.every((id) => chosen.includes(id));
+  const some = shown.some((id) => chosen.includes(id));
+  const tick = (row: Row) =>
+    several && (
+      <Tick
+        className={css.tick}
+        name={`Choose ${textOf(columns[0]!, row)}`}
+        ticked={chosen.includes(idOf(row))}
+        onClick={(event) => choose(idOf(row), event, true)}
+      />
+    );
   const items = menuAt && menu ? menu(menuAt.ids) : [];
 
   return (
@@ -162,9 +182,16 @@ export function List<Row>(props: ListProps<Row>) {
           />
         )}
       </div>
-      <div className={css.scroll} ref={scroller}>
+      <div className={`${css.scroll} ${several ? css.several : ''}`} ref={scroller} onPointerDown={lasso.press}>
         {table && (
-          <div className={css.headings} style={grid}>
+          <div className={css.headings} style={grid} onPointerDown={(event) => event.stopPropagation()}>
+            {several && (
+              <Tick
+                name={`Choose all ${what}`}
+                ticked={every || (some && 'mixed')}
+                onClick={() => onChoose(every ? [] : shown)}
+              />
+            )}
             <span />
             {columns.map((column) => (
               <Heading
@@ -184,19 +211,26 @@ export function List<Row>(props: ListProps<Row>) {
           {before}
           {list.rows.map((row) =>
             table ? (
-              <button key={idOf(row)} {...rowProps(row)} className={css.row} style={grid}>
-                <span className={css.small}>{picture(row)}</span>
-                {columns.map((column) => (
-                  <span key={column.key} className={`${css.cell} ${column.end ? css.end : ''}`}>
-                    {column.cell ? column.cell(row) : textOf(column, row)}
-                  </span>
-                ))}
-              </button>
+              <div key={idOf(row)} {...placeProps(row)} className={css.line}>
+                <button {...rowProps(row)} className={css.row} style={grid}>
+                  {several && <span />}
+                  <span className={css.small}>{picture(row)}</span>
+                  {columns.map((column) => (
+                    <span key={column.key} className={`${css.cell} ${column.end ? css.end : ''}`}>
+                      {column.cell ? column.cell(row) : textOf(column, row)}
+                    </span>
+                  ))}
+                </button>
+                {tick(row)}
+              </div>
             ) : (
-              <button key={idOf(row)} {...rowProps(row)} className={css.tile}>
-                <span className={css.large}>{picture(row)}</span>
-                {tile(row)}
-              </button>
+              <div key={idOf(row)} {...placeProps(row)} className={css.place}>
+                <button {...rowProps(row)} className={css.tile}>
+                  <span className={css.large}>{picture(row)}</span>
+                  {tile(row)}
+                </button>
+                {tick(row)}
+              </div>
             ),
           )}
         </div>
@@ -204,6 +238,17 @@ export function List<Row>(props: ListProps<Row>) {
           <div className={css.none}>
             {list.narrowed && props.rows.length > 0 ? `No ${what} match the current filters.` : props.empty}
           </div>
+        )}
+        {lasso.frame && (
+          <div
+            className={css.frame}
+            style={{
+              left: lasso.frame.left,
+              top: lasso.frame.top,
+              width: lasso.frame.right - lasso.frame.left,
+              height: lasso.frame.bottom - lasso.frame.top,
+            }}
+          />
         )}
       </div>
       {open && opened && (
@@ -221,6 +266,29 @@ export function List<Row>(props: ListProps<Row>) {
         <ContextMenu at={menuAt.at} items={items} onClose={() => setMenuAt(undefined)} />
       )}
     </div>
+  );
+}
+
+interface TickProps {
+  /** What it chooses, for who cannot see it. */
+  name: string;
+  ticked: boolean | 'mixed';
+  className?: string;
+  onClick: (event: MouseEvent) => void;
+}
+
+function Tick({ name, ticked, className = '', onClick }: TickProps) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={ticked}
+      aria-label={name}
+      className={`${css.box} ${className}`}
+      onClick={onClick}
+    >
+      <span>{ticked && <Icon name={ticked === 'mixed' ? 'minus' : 'check'} size={11} />}</span>
+    </button>
   );
 }
 

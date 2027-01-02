@@ -10,6 +10,7 @@
 .tools {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px 20px;
@@ -79,9 +80,72 @@
 }
 
 .scroll {
+  position: relative;
   min-height: 0;
   flex: 1;
   overflow-y: auto;
+}
+
+/* A frame can be drawn over it, which would mark the words as well. */
+.several {
+  user-select: none;
+}
+
+.frame {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid var(--rose);
+  background: rgb(from var(--rose) r g b / 0.12);
+  pointer-events: none;
+}
+
+.line,
+.place {
+  position: relative;
+  min-width: 0;
+}
+
+/* As wide as the row in it, also where the list scrolls sideways. */
+.line {
+  min-width: 806px;
+}
+
+/* Large enough to hit, around a small box. */
+.box {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+
+.box span {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+
+.box:not([aria-checked='false']) span {
+  border-color: var(--rose);
+  background: var(--rose);
+  color: var(--paper);
+}
+
+.headings .box {
+  margin-left: -8px;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.line .tick {
+  top: 11px;
+  left: 12px;
 }
 
 .tiles {
@@ -92,6 +156,7 @@
 }
 
 .tile {
+  width: 100%;
   min-width: 0;
   text-align: left;
 }
@@ -120,7 +185,7 @@
 .headings,
 .row {
   width: 100%;
-  min-width: 780px;
+  min-width: 806px;
   display: grid;
   align-items: center;
   gap: 10px;

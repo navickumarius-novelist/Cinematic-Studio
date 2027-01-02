@@ -75,12 +75,8 @@ export function PicturesWindow(props: PicturesWindowProps) {
     setRemoving([]);
     onChange(removePictures(cinematic, ids));
   };
-  /** Only those of this cinematic. Asks first when a shot would lose its picture. */
-  const askRemoving = (ids: readonly string[]) => {
-    const own = ownOf(ids);
-    if (shotsWithAny(shots, own).length > 0) setRemoving(own);
-    else if (own.length > 0) remove(own);
-  };
+  /** Only those of this cinematic can be. */
+  const askRemoving = (ids: readonly string[]) => setRemoving(ownOf(ids));
   const putInto = (picture: Used) => {
     if (!shot) return;
     const next = takeInto(cinematic, shot, picture);
@@ -297,7 +293,7 @@ function Chosen(props: ChosenProps) {
 }
 
 interface AskRemovingProps {
-  /** Several pictures, and some of them may not be used. */
+  /** Several pictures, and some or all of them may not be used. */
   several: boolean;
   shots: KeyedShot[];
   onCancel: () => void;
@@ -310,7 +306,9 @@ function AskRemoving({ several, shots, onCancel, onRemove }: AskRemovingProps) {
   return (
     <>
       <p className={css.question}>
-        {several
+        {shots.length === 0
+          ? `No shot uses ${several ? 'them' : 'it'}.`
+          : several
           ? `${many ? 'Shots' : 'Shot'} ${names} will be left without a picture.`
           : `It is used in ${many ? 'shots' : 'shot'} ${names}. ${many ? 'They' : 'It'} will be left without a picture.`}
       </p>

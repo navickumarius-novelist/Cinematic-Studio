@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react';
 
 import { CloseButton } from './CloseButton';
 import css from './Window.module.css';
+import { useClickOutside } from './useClickOutside';
 
 interface WindowProps {
   title: string;
@@ -24,28 +25,7 @@ export function Window({ title, onClose, typed = false, children }: WindowProps)
     return () => element?.close();
   }, []);
 
-  useEffect(() => {
-    if (typed) return;
-    const outside = ({ target }: Event) =>
-      target === dialog.current || !dialog.current?.contains(target as Node);
-    // Pressed outside as well: a drag that began inside, or the click that opened it, is not one.
-    let pressed = false;
-    const press = (event: Event) => {
-      pressed = outside(event);
-    };
-    const click = (event: MouseEvent) => {
-      // The second of a double click that opened it is not one either. Closed by the browser, it gives the
-      // cursor back to the words behind it.
-      if (pressed && outside(event) && event.detail < 2) dialog.current?.close();
-      pressed = false;
-    };
-    window.addEventListener('pointerdown', press);
-    window.addEventListener('click', click);
-    return () => {
-      window.removeEventListener('pointerdown', press);
-      window.removeEventListener('click', click);
-    };
-  }, [typed]);
+  useClickOutside(dialog, !typed);
 
   return (
     <dialog
