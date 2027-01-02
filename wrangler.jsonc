@@ -30,6 +30,8 @@
   ],
   // Pictures. The files have names that say nothing, and open only through the saving service.
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "cinematic-studio" }],
+  // Makes small copies of pictures. On the free plan it stops after 5000 in a month, and costs nothing.
+  "images": { "binding": "IMAGES" },
   // Branch previews inherit nothing from above. They get their own database, so
   // trying something out never touches real cinematics.
   "previews": {
@@ -45,6 +47,7 @@
         "database_id": "cd1f3247-750e-4617-80e7-7f65d8ec30df"
       }
     ],
-    "r2_buckets": [{ "binding": "FILES", "bucket_name": "cinematic-studio-preview" }]
+    "r2_buckets": [{ "binding": "FILES", "bucket_name": "cinematic-studio-preview" }],
+    "images": { "binding": "IMAGES" }
   }
 }

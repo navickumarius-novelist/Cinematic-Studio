@@ -85,6 +85,9 @@ describe('sign-in', () => {
       get FILES(): never {
         throw new Error('The files were asked');
       },
+      get IMAGES(): never {
+        throw new Error('The pictures were asked');
+      },
       get DB(): never {
         throw new Error('The database was asked');
       },

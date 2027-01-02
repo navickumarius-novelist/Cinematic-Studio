@@ -5,9 +5,10 @@ import { MAX_PICTURE } from '../src/data/files';
 import { type Database, rows } from './database';
 import { type Bucket, handleFiles } from './files';
 import worker from './index';
+import type { Images } from './shrink';
 
 // The real storage software, running on this computer and forgotten afterwards.
-let platform: PlatformProxy<{ DB: Database; FILES: Bucket }>;
+let platform: PlatformProxy<{ DB: Database; FILES: Bucket; IMAGES: Images }>;
 let db: Database;
 let bucket: Bucket;
 beforeAll(async () => {
@@ -94,7 +95,7 @@ describe('files', () => {
   });
 
   it('is closed to whoever is not signed in', async () => {
-    const settings = { DB: db, FILES: bucket, FILE_ROOM_MB: '9000', ACCESS_TEAM: 'https://a.test', ACCESS_AUDIENCE: 'a' };
+    const settings = { DB: db, FILES: bucket, IMAGES: platform.env.IMAGES, FILE_ROOM_MB: '9000', ACCESS_TEAM: 'https://a.test', ACCESS_AUDIENCE: 'a' };
     await send('PUT', id, png());
     for (const method of ['GET', 'PUT']) {
       const request = new Request(`http://studio/api/files/${id}`, { method, body: method === 'PUT' ? png() : undefined });

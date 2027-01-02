@@ -2,6 +2,7 @@ import { complete } from '../data/belonging';
 import { MAX_DESCRIPTION, MAX_NAME, MAX_SECONDS, MAX_SPEAKER, isCinematic } from '../data/check';
 import { type Cinematic, nameSounds, newCinematic } from '../data/cinematic';
 import { LONGEST_SHOT, SHORTEST_SHOT } from '../editor/shots';
+import { pictureOf } from '../pictures/pictures';
 import { putTogether, takeApart } from '../script/board';
 import { NARRATOR, type NewPicture, type NewRow, writePictures } from '../script/edit';
 import { type Entry, goesOn, isLong, listEntries, toScript } from '../script/script';
@@ -267,6 +268,8 @@ export interface ToldShot extends Omit<StoryShot, 'rows'> {
   shot: string;
   /** As the studio shows it: "02A". */
   number: string;
+  /** The `id` of its picture. Missing while it has none. */
+  picture?: string;
   rows: ToldRow[];
 }
 export interface ToldChapter {
@@ -290,7 +293,8 @@ export function toStory(cinematic: Cinematic): ToldChapter[] {
       chapters.push({ chapter: refOf(entry.item) ?? '', title: entry.item.title, shots: [] });
     } else if (entry.kind === 'picture') {
       const { id, title, description, note, duration } = entry.item;
-      const shot = { shot: refOf(entry.item) ?? '', number: id, title, description, note, length: duration, rows: [] };
+      const picture = pictureOf(cinematic.pictures, entry.item)?.id;
+      const shot = { shot: refOf(entry.item) ?? '', number: id, title, description, note, length: duration, picture, rows: [] };
       chapters.at(-1)?.shots.push(shot);
     } else chapters.at(-1)?.shots.at(-1)?.rows.push(tellRow(entry));
   }
