@@ -75,7 +75,9 @@ git branch -vv
 
 **When something else comes up mid-work,** don't fix it on the side. Finish the current work, then open an issue for it and tell him in one line.
 
-**Ideas** get an issue labelled `idea`, in his words, and are not built until he asks. Group issues with a GitHub milestone when several serve one goal; otherwise leave milestones out.
+**Ideas** get an issue labelled `idea`, in his words, and are not built until he asks.
+
+**Every issue goes into a GitHub milestone** the moment it is opened, ideas too: the current one, unless Marius names another. If the milestone's description says otherwise, correct it and tell him.
 
 ## Commits
 
