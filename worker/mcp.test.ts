@@ -421,6 +421,8 @@ describe('pictures from the chat', () => {
       'https://files.oaiusercontent.com:8443/a.png',
       'https://stranger.blob.core.windows.net/a.png',
       'https://oaisdmntprstranger.blob.core.windows.net/a.png',
+      'https://oaisdmntprnortheu2.blob.core.windows.net/a.png',
+      'https://a.oaisdmntprnortheu.blob.core.windows.net/a.png',
     ]) {
       expect(await put({ file: file({ download_url }) })).toMatchObject({ isError: true });
     }
@@ -434,6 +436,13 @@ describe('pictures from the chat', () => {
         : new Response(png()),
     );
     expect((await put({ file: file() })).isError).toBe(false);
+  });
+
+  it.each(['northeu', 'seasia', 'ukwest', 'centralusdr', 'eastus2'])('come from the storage of the chat in %s', async (region) => {
+    chat(() => new Response(png()));
+    const download_url = `https://oaisdmntpr${region}.blob.core.windows.net/a.png?sig=1`;
+    expect(await put({ file: file({ download_url }) })).toMatchObject({ isError: false });
+    expect(asked).toEqual([download_url]);
   });
 
   it('are refused when they are no pictures, too large, or do not fit', async () => {
