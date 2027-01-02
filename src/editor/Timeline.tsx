@@ -13,6 +13,7 @@ import { ShotPicture } from '../parts/ShotPicture';
 import { pictureOf } from '../pictures/pictures';
 import { barsOf } from '../sounds/listen';
 import { type SoundKind, type Target, lengthOf, soundOf } from '../sounds/sounds';
+import { useShape } from '../sounds/useShape';
 import type { SoundMenuAt } from '../sounds/useChosenSound';
 import { type Place, type Scene, timeOf } from './shots';
 import css from './Timeline.module.css';
@@ -596,10 +597,11 @@ interface ShapeProps {
 
 /** The real shape of a sound, in time with the ruler. */
 const Shape = memo(function Shape({ sound, seconds, width, centred }: ShapeProps) {
+  const { duration, peaks } = useShape(sound);
   const path = useMemo(() => {
     const bars = Math.max(1, Math.min(MAX_BARS, Math.floor(width / BAR_STEP)));
     const step = width / bars;
-    return barsOf(sound, seconds, bars)
+    return barsOf({ duration, peaks }, seconds, bars)
       .map((level, bar) => {
         // Of a hundred. What is very quiet is still seen, and what is silent is not.
         const height = level > 0 ? Math.max(2, Math.round(level * 88)) : 0;
@@ -607,7 +609,7 @@ const Shape = memo(function Shape({ sound, seconds, width, centred }: ShapeProps
         return height > 0 ? `M${(bar * step).toFixed(1)} ${top}h${BAR_WIDTH}v${height}h-${BAR_WIDTH}z` : '';
       })
       .join('');
-  }, [sound, seconds, width, centred]);
+  }, [duration, peaks, seconds, width, centred]);
   return (
     <svg className={css.shape} viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" aria-hidden>
       <path d={path} />

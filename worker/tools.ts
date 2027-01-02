@@ -17,10 +17,13 @@ import {
   type ToldChapter,
   briefly,
   chapterTitle,
+  checked,
   chaptersShape,
+  entriesOf,
   fromStory,
   nameShape,
   oneLine,
+  refOf,
   rowWords,
   rowsShape,
   shotLength,
@@ -32,13 +35,16 @@ import {
   withRefs,
   withoutRefs,
 } from '../src/story/story';
-import { type Picture, type Shot } from '../src/data/cinematic';
+import { type Picture, type Shot, type Sound } from '../src/data/cinematic';
 import { MAX_NAME } from '../src/data/check';
-import { pictureSize, pictureType } from '../src/data/files';
+import { pictureSize, pictureType, soundType } from '../src/data/files';
+import { soundLength } from '../src/data/soundLength';
 import { freeName, named } from '../src/pictures/names';
 import { MAX_PROMPT, bringIn, pictureOf, putInShot, setPrompt } from '../src/pictures/pictures';
+import { goesOn } from '../src/script/script';
+import { bringInSound, goalOf, targetOfEntry } from '../src/sounds/sounds';
 import { type Database, listSummaries, read, save } from './database';
-import { NOT_ARRIVED, fetchPicture } from './fetchPicture';
+import { type FileIs, fetchFile, notArrived } from './fetchFile';
 import { type FileStore, keepFile } from './files';
 import { MAX_BYTES, sizeOf } from './http';
 import { CLOSE_LOOK, GLIMPSE, type Images, SMALL, shrink } from './shrink';
@@ -76,7 +82,7 @@ interface Tool {
   run: (given: never, db: Database, now: number, studio: Studio) => Promise<unknown>;
 }
 
-export const instructions = `Cinematic Studio keeps cinematics: stories told with pictures, voices, music and sound on one timeline. Here you write and edit the story in words, and put pictures from the chat into its shots. Audio cannot be added here, and neither pictures nor cinematics can be deleted.
+export const instructions = `Cinematic Studio keeps cinematics: stories told with pictures, voices, music and sound on one timeline. Here you write and edit the story in words, and put pictures and sounds from the chat into it. Neither pictures nor cinematics can be deleted.
 
 A cinematic has chapters. A chapter has shots, and each shot is one picture. Under a shot stand the rows of the script, in order: spoken lines, pauses, music, ambience and effects. The studio works out all timing from the words.
 
@@ -89,6 +95,8 @@ Music and ambience belong to the shot they stand under, like everything else the
 A shot without "picture" still waits for its picture. Only when the person asks for pictures, make them from the descriptions of the shots, in a wide 16:9 format and in one style, and put each in with put_picture, one at a time.
 
 To check or redo pictures, take them one by one: look at one alone with look_at_pictures, say what is wrong, make a new one from its prompt with that corrected, and put it with put_picture into every shot that shows the old one. Go on with the next until all that the person asked for are done. If you cannot see a picture, say so and do not guess what is in it.
+
+A row without "sound" is silent, and a voice marked "outdated" was recorded for other words or another speaker. When the person attaches sound files, put each onto its row with put_sound, one at a time. Tell which line a recording belongs to by what is said in it or by the name of its file, and ask the person when neither makes it clear.
 
 Write story text in the language the person is using for the story.`;
 
@@ -259,9 +267,15 @@ async function glimpseOf({ bucket, images }: Studio, { file, small }: Picture, c
   return copy && mimeType ? { data: toBase64(await new Response(copy.body).arrayBuffer()), mimeType } : undefined;
 }
 
+async function keepOrRefuse(studio: Studio, name: string, content: ArrayBuffer, is: FileIs, now: number) {
+  const kept = await keepFile(studio, name, content, now);
+  if (kept === 'full') throw new Refused(`The room for pictures and sound is full, so the ${is} was not stored. Tell the person.`);
+  if (kept !== 'kept') throw new Error(`A ${is} was not stored: ${kept}`);
+}
+
 /** Fetches a picture out of the chat and stores it. */
 async function takePicture(studio: Studio, file: ChatFile, shot: Shot, taken: readonly Picture[], now: number): Promise<Picture> {
-  const content = await fetchPicture(file.download_url);
+  const content = await fetchFile(file.download_url, 'picture');
   const bytes = new Uint8Array(content);
   const type = pictureType(bytes);
   const size = pictureSize(bytes);
@@ -269,9 +283,7 @@ async function takePicture(studio: Studio, file: ChatFile, shot: Shot, taken: re
   const stored = await nameOf(content);
   const same = taken.find((one) => one.file === stored);
   if (same) return same;
-  const kept = await keepFile(studio, stored, content, now);
-  if (kept === 'full') throw new Refused('The room for pictures and sound is full, so the picture was not stored. Tell the person.');
-  if (kept !== 'kept') throw new Error(`A picture was not stored: ${kept}`);
+  await keepOrRefuse(studio, stored, content, 'picture', now);
   const given = oneLine(file.file_name ?? '').slice(0, MAX_NAME);
   const name = given || `${shot.title || shot.id}.${extensions[type]}`.slice(-MAX_NAME);
   return {
@@ -285,6 +297,30 @@ async function takePicture(studio: Studio, file: ChatFile, shot: Shot, taken: re
   };
 }
 
+const soundExtensions = { 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' } as const;
+
+/** The same for a sound. Its shape is left out: only a browser can open a sound, and draws it then. */
+async function takeSound(studio: Studio, file: ChatFile, now: number): Promise<Sound> {
+  const content = await fetchFile(file.download_url, 'sound');
+  const bytes = new Uint8Array(content);
+  const type = soundType(bytes);
+  if (!type) throw new Refused('This is not a sound that the studio can open. It takes MP3, WAV, M4A and OGG.');
+  const duration = soundLength(bytes);
+  if (!duration) throw new Refused('This sound does not tell how long it is, and may be damaged. Tell the person to add it in the studio.');
+  // Long recordings can be equally long and silent at both ends, so only one that is read whole is told from others by its content.
+  const stored = content.byteLength <= 2 * ENDS ? await nameOf(content) : crypto.randomUUID();
+  await keepOrRefuse(studio, stored, content, 'sound', now);
+  const given = oneLine(file.file_name ?? '').slice(0, MAX_NAME);
+  // Not after its row: a row that is called like its file is renamed with the next one.
+  const name = given || `Sound from the chat.${soundExtensions[type]}`;
+  return { id: crypto.randomUUID(), file: stored, name, size: content.byteLength, duration, peaks: '', addedAt: now };
+}
+
+interface PutSound extends Edit {
+  row: string;
+  file?: ChatFile;
+}
+
 interface PutPicture extends Edit {
   shot: string;
   file?: ChatFile;
@@ -295,16 +331,29 @@ interface PutPicture extends Edit {
 const isText = (value: unknown) => typeof value === 'string';
 
 /** A file comes with more about it than is needed, or as a mere path when handing it over failed. */
-function prepareFile(given: unknown): unknown {
+const prepareFile = (is: FileIs) => (given: unknown): unknown => {
   if (typeof given !== 'object' || given === null || !('file' in given)) return given;
   const { file, ...rest } = given;
   // With a picture that is there already, no file is a fair way to say so.
   if (file === null && 'picture' in rest) return rest;
   const { download_url, file_id, mime_type, file_name } = (file ?? {}) as Record<string, unknown>;
-  if (!isText(download_url)) throw new Refused(NOT_ARRIVED);
+  if (!isText(download_url)) throw notArrived(is);
   const known = Object.entries({ file_id, mime_type, file_name }).filter(([, value]) => isText(value));
   return { ...given, file: { download_url, file_id: '', ...Object.fromEntries(known) } };
-}
+};
+
+/** A file of the chat, in the very form that ChatGPT asks for. */
+const chatFile = (description: string): Shape => ({
+  type: 'object',
+  description,
+  properties: {
+    download_url: { type: 'string' },
+    file_id: { type: 'string' },
+    mime_type: { type: 'string' },
+    file_name: { type: 'string' },
+  },
+  required: ['download_url', 'file_id'],
+});
 
 const all: Tool[] = [
   {
@@ -328,7 +377,7 @@ const all: Tool[] = [
     name: 'read_cinematic',
     title: 'Read a cinematic',
     description:
-      'Reads the story of a cinematic: its chapters, their shots with title, picture description, note and length in seconds, and the rows of the script under each shot. A shot without "picture" has none yet. Also gives the names of all pictures, and the revision that every change needs. Of a long one, a single chapter can be read.',
+      'Reads the story of a cinematic: its chapters, their shots with title, picture description, note and length in seconds, and the rows of the script under each shot. A shot without "picture" has none yet, and "sound" is the name of the file that a row plays. Also gives the names of all pictures, and the revision that every change needs. Of a long one, a single chapter can be read.',
     inputSchema: fields({ cinematic, chapter: ref('Read only this chapter in full, such as "c2".') }, ['cinematic']),
     annotations: reads,
     run: async ({ cinematic: id, chapter: only }: { cinematic: string; chapter?: string }, db) => {
@@ -457,17 +506,7 @@ const all: Tool[] = [
     _meta: { 'openai/fileParams': ['file'] },
     inputSchema: edits({
       shot,
-      file: {
-        type: 'object',
-        description: 'The picture file of this chat itself. JPG, PNG or WebP, up to 14 MB.',
-        properties: {
-          download_url: { type: 'string' },
-          file_id: { type: 'string' },
-          mime_type: { type: 'string' },
-          file_name: { type: 'string' },
-        },
-        required: ['download_url', 'file_id'],
-      },
+      file: chatFile('The picture file of this chat itself. JPG, PNG or WebP, up to 14 MB.'),
       picture: ref('The id of a picture that read_cinematic told.'),
       prompt: {
         type: 'string',
@@ -477,10 +516,10 @@ const all: Tool[] = [
       },
     }, ['shot']),
     annotations: adds,
-    prepare: prepareFile,
+    prepare: prepareFile('picture'),
     run: async ({ cinematic: id, revision, shot: wanted, file, picture, prompt }: PutPicture, db, now, studio) => {
       if ((file === undefined) === (picture === undefined)) {
-        throw new Refused(file ? 'Send either "file" or "picture", not both.' : NOT_ARRIVED);
+        throw file ? new Refused('Send either "file" or "picture", not both.') : notArrived('picture');
       }
       if (picture !== undefined && prompt !== undefined) throw new Refused('Send "prompt" only with "file".');
       // Before anything is fetched and takes room.
@@ -503,6 +542,45 @@ const all: Tool[] = [
       });
       // Nothing else is different, and with many pictures the rest would be told again for each.
       return { revision: answered.revision, ...('saved' in answered ? { saved: answered.saved } : { put_into: wanted }) };
+    },
+  },
+  {
+    name: 'put_sound',
+    title: 'Put a sound into the script',
+    description:
+      'Puts one sound file of this chat onto one row of the script: a recorded voice onto its line, or a sound onto a row of music, ambience or effect. A sound that the row had before is replaced. For a new piece of music, ambience or effect, first add its row with edit_script. The shot becomes longer when its voice needs it.',
+    _meta: { 'openai/fileParams': ['file'] },
+    inputSchema: edits({ row, file: chatFile('The sound file of this chat itself. MP3, WAV, M4A or OGG, up to 30 MB.') }, ['row']),
+    annotations: adds,
+    prepare: prepareFile('sound'),
+    run: async ({ cinematic: id, revision, row: wanted, file }: PutSound, db, now, studio) => {
+      if (!file) throw notArrived('sound');
+      // Before anything is fetched and takes room.
+      const { rev, data } = await find(db, id);
+      if (rev !== revision) throw changedMeanwhile();
+      const entries = entriesOf(withRefs(data));
+      const at = entries.findIndex(({ item }) => refOf(item) === wanted);
+      const entry = entries[at];
+      if (!entry) throw new Refused(`There is no row "${wanted}". Read the cinematic for the names it has now.`);
+      if (entry.kind === 'chapter' || entry.kind === 'picture' || entry.kind === 'pause') {
+        throw new Refused(`"${wanted}" cannot have a sound. Name a row of kind line, music, ambience or effect.`);
+      }
+      if (goesOn(entry)) {
+        throw new Refused(`"${wanted}" goes on from the ${entry.kind} before it. Name the row where that one begins.`);
+      }
+      const words = entry.kind === 'line' ? entry.item.text : entry.item.name;
+      const sound = await takeSound(studio, file, now);
+      const answered = await edit(db, { cinematic: id, revision }, now, (original) => {
+        const whole = withoutRefs(withRefs(original));
+        const target = targetOfEntry(whole, at);
+        const changed = target && bringInSound(whole, sound, goalOf(target));
+        if (!changed) throw new Error('A row has no place for its sound');
+        return checked(changed);
+      });
+      const length = Math.round(sound.duration * 10) / 10;
+      if ('saved' in answered) return { revision: answered.revision, saved: answered.saved };
+      // With the words, so that a sound on a wrong row is noticed. The shot is told as well: it can have another length and order now.
+      return { revision: answered.revision, put_into: wanted, words, sound_length: length, changed_shots: answered.changed_shots };
     },
   },
   {
