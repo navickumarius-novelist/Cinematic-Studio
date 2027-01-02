@@ -1,11 +1,12 @@
 import { complete } from '../data/belonging';
 import { MAX_DESCRIPTION, MAX_NAME, MAX_SECONDS, MAX_SPEAKER, isCinematic } from '../data/check';
-import { type Cinematic, nameSounds, newCinematic } from '../data/cinematic';
+import { type Cinematic, isOutdated, nameSounds, newCinematic } from '../data/cinematic';
 import { LONGEST_SHOT, SHORTEST_SHOT } from '../editor/shots';
 import { pictureOf } from '../pictures/pictures';
 import { putTogether, takeApart } from '../script/board';
 import { NARRATOR, type NewPicture, type NewRow, writePictures } from '../script/edit';
 import { type Entry, goesOn, isLong, listEntries, toScript } from '../script/script';
+import { soundOf } from '../sounds/sounds';
 import { Refused, type Shape, fields } from './shape';
 
 /**
@@ -263,6 +264,10 @@ export const withoutRefs = (cinematic: Cinematic) =>
 
 export interface ToldRow extends StoryRow {
   row: string;
+  /** The name of the sound file it plays. Missing while it has none. */
+  sound?: string;
+  /** The words or the speaker changed after the voice was made. */
+  outdated?: boolean;
 }
 export interface ToldShot extends Omit<StoryShot, 'rows'> {
   shot: string;
@@ -278,11 +283,16 @@ export interface ToldChapter {
   shots: ToldShot[];
 }
 
-function tellRow(entry: Exclude<Entry, { kind: 'chapter' | 'picture' }>): ToldRow {
+function tellRow(cinematic: Cinematic, entry: Exclude<Entry, { kind: 'chapter' | 'picture' }>): ToldRow {
   const row = refOf(entry.item) ?? '';
-  if (entry.kind === 'line') return { row, kind: entry.kind, speaker: entry.item.speaker, text: entry.item.text };
   if (entry.kind === 'pause') return { row, kind: entry.kind, text: entry.item.text };
-  return { row, kind: entry.kind, text: entry.item.name, ...(goesOn(entry) && { continues: true }) };
+  const sound = soundOf(cinematic, entry.item)?.name;
+  if (entry.kind === 'line') {
+    const { speaker, text } = entry.item;
+    return { row, kind: entry.kind, speaker, text, ...(sound && { sound }), ...(isOutdated(entry.item) && { outdated: true }) };
+  }
+  // What goes on is the same sound as the one before it.
+  return { row, kind: entry.kind, text: entry.item.name, ...(goesOn(entry) ? { continues: true } : sound && { sound }) };
 }
 
 /** A cinematic `withRefs` as a story, in the same words in which a story is sent. */
@@ -296,7 +306,7 @@ export function toStory(cinematic: Cinematic): ToldChapter[] {
       const picture = pictureOf(cinematic.pictures, entry.item)?.id;
       const shot = { shot: refOf(entry.item) ?? '', number: id, title, description, note, length: duration, picture, rows: [] };
       chapters.at(-1)?.shots.push(shot);
-    } else chapters.at(-1)?.shots.at(-1)?.rows.push(tellRow(entry));
+    } else chapters.at(-1)?.shots.at(-1)?.rows.push(tellRow(cinematic, entry));
   }
   return chapters;
 }
