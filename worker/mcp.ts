@@ -1,5 +1,4 @@
 import { answer, readJson } from './http';
-import { GLIMPSE } from './shrink';
 import { type Studio, callTool, instructions, tools } from './tools';
 
 /**
@@ -100,7 +99,7 @@ async function run(method: string, params: Fields, modern: boolean, studio: Stud
     if (typeof name !== 'string') throw new ProtocolError(INVALID_PARAMS, 'Missing tool name', wrong);
     const result = await callTool(name, given, studio, now);
     if (!result) throw new ProtocolError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 40)}`, wrong);
-    const images = result.images.map((data) => ({ type: 'image', data, mimeType: GLIMPSE.format }));
+    const images = result.images.map((image) => ({ type: 'image', ...image }));
     return { content: [{ type: 'text', text: result.text }, ...images], isError: result.isError };
   }
   if (modern && method === 'server/discover') {

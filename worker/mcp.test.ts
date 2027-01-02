@@ -507,6 +507,39 @@ describe('pictures from the chat', () => {
     quiet.mockRestore();
   });
 
+  it('are put in also when their small copy cannot be stored', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const working = bucket;
+    let puts = 0;
+    bucket = {
+      head: (key) => working.head(key),
+      get: (key) => working.get(key),
+      put: (...stored) => (++puts === 1 ? working.put(...stored) : Promise.reject(new Error('Storage is away'))),
+    };
+    const large = photo();
+    chat(() => new Response(large));
+    const { isError } = await put({ file: file() });
+    bucket = working;
+    quiet.mockRestore();
+    expect([isError, puts]).toEqual([false, 2]);
+    expect((await stored(id)).data.pictures![0]).not.toHaveProperty('small');
+  });
+
+  it('can still be looked at when nothing can be made smaller any more', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const large = photo();
+    chat(() => new Response(large));
+    await put({ file: file(), prompt: 'x'.repeat(5000) });
+    const working = images;
+    images = { input: () => { throw new Error('9422'); } };
+    const { id: picture } = (await stored(id)).data.pictures![0]!;
+    const { result } = await ask('tools/call', { name: 'look_at_pictures', arguments: { cinematic: id, pictures: [picture] } });
+    images = working;
+    quiet.mockRestore();
+    expect(result.content[1]).toMatchObject({ type: 'image', mimeType: 'image/webp' });
+    expect(result.content[0].text.length).toBeLessThan(800);
+  });
+
   it('can be looked at, in small', async () => {
     const large = photo();
     chat(() => new Response(large));

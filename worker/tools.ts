@@ -48,11 +48,17 @@ export interface Studio extends FileStore {
   images: Images;
 }
 
-/** An answer with pictures to look at, in base64. */
+/** A picture to look at, in base64. */
+interface Glimpse {
+  data: string;
+  mimeType: string;
+}
+
+/** An answer with pictures. */
 class Seen {
   constructor(
     readonly told: unknown,
-    readonly images: string[],
+    readonly images: Glimpse[],
   ) {}
 }
 
@@ -217,10 +223,16 @@ const WORTH_IT = 150 * 1024;
 /** Stores a small copy, so that a long script does not load every picture whole. Gives its name. */
 async function keepSmall(studio: Studio, content: ArrayBuffer, now: number): Promise<{ small?: string }> {
   if (content.byteLength < WORTH_IT) return {};
-  const small = await shrink(studio.images, new Blob([content]).stream(), SMALL);
-  if (!small || small.byteLength >= content.byteLength) return {};
-  const name = await nameOf(small);
-  return (await keepFile(studio, name, small, now)) === 'kept' ? { small: name } : {};
+  try {
+    const small = await shrink(studio.images, new Blob([content]).stream(), SMALL);
+    if (!small || small.byteLength >= content.byteLength) return {};
+    const name = await nameOf(small);
+    return (await keepFile(studio, name, small, now)) === 'kept' ? { small: name } : {};
+  } catch (error) {
+    // The picture itself is stored by now, and works without one.
+    console.error('A small copy was not stored', error);
+    return {};
+  }
 }
 
 /** In parts, because a call takes only so many letters. */
@@ -229,6 +241,19 @@ function toBase64(content: ArrayBuffer): string {
   let text = '';
   for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192));
   return btoa(text);
+}
+
+/** How much of a prompt is told, in letters. Some are pages long. */
+const MAX_TOLD = 600;
+
+/** A picture in small, for an assistant. The stored copy does when no smaller one can be made. */
+async function glimpseOf({ bucket, images }: Studio, file: string, small?: string): Promise<Glimpse | undefined> {
+  const stored = await bucket.get(small ?? file);
+  const made = stored && (await shrink(images, stored.body, GLIMPSE));
+  if (made) return { data: toBase64(made), mimeType: GLIMPSE.format };
+  const copy = small === undefined ? null : await bucket.get(small);
+  const mimeType = copy?.httpMetadata?.contentType;
+  return copy && mimeType ? { data: toBase64(await new Response(copy.body).arrayBuffer()), mimeType } : undefined;
 }
 
 /** Fetches a picture out of the chat and stores it. */
@@ -406,13 +431,13 @@ const all: Tool[] = [
     run: async ({ cinematic: id, pictures: wanted }: { cinematic: string; pictures: string[] }, db, _, studio) => {
       const { data } = await find(db, id);
       const found = [...new Set(wanted)].map((picture) => pictureOf(data.pictures, { picture }) ?? unknownPicture(picture));
-      const images: string[] = [];
+      const images: Glimpse[] = [];
       const told = [];
       for (const { id: picture, name, prompt, file, small } of found) {
-        const stored = await studio.bucket.get(small ?? file);
-        const glimpse = stored && (await shrink(studio.images, stored.body, GLIMPSE));
-        if (glimpse) images.push(toBase64(glimpse));
-        told.push({ picture, name, prompt, ...(glimpse ? { image: images.length } : { image: 'It cannot be shown now.' }) });
+        const glimpse = await glimpseOf(studio, file, small);
+        if (glimpse) images.push(glimpse);
+        const words = prompt && prompt.length > MAX_TOLD ? `${prompt.slice(0, MAX_TOLD)}…` : prompt;
+        told.push({ picture, name, prompt: words, image: glimpse ? images.length : 'It cannot be shown now.' });
       }
       return new Seen({ pictures: told }, images);
     },
@@ -503,8 +528,7 @@ export const tools = all.map(({ name, title, description, inputSchema, annotatio
 
 export interface ToolResult {
   text: string;
-  /** In base64. */
-  images: string[];
+  images: Glimpse[];
   isError: boolean;
 }
 
