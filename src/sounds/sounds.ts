@@ -2,7 +2,7 @@ import { SLACK, complete, latestStart, round } from '../data/belonging';
 import { type Cinematic, type Line, type Sound, type SoundClip, lastStarted, nameSounds, soundPieces } from '../data/cinematic';
 import { addShot } from '../editor/shots';
 import { SHORTEST_SOUND } from '../script/board';
-import { setVoice } from '../script/edit';
+import { remove, setVoice } from '../script/edit';
 import { type LongKind, isLong, listEntries, toScript } from '../script/script';
 
 /** The rules of sounds. Each that changes something takes a cinematic and gives the changed one. */
@@ -32,6 +32,7 @@ export interface Target {
   total: number;
   same: number;
   nth: number;
+  place: string;
 }
 
 const wordsOf = (clip: Line | SoundClip) => ('speaker' in clip ? `${clip.speaker}\n${clip.text}` : clip.name);
@@ -41,7 +42,13 @@ export function targetAt(cinematic: Cinematic, kind: SoundKind, at: number): Tar
   const item = clips[at];
   if (!item) return undefined;
   const same = clips.filter((one) => wordsOf(one) === wordsOf(item));
-  return { kind, at, item, total: clips.length, same: same.length, nth: same.indexOf(item) };
+  return { kind, at, item, total: clips.length, same: same.length, nth: same.indexOf(item), place: placeOf(cinematic, item) };
+}
+
+/** Where it stands: in which shot and how far into it. Music and ambience do not belong to shots, and keep their time. */
+function placeOf({ shots }: Cinematic, clip: Line | SoundClip): string {
+  const shot = 'shot' in clip ? shots.find(({ key }) => key === clip.shot) : undefined;
+  return shot ? `${shot.key} ${round(clip.start - shot.start)}` : `${clip.start}`;
 }
 
 /**
@@ -50,13 +57,21 @@ export function targetAt(cinematic: Cinematic, kind: SoundKind, at: number): Tar
  */
 export function follow(target: Target, cinematic: Cinematic): Target | undefined {
   const clips = clipsOf(cinematic, target.kind);
-  if (clips[target.at] === target.item) return target;
+  if (clips[target.at] === target.item) {
+    // Around it something may have changed all the same.
+    const now = targetAt(cinematic, target.kind, target.at)!;
+    const isSame = now.total === target.total && now.same === target.same && now.nth === target.nth && now.place === target.place;
+    return isSame ? target : now;
+  }
   const same = clips.filter((one) => wordsOf(one) === wordsOf(target.item));
   const far = (one: Line | SoundClip) => Math.abs(one.start - target.item.start);
-  let found: Line | SoundClip | undefined;
+  const stayed = clips.filter((one) => placeOf(cinematic, one) === target.place);
+  // Several can have the same words, such as lines with nothing written yet.
+  let found = stayed.find((one) => same.includes(one));
+  if (found) return targetAt(cinematic, target.kind, clips.indexOf(found));
   if (same.length === target.same) found = same[target.nth];
   // As many as before, so none is gone and it is the words that changed.
-  else if (clips.length === target.total) found = clips[target.at];
+  else if (clips.length === target.total) found = stayed[0] ?? clips[target.at];
   // Another one with the same words was added.
   else if (same.length > target.same) found = [...same].sort((a, b) => far(a) - far(b))[0];
   return found && targetAt(cinematic, target.kind, clips.indexOf(found));
@@ -94,8 +109,11 @@ export interface Spot {
   offset: number;
 }
 
-/** What an uploaded file is for. */
-export type SoundGoal = { on: Target } | { add: Spot };
+/** What an uploaded file is for. `said` is what a line said when its voice was chosen. */
+export type SoundGoal = { on: Target; said?: Pick<Line, 'speaker' | 'text'> } | { add: Spot };
+
+export const goalOf = (on: Target): SoundGoal =>
+  'speaker' in on.item ? { on, said: { speaker: on.item.speaker, text: on.item.text } } : { on };
 
 export const sameGoal = (a: SoundGoal, b: SoundGoal) =>
   'on' in a && 'on' in b && a.on.kind === b.on.kind && a.on.at === b.on.at;
@@ -112,11 +130,11 @@ const timeOfSpot = (cinematic: Cinematic, { shot, offset }: Spot) => {
  * a clip. Undefined when music begins there already, as there is room for only one.
  */
 export function goalAt(cinematic: Cinematic, kind: FileKind, time: number): SoundGoal | undefined {
-  const clips = clipsOf(cinematic, kind);
-  const waits = clips.findIndex(
-    (clip) => !soundIdOf(clip) && !('continues' in clip && clip.continues) && time >= clip.start - SLACK && time < clip.start + clip.duration,
+  const pieces = kind === 'effect' ? cinematic.effects.map((clip, at) => ({ ...clip, at })) : soundPieces(cinematic[kind]);
+  const waits = pieces.find(
+    (piece) => !piece.sound && time >= piece.start - SLACK && time < piece.start + piece.duration,
   );
-  if (waits >= 0) return { on: targetAt(cinematic, kind, waits)! };
+  if (waits) return { on: targetAt(cinematic, kind, waits.at)! };
   const shot = lastStarted(complete(cinematic).shots, time);
   const spot = { kind, shot: shot?.key, offset: round(time - (shot?.start ?? 0)) };
   return hasRoom(cinematic, kind, timeOfSpot(cinematic, spot)) ? { add: spot } : undefined;
@@ -137,7 +155,7 @@ export function bringInSound(original: Cinematic, arrived: Sound, goal: SoundGoa
   const cinematic = known ? original : { ...original, sounds: [...(original.sounds ?? []), sound] };
   // Times are kept in hundredths, and a sound with no length could not be seen or chosen.
   const length = Math.max(0.1, round(sound.duration));
-  return 'on' in goal ? putOn(cinematic, goal.on, sound, length) : addClip(cinematic, goal.add, sound, length);
+  return 'on' in goal ? putOn(cinematic, goal, sound, length) : addClip(cinematic, goal.add, sound, length);
 }
 
 /** A name that only came from the file before goes with it. One that somebody gave stays. */
@@ -146,12 +164,17 @@ const renamed = (cinematic: Cinematic, clip: SoundClip, { name }: Sound) => {
   return before && clip.name === nameOfFile(before.name) ? nameOfFile(name) : clip.name;
 };
 
-function putOn(cinematic: Cinematic, before: Target, arrived: Sound, length: number): Cinematic | undefined {
+function putOn(
+  cinematic: Cinematic,
+  { on, said }: Extract<SoundGoal, { on: Target }>,
+  arrived: Sound,
+  length: number,
+): Cinematic | undefined {
   const sound = arrived.id;
-  const target = follow(before, cinematic);
+  const target = follow(on, cinematic);
   if (!target) return undefined;
   const { kind, at } = target;
-  if (kind === 'line') return setVoice(cinematic, entryOf(cinematic, target), sound, length)?.cinematic;
+  if (kind === 'line') return setVoice(cinematic, entryOf(cinematic, target), sound, length, said)?.cinematic;
   if (kind === 'effect') {
     const effects = cinematic.effects.map((clip, index) => 
       index === at ? { ...clip, name: renamed(cinematic, clip, arrived), sound, duration: length } : clip,
@@ -206,9 +229,21 @@ export function removeSound(cinematic: Cinematic, { kind, at }: Target): Cinemat
   if (kind === 'effect') {
     return complete({ ...cinematic, effects: cinematic.effects.filter((_, index) => index !== at) });
   }
-  const track = cinematic[kind];
-  const after = track.findIndex(({ continues }, index) => index > at && !continues);
-  return complete({ ...cinematic, [kind]: [...track.slice(0, at), ...(after < 0 ? [] : track.slice(after))] });
+  const after = cinematic[kind].findIndex(({ continues }, index) => index > at && !continues);
+  let left = cinematic;
+  // As in the script, the one before it gets back the time that this one took.
+  for (let row = (after < 0 ? cinematic[kind].length : after) - 1; row >= at; row--) {
+    left = remove(left, entryOf(left, { kind, at: row }))?.cinematic ?? left;
+  }
+  const before = soundPieces(left[kind]).findLast((piece) => piece.at < at);
+  const sound = before && soundOf(left, before);
+  if (!sound) return left;
+  // But no longer than its file is.
+  const end = before.start + Math.max(0.1, round(sound.duration));
+  const track = left[kind].map((clip, index) =>
+    index === at - 1 && clip.start < end ? { ...clip, duration: Math.min(clip.duration, round(end - clip.start)) } : clip,
+  );
+  return complete({ ...left, [kind]: track });
 }
 
 /** Something to be heard at a moment of the cinematic. */

@@ -9,6 +9,8 @@ interface State {
   target?: Target;
   /** Its words are being written on the timeline: of a line what is said, of anything else its name. */
   writing?: boolean;
+  /** Who says the line is being asked. */
+  asking?: boolean;
   menu?: SoundMenuAt;
 }
 
@@ -32,11 +34,13 @@ export function useChosenSound(data: Cinematic) {
   return {
     target: now.target,
     writing: now.writing ?? false,
+    asking: now.asking ?? false,
     menu: now.menu,
     /** `seen` is for one that was just added, and is not in `data` yet. */
     choose: (target: Target | undefined, more: { writing?: boolean; menu?: SoundMenuAt } = {}, seen = data) =>
       setState(target ? { seen, target, ...more } : { seen }),
     write: (writing: boolean) => setState((last) => ({ ...last, writing, menu: undefined })),
+    ask: (asking: boolean) => setState((last) => ({ ...last, asking, menu: undefined })),
     closeMenu: () => setState((last) => ({ ...last, menu: undefined })),
   };
 }

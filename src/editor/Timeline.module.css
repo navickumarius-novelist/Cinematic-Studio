@@ -286,7 +286,7 @@ button.clip {
   z-index: 3;
   height: 34px;
   min-width: 340px;
-  padding: 0 9px;
+  padding: 6px 9px;
   border: 2px solid var(--rose);
   border-radius: 0;
   background: var(--paper);
@@ -294,6 +294,14 @@ button.clip {
   font: inherit;
   outline: none;
   user-select: text;
+}
+
+textarea.field {
+  height: auto;
+  min-height: 34px;
+  max-height: 100px;
+  resize: none;
+  field-sizing: content;
 }
 
 .field-line {

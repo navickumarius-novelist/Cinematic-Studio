@@ -167,7 +167,7 @@ export class UploadDesk {
       // One that is gone stays as it was. Nothing is found for it when it lands.
       if (!on || on === one.sound.on) return one;
       moved = true;
-      return { ...one, sound: { on } };
+      return { ...one, sound: { ...one.sound, on } };
     });
     if (moved) this.change(id, () => ({ uploads }));
   }

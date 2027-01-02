@@ -248,11 +248,17 @@ export const setSpeaker = (cinematic: Cinematic, at: number, speaker: string) =>
     return target;
   });
 
-/** Gives a line the recording of what it says now, and its length. */
-export const setVoice = (cinematic: Cinematic, at: number, sound: string, duration: number) =>
+/** Gives a line a recording and its length. `said` is what it says there, when the line was changed since. */
+export const setVoice = (
+  cinematic: Cinematic,
+  at: number,
+  sound: string,
+  duration: number,
+  said?: Pick<Line, 'speaker' | 'text'>,
+) =>
   edit(cinematic, at, (board, target) => {
     if (target.kind !== 'row' || target.row.kind !== 'line') return undefined;
-    const { speaker, text } = target.row.item;
+    const { speaker, text } = said ?? target.row.item;
     resize(board, target.part, target.row, { ...target.row.item, voice: { sound, speaker, text } }, duration);
     return target;
   });

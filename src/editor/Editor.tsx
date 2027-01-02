@@ -25,6 +25,7 @@ import {
   cuesOf,
   entryOf,
   goalAt,
+  goalOf,
   lengthOf,
   removeSound,
   targetAt,
@@ -82,7 +83,6 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const [added, setAdded] = useState<string>();
   const [message, setMessage] = useState<{ text: string; about: Cinematic; count: number; undo: boolean }>();
   const sound = useChosenSound(item.data);
-  const [asksSpeaker, setAsksSpeaker] = useState(false);
 
   const cinematic = useMemo(() => {
     const changed = stretched && setLength(item.data, stretched.shot, stretched.length);
@@ -234,7 +234,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   };
   const clickSound = ({ kind, at }: ClickedSound, more?: { writing?: boolean; menu?: SoundMenuAt }) =>
     chooseSound(targetAt(item.data, kind, at), more);
-  const uploadSound = (on: Target) => chooseFiles((files) => void uploads.upload(files, { sound: { on } }), false, 'sound');
+  const uploadSound = (on: Target) => chooseFiles((files) => void uploads.upload(files, { sound: goalOf(on) }), false, 'sound');
   const addSound = (kind: SoundKind) => {
     pause();
     if (kind === 'line') {
@@ -459,22 +459,22 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
               playback.playPart(start, start + lengthOf(item.data, sound.target!));
             }}
             onUpload={() => uploadSound(sound.target!)}
-            onSpeaker={() => setAsksSpeaker(true)}
+            onSpeaker={() => sound.ask(true)}
             onWrite={() => sound.write(true)}
             onRemove={() => takeSound(sound.target!)}
             onClose={sound.closeMenu}
           />
         )}
-        {asksSpeaker && sound.target && 'speaker' in sound.target.item && (
+        {sound.asking && sound.target && 'speaker' in sound.target.item && (
           <SpeakerWindow
             lines={item.data.lines}
             speaker={sound.target.item.speaker}
             onPick={(speaker) => {
               const edited = setSpeaker(item.data, entryOf(item.data, sound.target!), speaker);
               if (edited) make(edited.cinematic);
-              setAsksSpeaker(false);
+              sound.ask(false);
             }}
-            onClose={() => setAsksSpeaker(false)}
+            onClose={() => sound.ask(false)}
           />
         )}
         {picturesOpen && (

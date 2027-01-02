@@ -95,9 +95,9 @@ export interface Voice {
   text: string;
 }
 
-/** Whether the words or the character changed after the voice was made. */
+/** Whether the words or the character changed after the voice was made. Words that are only now written down did not. */
 export const isOutdated = ({ voice, speaker, text }: Line) =>
-  voice !== undefined && (voice.speaker !== speaker || voice.text !== text);
+  voice !== undefined && (voice.speaker !== speaker || (voice.text !== '' && voice.text !== text));
 
 /** A silence on purpose, with a note of what happens meanwhile. */
 export interface Pause extends InShot {

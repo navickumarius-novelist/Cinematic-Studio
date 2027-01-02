@@ -26,7 +26,7 @@ interface PlayerProps {
 
 export function Player({ cinematic, playback, over, landing = false }: PlayerProps) {
   const { chapters, shots, lines, duration, pictures } = cinematic;
-  const { time, playing, toggle, seek } = playback;
+  const { time, playing, toggle, seek, hold, release } = playback;
   const [subtitlesOn, setSubtitlesOn] = useState(true);
   const picture = useRef<HTMLDivElement>(null);
 
@@ -66,7 +66,7 @@ export function Player({ cinematic, playback, over, landing = false }: PlayerPro
           {landing && <div className={css.landing} />}
           {subtitlesOn && line && <p className={css.subtitle}>{line.text}</p>}
           <div className={css.controls}>
-            <SeekBar cinematic={cinematic} time={time} seek={seek} onKeyDown={seekWithKeys} />
+            <SeekBar cinematic={cinematic} time={time} seek={seek} hold={hold} release={release} onKeyDown={seekWithKeys} />
             <div className={css.buttons}>
               <button type="button" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}>
                 <Icon name={playing ? 'pause' : 'play'} />
@@ -110,10 +110,12 @@ interface SeekBarProps {
   cinematic: Cinematic;
   time: number;
   seek: (time: number) => void;
+  hold: () => void;
+  release: () => void;
   onKeyDown: (event: KeyboardEvent) => void;
 }
 
-function SeekBar({ cinematic: { chapters, duration }, time, seek, onKeyDown }: SeekBarProps) {
+function SeekBar({ cinematic: { chapters, duration }, time, seek, hold, release, onKeyDown }: SeekBarProps) {
   return (
     <div
       className={css.seek}
@@ -125,7 +127,7 @@ function SeekBar({ cinematic: { chapters, duration }, time, seek, onKeyDown }: S
       aria-valuenow={Math.round(time)}
       aria-valuetext={formatClock(time)}
       onKeyDown={onKeyDown}
-      {...scrub((x, width) => seek((x / width) * duration))}
+      {...scrub((x, width) => seek((x / width) * duration), { onHold: hold, onRelease: release })}
     >
       {chapters.map((chapter) => {
         const played = clamp((time - chapter.start) / chapter.duration, 0, 1) * 100;

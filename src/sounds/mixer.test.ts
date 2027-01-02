@@ -39,8 +39,9 @@ const cue = (file: string, start: number, duration: number): Cue => ({ key: `${f
 function setUp(cues: Cue[], open = (file: string) => Promise.resolve(buffer(Number(file.split(' ')[1] ?? 100)))) {
   const { context, started } = fakeContext();
   const failed = vi.fn();
+  const cut = vi.fn();
   const opened = vi.fn(open);
-  const mixer = new Mixer(failed, { context: () => context as unknown as AudioContext, open: opened });
+  const mixer = new Mixer({ onFailed: failed, onCut: cut }, { context: () => context as unknown as AudioContext, open: opened });
   mixer.set(cues);
   /** Lets time pass, for the clock of the sound as well. */
   const pass = async (seconds: number) => {
@@ -50,7 +51,7 @@ function setUp(cues: Cue[], open = (file: string) => Promise.resolve(buffer(Numb
     }
   };
   const settle = () => vi.advanceTimersByTimeAsync(0);
-  return { mixer, context, started, failed, opened, pass, settle };
+  return { mixer, context, started, failed, cut, opened, pass, settle };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -188,4 +189,14 @@ it('closes sounds that are far away when many are open', async () => {
     await settle();
   }
   expect(opened.mock.calls.map(([file]) => file)).toEqual(['file0', 'file100', 'file200', 'file0']);
+});
+
+it('stops when the device takes the sound away, so that the picture does not hang', async () => {
+  const { mixer, context, cut, pass } = setUp([cue('music', 0, 60)]);
+  mixer.start(0);
+  await pass(1);
+  context.state = 'interrupted';
+  await pass(1);
+  expect(cut).toHaveBeenCalledOnce();
+  expect(mixer.position()).toBeUndefined();
 });

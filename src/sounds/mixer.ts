@@ -17,8 +17,16 @@ const MOMENT = 0.02;
 
 /** How often to see what comes next, in milliseconds. */
 const LOOK_EVERY = 500;
-/** What is open and not needed soon is closed beyond this, in bytes. An open sound takes ten times its file. */
+/** What is open and not needed soon is closed beyond this, in bytes. An open sound takes ten to twenty times its file. */
 const KEEP_OPEN = 200_000_000;
+
+/** What the mixer tells. */
+export interface Told {
+  /** A file could not be opened, so it stays silent. */
+  onFailed?: (file: string) => void;
+  /** The device took the sound away in the middle, as a phone does for a call. */
+  onCut?: () => void;
+}
 
 /** What the mixer needs from around it. */
 export interface Ways {
@@ -80,8 +88,7 @@ export class Mixer {
   private readonly failed = new Set<string>();
 
   constructor(
-    /** A file could not be opened, so it stays silent. */
-    private readonly onFailed: (file: string) => void = () => undefined,
+    private readonly told: Told = {},
     private readonly ways: Ways = { context: deviceSound, open: openFile },
   ) {}
 
@@ -150,6 +157,12 @@ export class Mixer {
     const { running } = this;
     if (!running) return;
     const { context, at, since } = running;
+    // Its clock stands still now, and the picture would with it.
+    if (context.state !== 'running') {
+      this.stop();
+      this.told.onCut?.();
+      return;
+    }
     const time = at + Math.max(0, context.currentTime - since);
     this.load(time);
     for (const cue of this.cues) {
@@ -205,7 +218,7 @@ export class Mixer {
           // What was only opened ahead is nobody's trouble yet, and is tried again when it plays.
           if (this.waiting === undefined && !this.running) return;
           this.failed.add(file);
-          this.onFailed(file);
+          this.told.onFailed?.(file);
         })
         .finally(() => this.opening.delete(file));
       this.opening.set(file, opening);

@@ -32,8 +32,13 @@ export function usePlayback(duration: number, cues = NO_CUES): Playback {
   const held = useRef(false);
   const part = useRef<{ from: number; until: number }>(undefined);
   const [silent, setSilent] = useState<readonly string[]>([]);
+  const [cut, setCut] = useState(0);
   const [mixer] = useState(
-    () => new Mixer((file) => setSilent((files) => (files.includes(file) ? files : [...files, file]))),
+    () =>
+      new Mixer({
+        onFailed: (file) => setSilent((files) => (files.includes(file) ? files : [...files, file])),
+        onCut: () => setCut((times) => times + 1),
+      }),
   );
   const { time, playing } = clock;
 
@@ -62,6 +67,9 @@ export function usePlayback(duration: number, cues = NO_CUES): Playback {
     const timer = setTimeout(() => mixer.prepare(time), RESTS);
     return () => clearTimeout(timer);
   }, [mixer, cues, playing, time]);
+  useEffect(() => {
+    if (cut > 0 && now.current.playing) move({ ...now.current, playing: false });
+  }, [cut, move]);
   useEffect(() => () => mixer.stop(), [mixer]);
 
   useEffect(() => {
@@ -100,7 +108,7 @@ export function usePlayback(duration: number, cues = NO_CUES): Playback {
       },
       playPart(from: number, until: number) {
         move({ time: from, playing: from < duration });
-        part.current = { from, until };
+        part.current = { from, until: Math.min(until, duration) };
       },
       heardOf: () => setSilent([]),
     }),

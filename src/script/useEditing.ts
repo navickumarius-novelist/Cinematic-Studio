@@ -13,12 +13,21 @@ interface State {
   open?: number;
 }
 
-const rowAt = (cinematic: Cinematic, at: number) => {
-  const entry = listEntries(toScript(cinematic))[at];
+const rowsOf = (cinematic: Cinematic) => listEntries(toScript(cinematic)).map((entry) => {
   // Neither the time, nor the names of shots, nor another picture or recording say that it is another row.
   const aside = { start: 0, duration: 0, key: undefined, shot: undefined, offset: undefined, picture: undefined, voice: undefined, sound: undefined };
-  return entry && JSON.stringify([entry.kind, { ...entry.item, ...aside }]);
-};
+  return JSON.stringify([entry.kind, { ...entry.item, ...aside }]);
+});
+
+/** Where the row stands now. It moves when something above it arrives or goes. Undefined when that cannot be told. */
+export function findRow(before: Cinematic, at: number, after: Cinematic): number | undefined {
+  const [was, now] = [rowsOf(before), rowsOf(after)];
+  const row = was[at];
+  if (row === undefined || now[at] === row) return now[at] === row ? at : undefined;
+  const same = (rows: string[]) => [...rows.keys()].filter((index) => rows[index] === row);
+  const [old, found] = [same(was), same(now)];
+  return old.length === found.length ? found[old.indexOf(at)] : undefined;
+}
 
 export type Editing = ReturnType<typeof useEditing>;
 
@@ -36,8 +45,7 @@ export function useEditing<Mark>(
   // Changed on another device, another row may stand at that place.
   const unchanged = useMemo(() => data === seen || sameContent(data, seen), [data, seen]);
   if (!unchanged) {
-    const same = open !== undefined && rowAt(data, open) === rowAt(seen, open);
-    setState({ seen: data, open: same ? open : undefined });
+    setState({ seen: data, open: open === undefined ? undefined : findRow(seen, open, data) });
   }
 
   return {

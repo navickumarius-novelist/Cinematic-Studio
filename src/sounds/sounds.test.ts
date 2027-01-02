@@ -14,6 +14,7 @@ import {
   entryOf,
   follow,
   goalAt,
+  goalOf,
   removeSound,
   targetAt,
   targetOfEntry,
@@ -68,6 +69,19 @@ describe('a voice', () => {
     expect(isOutdated(setSpeaker(spoken, entry, 'Ona')!.cinematic.lines[0]!)).toBe(true);
     // A new one is of what the line says now.
     expect(isOutdated(on(changed, 'line', 0, arrived(4)).lines[0]!)).toBe(false);
+  });
+
+  it('is out of date when the line was changed while it was on its way', () => {
+    const before = withLine('Hello');
+    const goal = goalOf(targetAt(before, 'line', 0)!);
+    const changed = setText(before, entryOf(before, { kind: 'line', at: 0 }), 'Goodbye')!.cinematic;
+    expect(isOutdated(bringInSound(changed, arrived(3), goal)!.lines[0]!)).toBe(true);
+  });
+
+  it('is not out of date when its words are only written down after it', () => {
+    const spoken = on(addLineAt(story(), 1)!.cinematic, 'line', 0, arrived(3));
+    const written = setText(spoken, entryOf(spoken, { kind: 'line', at: 0 }), 'Hello')!.cinematic;
+    expect(isOutdated(written.lines[0]!)).toBe(false);
   });
 
   it('can be taken away, and the line stays', () => {
@@ -174,6 +188,15 @@ describe('music that goes on', () => {
     expect(rest.music).toMatchObject([{ name: 'Storm theme', sound: on.music[0]!.sound }]);
   });
 
+  it('gives its time back to the one before it, up to the end of its chapter or its file', () => {
+    for (const [length, heard] of [[60, 20], [15, 15]] as const) {
+      const first = at(story(), 'music', 0, arrived(length, 'a.mp3'));
+      const second = at(first, 'music', 10, arrived(60, 'b.mp3'));
+      expect(second.music[0]?.duration).toBe(10);
+      expect(spans(removeSound(second, targetAt(second, 'music', 1)!).music)).toEqual([[0, heard]]);
+    }
+  });
+
   it('is removed whole on the timeline', () => {
     const on = goingOn(60);
     expect(removeSound(on, targetAt(on, 'music', 0)!).music).toEqual([]);
@@ -194,6 +217,23 @@ describe('finding the same one again', () => {
     const entry = entryOf(cinematic, last);
     expect(follow(last, setText(cinematic, entry, 'Yes!')!.cinematic)?.at).toBe(2);
     expect(follow(last, withLine('Perhaps', 0, cinematic))?.at).toBe(3);
+  });
+
+  it('tells lines without words apart by where they stand', () => {
+    const empty = (time: number, cinematic = story()) => addLineAt(cinematic, time)!.cinematic;
+    // Another one is added before it.
+    const one = empty(2);
+    const wanted = targetAt(one, 'line', 0)!;
+    expect(follow(wanted, empty(0, one))?.at).toBe(1);
+    // Its shot moves behind the other one.
+    const two = empty(21, one);
+    const first = targetAt(two, 'line', 0)!;
+    const [shotOne, shotTwo] = two.shots;
+    const moved = moveShot(two, shotOne!.key!, { chapter: 1, at: 1 })!.cinematic;
+    expect(moved.shots[0]?.key).toBe(shotTwo!.key);
+    expect(follow(first, moved)?.at).toBe(1);
+    // The other one goes.
+    expect(follow(first, remove(two, entryOf(two, { kind: 'line', at: 1 }))!.cinematic)?.at).toBe(0);
   });
 
   it('finds nothing once it is gone, although the next one stands in its place', () => {

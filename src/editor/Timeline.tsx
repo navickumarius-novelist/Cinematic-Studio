@@ -1,4 +1,4 @@
-import { type ComponentProps, type MouseEvent, type PointerEvent, memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, type KeyboardEvent, type MouseEvent, type PointerEvent, memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { type Cinematic, type Sound, type SoundClip, type Span, isOutdated, soundPieces } from '../data/cinematic';
 import { followPlayhead } from '../lib/follow';
@@ -196,8 +196,8 @@ export function Timeline(props: TimelineProps) {
     return { x, y, time: clamp(timeAt(x), 0, cinematic.duration) };
   };
   const press = (event: PointerEvent<HTMLElement>) => {
-    if (isField(event.target) || pressTrack(event)) return;
     const onShot = hand.onPointerDown(event);
+    if (isField(event.target) || pressTrack(event)) return;
     if (editable && (onShot || (event.target as Element).closest(`[${CHAPTER}]`))) return;
     scrubbing.onPointerDown(event);
   };
@@ -287,7 +287,7 @@ export function Timeline(props: TimelineProps) {
   );
 }
 
-const isField = (target: EventTarget) => target instanceof HTMLInputElement;
+const isField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 const hasFile = (cinematic: Cinematic, { kind, at }: ClickedSound) => {
   const clip = clipsOf(cinematic, kind)[at];
   return clip !== undefined && soundOf(cinematic, clip) !== undefined;
@@ -303,26 +303,33 @@ interface WordsFieldProps {
 
 /** Writes over a sound: what is said in a line, or the name of anything else. */
 function WordsField({ target: { kind, item }, left, width, onWords, onDone }: WordsFieldProps) {
-  const isLine = 'speaker' in item;
+  const common = {
+    className: `${css.field} ${css[`field-${kind}`]}`,
+    style: { left, width },
+    autoComplete: 'off',
+    autoFocus: true,
+    onChange: ({ target: { value } }: { target: { value: string } }) => onWords(value),
+    onKeyDown(event: KeyboardEvent) {
+      // As in the script, Shift begins a new row.
+      if (event.key === 'Escape' || (event.key === 'Enter' && !event.shiftKey)) {
+        event.preventDefault();
+        onDone();
+      }
+    },
+    onBlur: onDone,
+  };
+  if (!('speaker' in item)) {
+    // A name is given anew, and in a sentence something is corrected.
+    return <input {...common} aria-label="Name" placeholder="Name" value={item.name} onFocus={(event) => event.target.select()} />;
+  }
   return (
-    <input
-      className={`${css.field} ${css[`field-${kind}`]}`}
-      style={{ left, width }}
-      aria-label={isLine ? 'Subtitle' : 'Name'}
-      placeholder={isLine ? hints.line : 'Name'}
-      value={isLine ? item.text : item.name}
-      autoComplete="off"
-      autoFocus
-      onFocus={({ target: field }) => {
-        // A name is given anew, and in a sentence something is corrected.
-        if (isLine) field.setSelectionRange(field.value.length, field.value.length);
-        else field.select();
-      }}
-      onChange={({ target: field }) => onWords(field.value)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === 'Escape') onDone();
-      }}
-      onBlur={onDone}
+    <textarea
+      {...common}
+      aria-label="Subtitle"
+      placeholder={hints.line}
+      rows={1}
+      value={item.text}
+      onFocus={({ target: field }) => field.setSelectionRange(field.value.length, field.value.length)}
     />
   );
 }
