@@ -234,7 +234,7 @@ export class UploadDesk {
       const { old } = clash;
       // Replacing a picture with itself would change nothing. It can have become another one meanwhile.
       const same = clash.same && this.dataOf(id)?.pictures?.find((one) => one.id === old.id)?.file === old.file;
-      if (choice === 'replace' && !same) {
+      if (choice === 'replace' && (!same || replaced.has(old.id))) {
         // Two files cannot both take the place of one picture, so the second is kept beside it.
         if (replaced.has(old.id)) this.add(id, file, { again: true }, this.nameFor(id, file.name));
         else this.add(id, file, { replaces: old.id });
@@ -246,6 +246,8 @@ export class UploadDesk {
         this.change(id, ({ round }) => ({
           round: { ...round, ids: [...round.ids, key], saved: [...round.saved, old.name] },
         }));
+        // Another one that should replace it too would take it away again.
+        replaced.add(old.id);
       }
     }
   }

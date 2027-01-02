@@ -406,6 +406,25 @@ it('gives two different files of one name two names', async () => {
   expect(names()?.sort()).toEqual(['boat (2).jpg', 'boat (3).jpg', 'boat.jpg']);
 });
 
+it.each([0, 1])('keeps the same picture when another file replaces it at once, the same one being number %i', async (at) => {
+  await desk.upload('a', [file('boat.jpg')]);
+  await waiting(1);
+  sent[0]!.done();
+  await settled(0);
+  const files = [file('boat.jpg', 'newer')];
+  files.splice(at, 0, file('boat.jpg'));
+  const before = data.pictures![0]!.file;
+  await desk.upload('a', files);
+  desk.answer('a', desk.of('a').clashes.map(({ id, name }) => ({ id, name, choice: 'replace' })));
+  await waiting(2);
+  sent[1]!.done();
+  await settled(0);
+  expect(names()?.sort()).toEqual(['boat (2).jpg', 'boat.jpg']);
+  expect(data.pictures?.map((one) => one.file)).toContain(before);
+  expect(desk.of('a').round).toMatchObject({ skipped: 0, refused: 0 });
+  expect(desk.of('a').round.saved).toHaveLength(2);
+});
+
 it('replaces with the same file when the picture became another one meanwhile', async () => {
   const { id, name, old } = await clashing('boat.jpg');
   data = { ...data, pictures: data.pictures?.map((one) => (one.id === old.id ? { ...one, file: 'other' } : one)) };
