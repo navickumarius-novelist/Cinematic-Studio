@@ -10,7 +10,7 @@ import { type LongKind, isLong, listEntries, toScript } from '../script/script';
 export type FileKind = LongKind | 'effect';
 export type SoundKind = 'line' | FileKind;
 
-const LISTS = { line: 'lines', music: 'music', ambience: 'ambience', effect: 'effects' } as const;
+export const LISTS = { line: 'lines', music: 'music', ambience: 'ambience', effect: 'effects' } as const;
 export const clipsOf = (cinematic: Cinematic, kind: SoundKind): readonly (Line | SoundClip)[] => cinematic[LISTS[kind]];
 
 /** The `id` of the sound that a clip plays. */
@@ -19,6 +19,9 @@ export const soundOf = ({ sounds }: Pick<Cinematic, 'sounds'>, clip: Line | Soun
   const id = soundIdOf(clip);
   return id === undefined ? undefined : sounds?.find((one) => one.id === id);
 };
+
+/** How far into its file a clip begins. */
+export const fromOf = (clip: Line | SoundClip) => ('speaker' in clip ? clip.voice?.from : clip.from) ?? 0;
 
 /**
  * One line, effect, or piece of music or ambience: its place in its list, and what it was there. It
@@ -146,7 +149,7 @@ const hasRoom = (cinematic: Cinematic, kind: FileKind, time: number) =>
 /** "Harbour theme.mp3" → "Harbour theme" */
 export const nameOfFile = (name: string) => name.replace(/\.[^.]+$/, '') || name;
 
-const byStart = (a: { start: number }, b: { start: number }) => a.start - b.start;
+export const byStart = (a: { start: number }, b: { start: number }) => a.start - b.start;
 
 /** Puts in an arrived sound. Undefined when there is no place for it any more. */
 export function bringInSound(original: Cinematic, arrived: Sound, goal: SoundGoal): Cinematic | undefined {
@@ -176,15 +179,19 @@ function putOn(
   const { kind, at } = target;
   if (kind === 'line') return setVoice(cinematic, entryOf(cinematic, target), sound, length, said)?.cinematic;
   if (kind === 'effect') {
-    const effects = cinematic.effects.map((clip, index) => 
-      index === at ? { ...clip, name: renamed(cinematic, clip, arrived), sound, duration: length } : clip,
-    );
+    const effects = cinematic.effects.map((clip, index) => {
+      if (index !== at) return clip;
+      const replaced = { ...clip, name: renamed(cinematic, clip, arrived), sound, duration: length };
+      delete replaced.from;
+      return replaced;
+    });
     return complete({ ...cinematic, effects });
   }
   const track = cinematic[kind].map((clip) => ({ ...clip }));
   const clip = track[at]!;
   clip.name = renamed(cinematic, clip, arrived);
   clip.sound = sound;
+  delete clip.from;
   const next = track[at + 1];
   if (!next?.continues) {
     // As in the script, it plays to the end of its chapter, or until the next one begins.
@@ -229,6 +236,8 @@ export function removeSound(cinematic: Cinematic, { kind, at }: Target): Cinemat
   if (kind === 'effect') {
     return complete({ ...cinematic, effects: cinematic.effects.filter((_, index) => index !== at) });
   }
+  const gone = cinematic[kind][at]!;
+  const earlier = soundPieces(cinematic[kind]).findLast((piece) => piece.at < at);
   const after = cinematic[kind].findIndex(({ continues }, index) => index > at && !continues);
   let left = cinematic;
   // As in the script, the one before it gets back the time that this one took.
@@ -238,8 +247,9 @@ export function removeSound(cinematic: Cinematic, { kind, at }: Target): Cinemat
   const before = soundPieces(left[kind]).findLast((piece) => piece.at < at);
   const sound = before && soundOf(left, before);
   if (!sound) return left;
-  // But no longer than its file is.
-  const end = before.start + Math.max(0.1, round(sound.duration));
+  // But no longer than its file is. Of a sound that was split, what was cut off and removed stays away.
+  const wasSplit = earlier?.sound === gone.sound && Math.abs(fromOf(before) + earlier!.duration - fromOf(gone)) < SLACK;
+  const end = before.start + (wasSplit ? earlier!.duration : Math.max(0.1, round(sound.duration - fromOf(before))));
   const track = left[kind].map((clip, index) =>
     index === at - 1 && clip.start < end ? { ...clip, duration: Math.min(clip.duration, round(end - clip.start)) } : clip,
   );
@@ -253,6 +263,8 @@ export interface Cue {
   file: string;
   start: number;
   duration: number;
+  /** How far into the file it begins. */
+  from: number;
 }
 
 /** All that is heard, and when. Nothing is heard after the cinematic has ended, or its own file. */
@@ -263,11 +275,13 @@ export function cuesOf(cinematic: Cinematic): Cue[] {
   for (const clip of [...lines, ...soundPieces(music), ...soundPieces(ambience), ...effects]) {
     const sound = soundOf(cinematic, clip);
     if (!sound || clip.start >= duration) continue;
-    const length = Math.min(clip.duration, sound.duration, duration - clip.start);
-    const name = `${sound.file} ${clip.start} ${round(length)}`;
+    const from = fromOf(clip);
+    const length = Math.min(clip.duration, sound.duration - from, duration - clip.start);
+    if (length <= 0) continue;
+    const name = `${sound.file} ${clip.start} ${round(length)} ${from}`;
     const nth = counted.get(name) ?? 0;
     counted.set(name, nth + 1);
-    cues.push({ key: `${name} ${nth}`, file: sound.file, start: clip.start, duration: length });
+    cues.push({ key: `${name} ${nth}`, file: sound.file, start: clip.start, duration: length, from });
   }
   return cues;
 }

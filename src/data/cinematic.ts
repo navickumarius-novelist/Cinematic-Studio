@@ -93,6 +93,8 @@ export interface Voice {
   sound: string;
   speaker: string;
   text: string;
+  /** How far into its file it begins, in seconds. Missing when that is the very start. */
+  from?: number;
 }
 
 /** Whether the words or the character changed after the voice was made. Words that are only now written down did not. */
@@ -108,6 +110,8 @@ export interface SoundClip extends Span {
   name: string;
   /** The `id` of its sound. Missing while it is only written in the script. */
   sound?: string;
+  /** How far into its file it begins, in seconds. Missing when that is the very start, and never set on what goes on. */
+  from?: number;
 }
 
 /** Music or ambience. Each of the two has one track and plays on behind the pictures. */
@@ -151,10 +155,12 @@ export function nameSounds(track: readonly LongSound[]): LongSound[] {
   const named: LongSound[] = [];
   for (const clip of track) {
     const before = named.at(-1);
-    if (!clip.continues || (before?.name === clip.name && before.sound === clip.sound)) named.push(clip);
+    const sameAsBefore = before?.name === clip.name && before.sound === clip.sound && clip.from === undefined;
+    if (!clip.continues || sameAsBefore) named.push(clip);
     else if (before) {
       const same = { ...clip, name: before.name, sound: before.sound };
       if (!before.sound) delete same.sound;
+      delete same.from;
       named.push(same);
     }
     else {
@@ -169,10 +175,10 @@ export function nameSounds(track: readonly LongSound[]): LongSound[] {
 /** Music or ambience as it sounds: what goes on is one piece with what was before it. `at` is where it begins in the track. */
 export function soundPieces(track: readonly LongSound[]): (SoundClip & { at: number })[] {
   const pieces: (SoundClip & { at: number })[] = [];
-  for (const [at, { name, start, duration, sound, continues }] of track.entries()) {
+  for (const [at, { name, start, duration, sound, from, continues }] of track.entries()) {
     const last = pieces.at(-1);
     if (continues && last) last.duration = start + duration - last.start;
-    else pieces.push({ name, start, duration, ...(sound && { sound }), at });
+    else pieces.push({ name, start, duration, ...(sound && { sound }), ...(from && { from }), at });
   }
   return pieces;
 }

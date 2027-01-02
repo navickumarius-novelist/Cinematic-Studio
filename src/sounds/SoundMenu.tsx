@@ -1,7 +1,8 @@
 import { type Cinematic, type Line, isOutdated } from '../data/cinematic';
 import { formatTimecode, secondsOf } from '../lib/time';
 import { ContextMenu, type MenuItem } from '../parts/ContextMenu';
-import { type SoundKind, type Target, lengthOf, soundOf } from './sounds';
+import { type Arranged, splitSound, wholeSound } from './arrange';
+import { type SoundKind, type Target, fromOf, lengthOf, soundOf } from './sounds';
 import type { SoundMenuAt } from './useChosenSound';
 
 interface SoundMenuProps {
@@ -13,6 +14,9 @@ interface SoundMenuProps {
   onSpeaker: () => void;
   onWrite: () => void;
   onRemove: () => void;
+  onDuplicate: () => void;
+  /** The sound was split, or is whole again. */
+  onArranged: (arranged: Arranged) => void;
   onClose: () => void;
 }
 
@@ -51,7 +55,7 @@ export function SoundMenu({ cinematic, target, at, onClose, ...on }: SoundMenuPr
   const line = kind === 'line' ? (item as Line) : undefined;
   const facts: string[] = [];
   if (sound) {
-    const used = Math.min(lengthOf(cinematic, target), sound.duration);
+    const used = Math.min(lengthOf(cinematic, target), sound.duration - fromOf(item));
     facts.push(`${sound.name} · ${secondsOf(used)} of ${secondsOf(sound.duration)} s`);
   } else facts.push(line ? 'No voice yet' : 'No sound yet');
   if (line && isOutdated(line)) facts.push('The voice is out of date: the line was changed after it');
@@ -65,10 +69,17 @@ export function SoundMenu({ cinematic, target, at, onClose, ...on }: SoundMenuPr
         { name: 'Edit subtitle', onPick: on.onWrite },
       ]
     : [{ name: 'Rename', onPick: on.onWrite }];
+  const arranged = (name: string, result: Arranged | undefined): MenuItem[] =>
+    result ? [{ name, onPick: () => on.onArranged(result) }] : [];
+  const places: MenuItem[] = [
+    ...arranged('Split here', splitSound(cinematic, target, at.time)),
+    ...(line ? [] : [{ name: 'Duplicate', onPick: on.onDuplicate }]),
+    ...arranged('Use the whole sound', wholeSound(cinematic, target)),
+  ];
   const groups = sound
-    ? [play, words, [upload, remove]]
+    ? [play, places, words, [upload, remove]]
     : // The one thing that is missing comes first. A line without a voice has none to remove.
-      [[upload], words, line ? [] : [remove]];
+      [[upload], places, words, line ? [] : [remove]];
 
   return (
     <ContextMenu

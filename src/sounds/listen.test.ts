@@ -12,6 +12,8 @@ it('draws the real shape of a sound, next to its own loudest part', () => {
   expect(barsOf({ peaks, duration: 3 }, 3, 3)).toEqual([0, 18 / 35, 1]);
   // The clip is longer than the sound.
   expect(barsOf({ peaks, duration: 3 }, 6, 6).slice(3)).toEqual([0, 0, 0]);
+  // Only the end of it is heard.
+  expect(barsOf({ peaks, duration: 3 }, 2, 2, 1)).toEqual([18 / 35, 1]);
   // Zoomed in further than it was measured.
   expect(barsOf({ peaks: '0z', duration: 2 }, 2, 4)).toEqual([0, 0, 1, 1]);
 });

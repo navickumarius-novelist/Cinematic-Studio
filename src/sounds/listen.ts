@@ -45,14 +45,17 @@ export async function listen(file: Blob): Promise<Heard> {
 
 /**
  * The loudest level, from 0 to 1, of each bar when a sound is drawn `bars` bars wide, `seconds` of it
- * in all. Nothing is left where the clip is longer than its sound.
+ * in all, beginning `from` seconds into it. Nothing is left where the clip is longer than its sound.
  */
-export function barsOf({ peaks, duration }: Heard, seconds: number, bars: number): number[] {
-  const perBar = (peaks.length / duration) * (seconds / bars);
+export function barsOf({ peaks, duration }: Heard, seconds: number, bars: number, from = 0): number[] {
+  const perSecond = peaks.length / duration;
+  const first = from * perSecond;
+  const perBar = perSecond * (seconds / bars);
   return Array.from({ length: bars }, (_, bar) => {
-    const from = Math.floor(bar * perBar);
+    // Times are not exact, and a part that only just begins is not drawn twice.
+    const start = Math.floor(first + bar * perBar + 1e-6);
     let most = 0;
-    for (let at = from; at < Math.max(from + 1, Math.floor((bar + 1) * perBar)); at++) {
+    for (let at = start; at < Math.max(start + 1, Math.floor(first + (bar + 1) * perBar + 1e-6)); at++) {
       most = Math.max(most, parseInt(peaks[at] ?? '0', 36));
     }
     return most / LEVELS;

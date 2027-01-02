@@ -19,6 +19,7 @@ import { addLineAt, setSpeaker, setText } from '../script/edit';
 import { listEntries, toScript } from '../script/script';
 import { useEditing } from '../script/useEditing';
 import { FreeMenu, SoundMenu } from '../sounds/SoundMenu';
+import { type Arranged, type Drag, dragSound, duplicateSound, nudgeSound } from '../sounds/arrange';
 import {
   type SoundKind,
   type Target,
@@ -32,6 +33,7 @@ import {
   targetOfEntry,
 } from '../sounds/sounds';
 import { type SoundMenuAt, useChosenSound } from '../sounds/useChosenSound';
+import { useNudgeKeys } from '../sounds/useNudgeKeys';
 import { Sidebar } from '../parts/Sidebar';
 import { type Item, sameContent } from '../saving/studio';
 import { useHistory } from '../saving/useHistory';
@@ -86,10 +88,17 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   /** The menu of a free place on the timeline. */
   const [free, setFree] = useState<{ kind: SoundKind; at: SoundMenuAt }>();
 
+  /** What is being done to the chosen sound with the mouse, and not saved yet. */
+  const [dragged, setDragged] = useState<Drag>();
+  const arranged = useMemo(
+    () => (dragged && sound.target ? dragSound(item.data, sound.target, dragged) : undefined),
+    [item.data, sound.target, dragged],
+  );
+
   const cinematic = useMemo(() => {
     const changed = stretched && setLength(item.data, stretched.shot, stretched.length);
-    return changed?.cinematic ?? item.data;
-  }, [item.data, stretched]);
+    return (changed ?? arranged)?.cinematic ?? item.data;
+  }, [item.data, stretched, arranged]);
   const cues = useMemo(() => cuesOf(cinematic), [cinematic]);
   const playback = usePlayback(cinematic.duration, cues);
   const { time, seek, pause, toggle } = playback;
@@ -224,13 +233,17 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const uploads = useUploads(item.id, item.data, make);
 
   /** Everything about a sound is on the timeline, so the panel of a shot or chapter closes. */
-  const chooseSound = (target: Target | undefined, more?: { writing?: boolean; menu?: SoundMenuAt }, now = item.data) => {
-    if (!target) return;
+  const holdSound = (target: Target | undefined, more?: { writing?: boolean; menu?: SoundMenuAt }, now = item.data) => {
     pause();
     setAdded(undefined);
     leaveRow();
     openPanel(undefined);
     sound.choose(target, more, now);
+  };
+  /** The playhead goes along, so that the sound is the one that is heard next. */
+  const chooseSound = (target: Target | undefined, more?: { writing?: boolean; menu?: SoundMenuAt }, now = item.data) => {
+    if (!target) return;
+    holdSound(target, more, now);
     const { start } = target.item;
     if (time < start || time >= start + lengthOf(now, target)) seek(start, now.duration);
   };
@@ -265,8 +278,31 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     const name = 'name' in target.item && target.item.name ? `“${target.item.name}”` : 'The sound';
     tell(target.kind === 'line' ? 'Voice removed. The line stays in the script.' : `${name} removed.`, next);
   };
+  const dropSound = (drag: Drag) => {
+    setDragged(undefined);
+    keepArranged(sound.target && dragSound(item.data, sound.target, drag));
+  };
+  /** Saves where a sound is by now. It stays chosen, and the playhead stays where it was. */
+  const keepArranged = (next: Arranged | undefined, written?: string) => {
+    if (!next || !make(next.cinematic, written)) return;
+    setMessage(undefined);
+    sound.choose(next.target, {}, next.cinematic);
+  };
+  useNudgeKeys(
+    editable && sound.target && !sound.writing && !sound.menu && !free && !dragged && !picturesOpen
+      ? {
+          onNudge: (direction) => {
+            pause();
+            leaveRow();
+            keepArranged(nudgeSound(item.data, sound.target!, direction), 'nudge');
+          },
+          // A key held down is one step of Undo.
+          onDone: history.stopWriting,
+        }
+      : undefined,
+  );
   const silent = item.data.sounds?.filter(({ file }) => playback.silent.includes(file)) ?? [];
-  const dragged = useFileDrop(
+  const filesOver = useFileDrop(
     editable
       ? (files, landing) => {
           const on = landing === 'here' ? shot : shots.find(({ key }) => key === landing?.shot);
@@ -281,17 +317,17 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
         }
       : undefined,
   );
-  const landing = dragged?.several || picturesOpen ? undefined : dragged?.landing;
+  const landing = filesOver?.several || picturesOpen ? undefined : filesOver?.landing;
   // Not when the shot was given another picture meanwhile, which then stays.
   const arriving = uploads.uploads.find(
     (one) => one.shot !== undefined && one.shot === shot?.key && one.was === shot.picture,
   );
   const overPicture = () => {
     if (!editable || playback.playing) return undefined;
-    if (dragged) {
+    if (filesOver) {
       const on = landing === 'here' ? shot : shots.find(({ key }) => key === landing?.shot);
       const through = shot !== undefined && !isEmpty(cinematic.pictures, shot);
-      return <DropHere shot={on?.id} several={dragged.several} through={through} />;
+      return <DropHere shot={on?.id} several={filesOver.several} through={through} />;
     }
     if (!shot) return undefined;
     if (arriving) {
@@ -440,7 +476,11 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           onMove={(key, place) => act(moveShot(item.data, key, place), panel && 'shot')}
           onStretch={(key, length) => setStretched(length === undefined ? undefined : { shot: key, length })}
           onLength={(key, length) => act(setLength(item.data, key, length), panel && 'shot')}
-          sound={sound.target}
+          sound={arranged?.target ?? sound.target}
+          dragged={sound.target && dragged}
+          onSoundHold={({ kind, at }) => holdSound(targetAt(item.data, kind, at))}
+          onSoundDrag={setDragged}
+          onSoundDrop={dropSound}
           writing={sound.writing}
           onSound={(clicked, menu) => clickSound(clicked, { menu })}
           onWrite={(clicked) => clickSound(clicked, { writing: true })}
@@ -471,6 +511,12 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
             onSpeaker={() => sound.ask(true)}
             onWrite={() => sound.write(true)}
             onRemove={() => takeSound(sound.target!)}
+            onDuplicate={() => {
+              const next = duplicateSound(item.data, sound.target!);
+              if (next) keepArranged(next);
+              else tell('There is no room for another one after this. Trim or move what comes next.', item.data, false);
+            }}
+            onArranged={keepArranged}
             onClose={sound.closeMenu}
           />
         )}
@@ -494,7 +540,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
             editable={editable}
             shot={shot}
             uploads={uploads}
-            dropping={dragged !== undefined}
+            dropping={filesOver !== undefined}
             onChange={make}
             onWritten={history.stopWriting}
             onShot={visit}

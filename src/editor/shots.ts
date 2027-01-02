@@ -78,6 +78,10 @@ function inOrder(cinematic: Cinematic, scenes: readonly Scene[]): Cinematic {
   return withoutUnused(result);
 }
 
+/** The same shots, with what belongs to them in order and the whole as long as it has to be by now. */
+export const settled = (cinematic: Cinematic): Cinematic =>
+  cinematic.shots.length > 0 ? inOrder(cinematic, scenesOf(cinematic)) : cinematic;
+
 interface Found {
   cinematic: Cinematic;
   scenes: Scene[];
