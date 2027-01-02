@@ -14,7 +14,6 @@ import type { ListView } from '../parts/list/List';
 import details from './Details.module.css';
 import { PictureList } from './PictureList';
 import css from './PicturesWindow.module.css';
-import { ClashWindow } from './ClashWindow';
 import { Prompt } from './Prompt';
 import { Refused } from './Refused';
 import { chooseFiles } from './chooseFiles';
@@ -184,7 +183,6 @@ export function PicturesWindow(props: PicturesWindowProps) {
           )}
         </div>
       </LargeWindow>
-      <ClashWindow cinematic={cinematic} uploads={uploads} />
       {asked[0] && (
         <Window
           title={asked.length > 1 ? `Remove ${asked.length} pictures?` : `Remove ${asked[0].name}?`}

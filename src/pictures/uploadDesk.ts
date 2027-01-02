@@ -2,7 +2,7 @@ import { keyed } from '../data/belonging';
 import { MAX_NAME } from '../data/check';
 import type { Cinematic, Picture } from '../data/cinematic';
 import type { Studio } from '../saving/studio';
-import { named } from './names';
+import { freeName, named } from './names';
 import { type Goal, bringIn } from './pictures';
 import { Refused, inTurn, isSame, measure, read, refusalOf, refusals, send } from './upload';
 
@@ -138,36 +138,56 @@ export class UploadDesk {
    * is for no shot and its name is in Pictures already, it waits for an answer.
    */
   async upload(id: string, files: readonly File[], goal: Goal = {}) {
+    const clashes: Clash[] = [];
     for (const file of files) {
       const why = await refusalOf(file);
       if (why) {
         this.refuse(id, file.name, why);
         continue;
       }
-      // Chosen twice at once, or again before the first has landed or after it failed.
-      const first = goal.shot === undefined && goal.replaces === undefined && (await this.sameOnItsWay(id, file));
-      if (first) {
-        if (first.failed) {
-          // This time it was asked for as a picture only, so it does not take the place it was for before.
-          this.update(id, first.id, { shot: undefined, was: undefined, replaces: undefined, prompt: undefined });
-          this.retry(id, first.id);
-        } else this.refuse(id, file.name, refusals.arriving);
+      if (goal.shot !== undefined || goal.replaces !== undefined) {
+        this.add(id, file, goal);
         continue;
       }
-      if (goal.shot === undefined && goal.replaces === undefined) {
-        const clash = await this.clashOf(id, file);
-        if (clash) {
-          this.held.set(clash.id, file);
-          this.change(id, ({ clashes }) => ({ clashes: [...clashes, clash] }));
-          continue;
-        }
+      // It was dropped again while it is asked about.
+      if (await this.isHeld(id, file)) continue;
+      // Chosen twice at once, or again before the first has landed or after it failed.
+      const first = await this.sameOnItsWay(id, file);
+      if (first && !first.failed) {
+        this.refuse(id, file.name, refusals.arriving);
+        continue;
       }
-      this.add(id, file, goal);
+      // This time it was asked for as a picture only, so it does not take the place it was for before.
+      if (first) this.discard(id, first.id);
+      const clash = await this.clashOf(id, file);
+      if (clash) {
+        this.held.set(clash.id, file);
+        clashes.push(clash);
+      } else {
+        const arriving = this.of(id).uploads.map(({ name }) => ({ name }));
+        // Another one of this name has not landed yet, so there is nothing to compare it with.
+        this.add(id, file, goal, named(arriving, file.name).length > 0 ? this.nameFor(id, file.name) : file.name);
+      }
     }
+    // All at once, so that what is chosen for all is for each of them.
+    if (clashes.length > 0) this.change(id, (now) => ({ clashes: [...now.clashes, ...clashes] }));
+  }
+
+  private nameFor(id: string, name: string) {
+    return freeName(name, [...(this.dataOf(id)?.pictures ?? []), ...this.of(id).uploads].map((one) => one.name));
+  }
+
+  private async isHeld(id: string, file: File) {
+    for (const { id: key, name } of this.of(id).clashes) {
+      const other = this.held.get(key);
+      if (other && name === file.name && (await isSame(file, other).catch(() => false))) return true;
+    }
+    return false;
   }
 
   /** What was decided about files whose names were there already. */
   answer(id: string, answers: readonly Answer[]) {
+    const replaced = new Set<string>();
     for (const { id: key, choice, name } of answers) {
       const clash = this.of(id).clashes.find((one) => one.id === key);
       const file = this.held.get(key);
@@ -175,8 +195,15 @@ export class UploadDesk {
       this.held.delete(key);
       URL.revokeObjectURL(clash.preview);
       this.change(id, ({ clashes }) => ({ clashes: clashes.filter((one) => one !== clash) }));
-      // Replacing a picture with itself would change nothing.
-      if (choice === 'replace' && !clash.same) this.add(id, file, { replaces: clash.old.id });
+      const { old } = clash;
+      // Replacing a picture with itself would change nothing. It can have become another one meanwhile.
+      const same = clash.same && this.dataOf(id)?.pictures?.find((one) => one.id === old.id)?.file === old.file;
+      if (choice === 'replace' && !same) {
+        // Two files cannot both take the place of one picture, so the second is kept beside it.
+        if (replaced.has(old.id)) this.add(id, file, { again: true }, this.nameFor(id, file.name));
+        else this.add(id, file, { replaces: old.id });
+        replaced.add(old.id);
+      }
       if (choice === 'rename') this.add(id, file, { again: true }, name);
     }
   }

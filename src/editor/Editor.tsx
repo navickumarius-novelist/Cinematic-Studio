@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { type Cinematic, lastStarted } from '../data/cinematic';
 import { useUndoKey } from '../lib/undoKey';
 import { usePlayback } from '../lib/usePlayback';
+import { ClashWindow } from '../pictures/ClashWindow';
 import { DropHere, EmptyShot, Uploading } from '../pictures/OverPicture';
 import { PicturesWindow } from '../pictures/PicturesWindow';
 import { Refused } from '../pictures/Refused';
@@ -370,6 +371,8 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
             onClose={() => setPicturesOpen(undefined)}
           />
         )}
+        {/* Over Pictures, or alone when that was closed meanwhile. */}
+        <ClashWindow cinematic={item.data} uploads={uploads} />
       </main>
     </div>
   );

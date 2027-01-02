@@ -361,3 +361,54 @@ it('leaves everything as it is when the same picture would replace itself', asyn
   sent[1]!.done();
   await settled(0);
 });
+
+it('asks about all files of one drop at once', async () => {
+  const { id, name } = await clashing();
+  desk.answer('a', [{ id, name, choice: 'skip' }]);
+  await waiting(2);
+  sent[1]!.done();
+  await settled(0);
+  const seen: number[] = [];
+  const stop = desk.subscribe(() => seen.push(desk.of('a').clashes.length));
+  await desk.upload('a', [file('boat.jpg', 'x'), file('sea.jpg', 'y')]);
+  stop();
+  expect(seen).toEqual([2]);
+});
+
+it('asks again when one that should have replaced a picture failed', async () => {
+  const { id, name } = await clashing();
+  desk.answer('a', [{ id, name, choice: 'replace' }]);
+  await waiting(3);
+  sent[1]!.done();
+  sent[2]!.fail(new Error('No connection'));
+  await vi.waitFor(() => expect(desk.of('a').uploads.map(({ failed }) => failed)).toEqual([true]));
+  await desk.upload('a', [file('Boat.jpg', 'newer')]);
+  expect([desk.of('a').uploads.length, desk.of('a').clashes.length]).toEqual([0, 1]);
+  // Dropped once more while it is asked about.
+  await desk.upload('a', [file('Boat.jpg', 'newer')]);
+  expect(desk.of('a').clashes).toHaveLength(1);
+});
+
+it('gives two different files of one name two names', async () => {
+  await desk.upload('a', [file('boat.jpg', 'one'), file('boat.jpg', 'two')]);
+  await waiting(2);
+  sent.forEach(({ done }) => done());
+  await settled(0);
+  expect(names()?.sort()).toEqual(['boat (2).jpg', 'boat.jpg']);
+  await desk.upload('a', [file('boat.jpg', 'three'), file('boat.jpg', 'four')]);
+  desk.answer('a', desk.of('a').clashes.map(({ id, name }) => ({ id, name, choice: 'replace' })));
+  await waiting(4);
+  sent.forEach(({ done }) => done());
+  await settled(0);
+  expect(names()?.sort()).toEqual(['boat (2).jpg', 'boat (3).jpg', 'boat.jpg']);
+});
+
+it('replaces with the same file when the picture became another one meanwhile', async () => {
+  const { id, name, old } = await clashing('boat.jpg');
+  data = { ...data, pictures: data.pictures?.map((one) => (one.id === old.id ? { ...one, file: 'other' } : one)) };
+  desk.answer('a', [{ id, name, choice: 'replace' }]);
+  expect(desk.of('a').uploads.map((one) => one.name)).toEqual(['Boat.jpg', 'sea.jpg']);
+  await waiting(3);
+  sent.forEach(({ done }) => done());
+  await settled(0);
+});
