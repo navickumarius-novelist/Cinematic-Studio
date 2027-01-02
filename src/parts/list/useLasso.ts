@@ -1,5 +1,6 @@
 import { type PointerEvent as Press, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { POPUPS } from '../useClickOutside';
 import { type Box, type Point, frameOf, scrollStep, touches } from './lasso';
 
 /** Marks a row or a tile with its `id`. */
@@ -24,10 +25,24 @@ export function useLasso(
   });
   const end = useRef<() => void>(undefined);
   useEffect(() => () => end.current?.(), []);
+  /** A filter or a menu was open when the mouse was pressed, so that click only closes it. */
+  const closing = useRef(false);
+  useEffect(() => {
+    // Heard first, while it is still open.
+    const look = () => {
+      closing.current = document.querySelector(POPUPS) !== null;
+    };
+    window.addEventListener('pointerdown', look, true);
+    return () => window.removeEventListener('pointerdown', look, true);
+  }, []);
 
   const press = (event: Press) => {
     const element = scroller.current;
     if (!element || event.button !== 0 || event.pointerType !== 'mouse') return;
+    const target = event.target as Element;
+    const button = target.closest('button');
+    // A button of its own, such as a tick box. A hand that shakes on it still means a click.
+    if (button && (button.getAttribute('role') === 'checkbox' || !button.closest(`[${ROW}]`))) return;
     const screen = element.getBoundingClientRect();
     const right = screen.left + element.clientWidth;
     const bottom = screen.top + element.clientHeight;
@@ -44,7 +59,7 @@ export function useLasso(
     const size = { width: element.scrollWidth, height: element.scrollHeight };
     const adds = event.ctrlKey || event.metaKey || event.shiftKey;
     const before = adds ? chosen : [];
-    const onNothing = !(event.target as Element).closest(`button, [${ROW}]`);
+    const onNothing = !closing.current && !target.closest(`[${ROW}]`);
     let now: Point = first;
     let drawing = false;
     let next = 0;
@@ -61,9 +76,7 @@ export function useLasso(
       latest.current?.([...new Set([...before, ...ids])], ids);
     };
     const scroll = () => {
-      const { scrollLeft, scrollTop } = element;
       element.scrollBy(scrollStep(now.x, screen.left, right), scrollStep(now.y, screen.top, bottom));
-      if (element.scrollLeft !== scrollLeft || element.scrollTop !== scrollTop) draw();
       next = requestAnimationFrame(scroll);
     };
     const move = (moved: PointerEvent) => {
@@ -73,11 +86,14 @@ export function useLasso(
         if (Math.hypot(now.x - first.x, now.y - first.y) < STILL) return;
         drawing = true;
         next = requestAnimationFrame(scroll);
+        // Also when the wheel is turned meanwhile.
+        element.addEventListener('scroll', draw);
       }
       draw();
     };
     const stop = () => {
       cancelAnimationFrame(next);
+      element.removeEventListener('scroll', draw);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', stop);

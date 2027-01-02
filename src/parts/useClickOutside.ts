@@ -1,7 +1,7 @@
 import { type RefObject, useEffect } from 'react';
 
 /** What opens inside a window and closes by itself first: a filter, or the menu of the right mouse button. */
-const POPUPS = '[role="menu"], [role="dialog"]';
+export const POPUPS = '[role="menu"], [role="dialog"]';
 
 /** Closes a window when the dimmed part around it is clicked. */
 export function useClickOutside(dialog: RefObject<HTMLDialogElement | null>, on = true) {

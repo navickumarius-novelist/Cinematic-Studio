@@ -15,7 +15,7 @@ export function UploadTiles({ uploads: { uploads, retry, discard }, view }: { up
     return (
       <div key={upload.id} className={view === 'table' ? css.row : css.tile}>
         <div className={css.picture}>
-          <img src={upload.preview} alt="" />
+          <img src={upload.preview} alt="" draggable={false} />
           {upload.failed && view === 'grid' && again}
           {!upload.failed && (
             <span className={css.bar}>
