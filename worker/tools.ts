@@ -472,7 +472,8 @@ const all: Tool[] = [
       prompt: {
         type: 'string',
         maxLength: MAX_PROMPT,
-        description: 'Only with "file": the words the picture was made with, so that it can be made again.',
+        description:
+          'Only with "file". Always send it for a picture made in this chat: the whole prompt it was made with, word for word, so that it can be made again. Leave it out for a picture that the person attached, unless they told the prompt.',
       },
     }, ['shot']),
     annotations: adds,
