@@ -1,8 +1,9 @@
+import { crc32, deflateSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy, type PlatformProxy } from 'wrangler';
 
 import { type Cinematic, newCinematic } from '../src/data/cinematic';
-import { MAX_PICTURE } from '../src/data/files';
+import { MAX_PICTURE, pictureSize } from '../src/data/files';
 import { sampleCinematic } from '../src/data/sample';
 import type { Stored } from '../src/saving/messages';
 import { handle } from './api';
@@ -10,16 +11,19 @@ import { type Database, read, rows } from './database';
 import { type Bucket } from './files';
 import worker from './index';
 import { MAX_MESSAGE, handleMcp } from './mcp';
+import type { Images } from './shrink';
 
 // The real database software, running on this computer and forgotten afterwards.
-let platform: PlatformProxy<{ DB: Database; FILES: Bucket }>;
+let platform: PlatformProxy<{ DB: Database; FILES: Bucket; IMAGES: Images }>;
 let db: Database;
 let bucket: Bucket;
+let images: Images;
 let room = 1_000_000_000;
 beforeAll(async () => {
   platform = await getPlatformProxy({ persist: false });
   db = platform.env.DB;
   bucket = platform.env.FILES;
+  images = platform.env.IMAGES;
 }, 60_000);
 afterAll(() => platform.dispose());
 
@@ -32,7 +36,7 @@ const post = (body: unknown, headers: Record<string, string> = {}, from = db) =>
       headers: { 'Content-Type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     }),
-    { db: from, bucket, room },
+    { db: from, bucket, room, images },
     NOW,
   );
 const ask = async (method: string, params?: object, headers?: Record<string, string>) => {
@@ -135,7 +139,7 @@ describe('the protocol', () => {
     expect(await status(good, { Origin: 'https://studio.test' })).toBe(200);
     expect((await ask('resources/list')).error.code).toBe(-32601);
     for (const method of ['GET', 'DELETE']) {
-      expect((await handleMcp(new Request(ADDRESS, { method }), { db, bucket, room }, NOW)).status).toBe(405);
+      expect((await handleMcp(new Request(ADDRESS, { method }), { db, bucket, room, images }, NOW)).status).toBe(405);
     }
   });
 
@@ -146,6 +150,9 @@ describe('the protocol', () => {
       FILE_ROOM_MB: '1',
       get FILES(): never {
         throw new Error('The files were asked');
+      },
+      get IMAGES(): never {
+        throw new Error('The pictures were asked');
       },
       get DB(): never {
         throw new Error('The database was asked');
@@ -181,6 +188,7 @@ describe('the tools', () => {
       ['create_cinematic', false, false],
       ['edit_script', false, false],
       ['edit_shots', false, false],
+      ['look_at_pictures', true, false],
       ['put_picture', false, false],
       ['remove_parts', false, true],
     ]);
@@ -448,5 +456,70 @@ describe('pictures from the chat', () => {
     expect((await put({ file: file() }, 7)).text).toMatch('Nothing was saved');
     expect((await put({ file: file(), picture: 'x' })).text).toMatch('not both');
     expect(asked).toEqual([]);
+  });
+
+  /** A whole PNG of noise, which hardly gets smaller by itself. */
+  const photo = () => {
+    const [width, height] = [900, 600];
+    const raw = Buffer.alloc((width * 3 + 1) * height);
+    for (let at = 0; at < raw.length; at += 65_536) crypto.getRandomValues(raw.subarray(at, at + 65_536));
+    // Each line begins with how it is packed: not at all.
+    for (let line = 0; line < height; line++) raw[line * (width * 3 + 1)] = 0;
+    const part = (kind: string, content: Buffer) => {
+      const body = Buffer.concat([Buffer.from(kind), content]);
+      const ends = Buffer.alloc(8);
+      ends.writeUInt32BE(content.length, 0);
+      ends.writeUInt32BE(crc32(body), 4);
+      return Buffer.concat([ends.subarray(0, 4), body, ends.subarray(4)]);
+    };
+    const head = Buffer.alloc(13);
+    head.writeUInt32BE(width, 0);
+    head.writeUInt32BE(height, 4);
+    head.set([8, 2], 8);
+    const parts = [part('IHDR', head), part('IDAT', deflateSync(raw)), part('IEND', Buffer.alloc(0))];
+    return new Uint8Array(Buffer.concat([Buffer.from(png().subarray(0, 8)), ...parts]));
+  };
+
+  it('get a small copy when they are large', async () => {
+    const large = photo();
+    chat(() => new Response(large));
+    await put({ file: file() });
+    const [picture] = (await stored(id)).data.pictures!;
+    expect(picture).toMatchObject({ width: 900, height: 600, size: large.byteLength, small: expect.any(String) });
+    const small = new Uint8Array(await new Response((await bucket.get(picture!.small!))!.body).arrayBuffer());
+    expect(pictureSize(small)!.width).toBe(640);
+    expect(small.byteLength).toBeLessThan(large.byteLength);
+    expect(await rows(db, 'SELECT id FROM files')).toHaveLength(2);
+  });
+
+  it('are put in without a small copy when none can be made', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const working = images;
+    images = { input: () => { throw new Error('9422'); } };
+    const large = photo();
+    chat(() => new Response(large));
+    expect((await put({ file: file() })).isError).toBe(false);
+    const [picture] = (await stored(id)).data.pictures!;
+    expect(picture).not.toHaveProperty('small');
+    const { text, isError } = await call('look_at_pictures', { cinematic: id, pictures: [picture!.id] });
+    expect([isError, text]).toEqual([false, expect.stringContaining('cannot be shown')]);
+    images = working;
+    quiet.mockRestore();
+  });
+
+  it('can be looked at, in small', async () => {
+    const large = photo();
+    chat(() => new Response(large));
+    await put({ file: file({ file_name: 'noise.png' }), prompt: 'Noise.' });
+    const { id: picture } = (await stored(id)).data.pictures![0]!;
+    const look = (pictures: string[]) => ask('tools/call', { name: 'look_at_pictures', arguments: { cinematic: id, pictures } });
+    const { content } = (await look([picture, picture])).result;
+    expect(JSON.parse(content[0].text)).toEqual({ pictures: [{ picture, name: 'noise.png', prompt: 'Noise.', image: 1 }] });
+    expect(content).toHaveLength(2);
+    expect(content[1]).toMatchObject({ type: 'image', mimeType: 'image/jpeg' });
+    const seen = Uint8Array.from(atob(content[1].data), (letter) => letter.charCodeAt(0));
+    expect(pictureSize(seen)!.width).toBe(512);
+    expect((await look(['nothing'])).result).toMatchObject({ isError: true });
+    expect((await look(Array(5).fill(picture))).result.content[0].text).toMatch('too many');
   });
 });

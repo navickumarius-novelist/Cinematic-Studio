@@ -1,6 +1,6 @@
-import type { FileStore } from './files';
 import { answer, readJson } from './http';
-import { callTool, instructions, tools } from './tools';
+import { GLIMPSE } from './shrink';
+import { type Studio, callTool, instructions, tools } from './tools';
 
 /**
  * The address an AI assistant connects to. It speaks the Model Context Protocol over HTTP, the small
@@ -91,16 +91,17 @@ const unsupported = (requested: unknown) =>
 /** What may be remembered by the assistant, and for how long. It only changes when the studio does. */
 const CACHE = { ttlMs: 5 * 60 * 1000, cacheScope: 'private' };
 
-async function run(method: string, params: Fields, modern: boolean, files: FileStore, now: number): Promise<Fields> {
+async function run(method: string, params: Fields, modern: boolean, studio: Studio, now: number): Promise<Fields> {
   // Older assistants take any other status for a broken connection, and do not read why.
   const wrong = modern ? 400 : 200;
   if (method === 'tools/list') return { tools, ...(modern && CACHE) };
   if (method === 'tools/call') {
     const { name, arguments: given = {} } = params;
     if (typeof name !== 'string') throw new ProtocolError(INVALID_PARAMS, 'Missing tool name', wrong);
-    const result = await callTool(name, given, files, now);
+    const result = await callTool(name, given, studio, now);
     if (!result) throw new ProtocolError(INVALID_PARAMS, `Unknown tool: ${name.slice(0, 40)}`, wrong);
-    return { content: [{ type: 'text', text: result.text }], isError: result.isError };
+    const images = result.images.map((data) => ({ type: 'image', data, mimeType: GLIMPSE.format }));
+    return { content: [{ type: 'text', text: result.text }, ...images], isError: result.isError };
   }
   if (modern && method === 'server/discover') {
     return { supportedVersions: [...MODERN, ...LEGACY], capabilities: CAPABILITIES, instructions, ...CACHE };
@@ -122,7 +123,7 @@ function isForeign({ headers, url }: Request): boolean {
 }
 
 /** Answers an assistant that has already been let in. */
-export async function handleMcp(request: Request, files: FileStore, now = Date.now()): Promise<Response> {
+export async function handleMcp(request: Request, studio: Studio, now = Date.now()): Promise<Response> {
   if (isForeign(request)) return answer(403, { error: 'Not allowed from another website' });
   if (request.method !== 'POST') return answer(405, { error: 'Not allowed' }, { Allow: 'POST' });
   const message = await readJson(request, MAX_MESSAGE);
@@ -140,7 +141,7 @@ export async function handleMcp(request: Request, files: FileStore, now = Date.n
   try {
     if (!isFields(params)) throw new ProtocolError(INVALID_PARAMS, 'Expected params to be an object');
     const modern = isModern(request, method, params);
-    const result = await run(method, params, modern, files, now);
+    const result = await run(method, params, modern, studio, now);
     const more = modern && { resultType: 'complete', _meta: { [`${META}serverInfo`]: SERVER } };
     return answer(200, { jsonrpc: '2.0', id, result: { ...result, ...more } });
   } catch (error) {
