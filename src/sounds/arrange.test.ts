@@ -152,6 +152,42 @@ describe('a sound given its end on purpose', () => {
   });
 });
 
+describe('the same file twice', () => {
+  const words = (count: number) => 'A long story about the sea. '.repeat(count);
+
+  it('gives a split its whole first half back after the script was shorter for a while', () => {
+    const line = addLineAt(put(story(), 'music', 0, 60), 5)!;
+    const long = setText(line.cinematic, line.at!, words(18))!.cinematic;
+    const cut = long.shots[1]!.start;
+    const split = good(splitSound(long, target(long, 'music'), cut)).cinematic;
+    const short = setText(split, line.at!, words(15))!.cinematic;
+    expect(soundPieces(short.music)[0]!.duration).toBeLessThan(cut);
+    const again = setText(short, line.at!, words(18))!.cinematic;
+    expect(times(again, 'music').map(([start, , from]) => [start, from])).toEqual([[0, 0], [cut, cut]]);
+    expect(again.music[0]?.duration).toBe(cut);
+  });
+
+  it('is no split when both play from the beginning', () => {
+    const theme = arrived(60);
+    const at = (cinematic: Cinematic, time: number) => bringInSound(cinematic, theme, goalAt(cinematic, 'music', time)!)!;
+    const two = at(at(story(), 0), 20);
+    const line = addLineAt(two, 5)!;
+    const long = setText(line.cinematic, line.at!, words(18))!.cinematic;
+    expect(long.shots[1]!.start).toBeGreaterThan(25);
+    expect(long.music[0]?.duration).toBe(long.shots[1]!.start);
+    const near = at(at(story(), 0), 12);
+    expect(times(removeSound(near, target(near, 'music', 1)), 'music')).toEqual([[0, 20, 0]]);
+  });
+});
+
+it('follows the right one of two that start together, also when all was read again', () => {
+  const some = put(story(), 'effect', 2, 6, 'Bell.wav');
+  const split = good(splitSound(some, target(some, 'effect'), 3)).cinematic;
+  const moved = good(moveSound(split, target(split, 'effect', 1), 2));
+  const read = JSON.parse(JSON.stringify(moved.cinematic)) as Cinematic;
+  expect(follow(moved.target, read)?.item).toEqual(moved.target.item);
+});
+
 it('follows the one that was moved past its duplicate, and back', () => {
   const some = put(story(), 'effect', 2, 3, 'Bell.wav');
   const two = good(duplicateSound(some, target(some, 'effect'))).cinematic;

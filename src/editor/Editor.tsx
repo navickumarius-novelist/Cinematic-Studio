@@ -290,8 +290,8 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     setMessage(undefined);
     sound.choose(next.target, {}, next.cinematic);
   };
-  /** How all was before the sound was moved step by step, and how the last step left it. */
-  const steps = useRef<{ before: Arranged; now: Arranged }>(undefined);
+  /** How all was before the sound was moved step by step, and how each step left it, also for after an Undo. */
+  const steps = useRef<{ before: Arranged; after: Arranged[] }>(undefined);
   useNudgeKeys(
     editable && sound.target && !sound.writing && !sound.menu && !free && !dragged && !picturesOpen
       ? {
@@ -299,14 +299,16 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
             pause();
             leaveRow();
             const target = sound.target!;
-            const last = steps.current;
-            const goesOn =
-              last?.now.target.kind === target.kind &&
-              last.now.target.at === target.at &&
-              sameContent(last.now.cinematic, item.data);
-            const before = goesOn ? last.before : { cinematic: item.data, target };
-            const next = nudgeSound(target, direction, before);
-            steps.current = next && { before, now: next };
+            const goesOn = steps.current?.after.some(
+              (step) =>
+                step.target.kind === target.kind &&
+                step.target.at === target.at &&
+                step.target.item.start === target.item.start &&
+                sameContent(step.cinematic, item.data),
+            );
+            const run = goesOn ? steps.current! : { before: { cinematic: item.data, target }, after: [] };
+            const next = nudgeSound(target, direction, run.before);
+            if (next) steps.current = { ...run, after: [...run.after, next] };
             keepArranged(next, 'nudge');
           },
           // A key held down is one step of Undo.

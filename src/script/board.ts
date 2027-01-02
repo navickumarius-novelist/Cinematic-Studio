@@ -9,6 +9,7 @@ import {
   type Pause,
   type Shot,
   nameSounds,
+  soundPieces,
 } from '../data/cinematic';
 import { type LongKind, isLong, listEntries, toScript } from './script';
 
@@ -65,6 +66,20 @@ export const newPart = (chapterTitle?: string): Part => ({
   duration: 0,
   rows: [],
 });
+
+type Piece = Pick<LongSound, 'sound' | 'from' | 'duration'>;
+
+/**
+ * How long a piece may play when `next` is the other half of a split or its duplicate, because then
+ * it was given its end on purpose. Undefined when only the next one cuts it off.
+ */
+export function givenLength(piece: Piece, next: Piece): number | undefined {
+  if (!piece.sound || piece.sound !== next.sound) return undefined;
+  const between = round((next.from ?? 0) - (piece.from ?? 0));
+  // Up to where the other half begins in the file, also when a shorter script has cut it for now.
+  if (between > SLACK) return Math.max(piece.duration, between);
+  return Math.abs(between) < SLACK && Math.abs(piece.duration - next.duration) < SLACK ? piece.duration : undefined;
+}
 
 /** `targets` is what stands at each place in `listEntries`. */
 export function takeApart(cinematic: Cinematic): { board: Board; targets: Target[] } {
@@ -126,8 +141,14 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
       // One that goes on carried it there. Without that, it ends with its own chapter.
       const goesOn = next.row.item.continues;
       row.end = { part: chapterEnd(board, goesOn ? under : part) };
-      // The same sound once more: it was split or duplicated, so this one was given its end on purpose.
-      if (!goesOn && row.item.sound && row.item.sound === next.row.item.sound) row.most = row.duration;
+      if (!goesOn) {
+        const pieces = soundPieces(cinematic[row.kind]);
+        const piece = pieces.findLast(({ start }) => start <= row.item.start);
+        const other = pieces.find(({ start }) => start === next.row.item.start);
+        const most = piece && other && givenLength(piece, other);
+        // Of a piece that goes on under later pictures, this is only the last part.
+        if (most) row.most = round(most - (row.item.start - piece.start));
+      }
     } else if (inside < part.duration - SLACK) row.end = { part, at: inside };
     else row.end = { part, beyond: round(inside - part.duration) };
   }

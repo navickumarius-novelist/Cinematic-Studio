@@ -1,7 +1,7 @@
 import { SLACK, complete, latestStart, round } from '../data/belonging';
 import { type Cinematic, type Line, type Sound, type SoundClip, lastStarted, nameSounds, soundPieces } from '../data/cinematic';
 import { addShot } from '../editor/shots';
-import { SHORTEST_SOUND } from '../script/board';
+import { SHORTEST_SOUND, givenLength } from '../script/board';
 import { remove, setVoice } from '../script/edit';
 import { type LongKind, isLong, listEntries, toScript } from '../script/script';
 
@@ -73,7 +73,10 @@ export function follow(target: Target, cinematic: Cinematic): Target | undefined
   const far = (one: Line | SoundClip) => Math.abs(one.start - target.item.start);
   const stayed = clips.filter((one) => placeOf(cinematic, one) === target.place);
   // Several can have the same words, such as lines with nothing written yet.
-  let found = stayed.find((one) => same.includes(one));
+  const alike = stayed.filter((one) => same.includes(one));
+  // And can start together. What was read again from storage is another object with the same content.
+  let found =
+    alike.find((one) => JSON.stringify(one) === JSON.stringify(target.item)) ?? alike.find((one) => same.indexOf(one) === target.nth) ?? alike[0];
   if (found) return targetAt(cinematic, target.kind, clips.indexOf(found));
   if (same.length === target.same) {
     // Where the others all stayed, it is the one that did not, even when it passed them.
@@ -243,8 +246,10 @@ export function removeSound(cinematic: Cinematic, { kind, at }: Target): Cinemat
   if (kind === 'effect') {
     return complete({ ...cinematic, effects: cinematic.effects.filter((_, index) => index !== at) });
   }
-  const gone = cinematic[kind][at]!;
-  const earlier = soundPieces(cinematic[kind]).findLast((piece) => piece.at < at);
+  const pieces = soundPieces(cinematic[kind]);
+  const earlier = pieces.findLast((piece) => piece.at < at);
+  const gone = pieces.find((piece) => piece.at === at);
+  const given = earlier && gone && givenLength(earlier, gone);
   const after = cinematic[kind].findIndex(({ continues }, index) => index > at && !continues);
   let left = cinematic;
   // As in the script, the one before it gets back the time that this one took.
@@ -255,8 +260,7 @@ export function removeSound(cinematic: Cinematic, { kind, at }: Target): Cinemat
   const sound = before && soundOf(left, before);
   if (!sound) return left;
   // But no longer than its file is. One that was split or duplicated had its end on purpose, and keeps it.
-  const sameAgain = earlier?.sound === gone.sound;
-  const end = before.start + (sameAgain ? earlier!.duration : Math.max(0.1, round(sound.duration - fromOf(before))));
+  const end = before.start + (given ?? Math.max(0.1, round(sound.duration - fromOf(before))));
   const track = left[kind].map((clip, index) =>
     index === at - 1 && clip.start < end ? { ...clip, duration: Math.min(clip.duration, round(end - clip.start)) } : clip,
   );
