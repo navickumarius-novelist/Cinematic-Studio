@@ -47,6 +47,26 @@
   opacity: 1;
 }
 
+.folds {
+  display: flex;
+}
+
+.folds button {
+  width: var(--control);
+  height: var(--control);
+  display: grid;
+  place-items: center;
+  border: var(--hairline) solid var(--ink);
+}
+
+.folds button + button {
+  border-left: 0;
+}
+
+.folds button:disabled {
+  color: var(--line-tick);
+}
+
 .buttons {
   display: flex;
   gap: 8px;
@@ -206,9 +226,18 @@
   color: var(--text-muted);
 }
 
+/* Under each other with those of the rows, or of the tiles. */
 .group .tick {
   top: 2px;
-  left: 32px;
+  left: 12px;
+}
+
+.tiles .group .tick {
+  left: 20px;
+}
+
+.tiles .group > button > i {
+  margin-left: 8px;
 }
 
 .line .tick {
@@ -365,6 +394,16 @@
   .search input,
   .button,
   .reset {
+    height: var(--touch);
+  }
+
+  /* After the search, which has a line of its own. */
+  .folds {
+    order: 1;
+  }
+
+  .folds button {
+    width: var(--touch);
     height: var(--touch);
   }
 

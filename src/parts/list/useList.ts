@@ -47,6 +47,7 @@ export function useList<Row>(
         folded: folded.includes(one.value),
       })),
     group,
+    foldAll: (values: string[]) => setFolded(values),
     fold: (value: string) =>
       setFolded(folded.includes(value) ? folded.filter((one) => one !== value) : [...folded, value]),
     levels,

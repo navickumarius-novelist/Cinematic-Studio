@@ -178,6 +178,28 @@ export function List<Row>(props: ListProps<Row>) {
   return (
     <div className={css.list}>
       <div className={css.tools}>
+        {list.groups && (
+          <div className={css.folds}>
+            <button
+              type="button"
+              aria-label="Collapse all"
+              title="Collapse all"
+              disabled={list.groups.every(({ folded }) => folded)}
+              onClick={() => list.foldAll(list.groups!.map(({ value }) => value))}
+            >
+              <Icon name="collapseAll" />
+            </button>
+            <button
+              type="button"
+              aria-label="Expand all"
+              title="Expand all"
+              disabled={!list.groups.some(({ folded }) => folded)}
+              onClick={() => list.foldAll([])}
+            >
+              <Icon name="expandAll" />
+            </button>
+          </div>
+        )}
         <label className={css.search}>
           <Icon name="search" />
           <input
@@ -278,8 +300,8 @@ export function List<Row>(props: ListProps<Row>) {
                 <Fragment key={value}>
                   <div className={css.group}>
                     <button type="button" aria-expanded={!folded} onClick={() => list.fold(value)}>
-                      <Icon name={folded ? 'forward' : 'more'} size={12} />
                       {several && <i />}
+                      <Icon name={folded ? 'forward' : 'more'} size={12} />
                       <b>{name}</b>
                       <span>{rows.length}</span>
                     </button>
