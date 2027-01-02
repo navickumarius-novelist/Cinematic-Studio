@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Cinematic, lastStarted } from '../data/cinematic';
 import { useUndoKey } from '../lib/undoKey';
@@ -278,9 +278,11 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     const name = 'name' in target.item && target.item.name ? `“${target.item.name}”` : 'The sound';
     tell(target.kind === 'line' ? 'Voice removed. The line stays in the script.' : `${name} removed.`, next);
   };
-  const dropSound = (drag: Drag) => {
+  const dropSound = ({ kind, at }: ClickedSound, drag: Drag) => {
     setDragged(undefined);
-    keepArranged(sound.target && dragSound(item.data, sound.target, drag));
+    // A very quick one ends before anything was drawn with it chosen.
+    const target = dragged ? sound.target : targetAt(item.data, kind, at);
+    keepArranged(target && dragSound(item.data, target, drag));
   };
   /** Saves where a sound is by now. It stays chosen, and the playhead stays where it was. */
   const keepArranged = (next: Arranged | undefined, written?: string) => {
@@ -288,13 +290,24 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     setMessage(undefined);
     sound.choose(next.target, {}, next.cinematic);
   };
+  /** How all was before the sound was moved step by step, and how the last step left it. */
+  const steps = useRef<{ before: Arranged; now: Arranged }>(undefined);
   useNudgeKeys(
     editable && sound.target && !sound.writing && !sound.menu && !free && !dragged && !picturesOpen
       ? {
           onNudge: (direction) => {
             pause();
             leaveRow();
-            keepArranged(nudgeSound(item.data, sound.target!, direction), 'nudge');
+            const target = sound.target!;
+            const last = steps.current;
+            const goesOn =
+              last?.now.target.kind === target.kind &&
+              last.now.target.at === target.at &&
+              sameContent(last.now.cinematic, item.data);
+            const before = goesOn ? last.before : { cinematic: item.data, target };
+            const next = nudgeSound(target, direction, before);
+            steps.current = next && { before, now: next };
+            keepArranged(next, 'nudge');
           },
           // A key held down is one step of Undo.
           onDone: history.stopWriting,
@@ -514,7 +527,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
             onDuplicate={() => {
               const next = duplicateSound(item.data, sound.target!);
               if (next) keepArranged(next);
-              else tell('There is no room for another one after this. Trim or move what comes next.', item.data, false);
+              else tell('There is no room for another one behind this. Trim it, or move what comes next.', item.data, false);
             }}
             onArranged={keepArranged}
             onClose={sound.closeMenu}

@@ -36,8 +36,8 @@ export type BoardRow = {
   | { kind: 'line'; item: Line }
   | { kind: 'pause'; item: Pause }
   | { kind: 'effect'; item: Effect }
-  /** Music and ambience play over several pictures, so where they end is kept as a place too. */
-  | { kind: LongKind; item: LongSound; end: Place }
+  /** Music and ambience play over several pictures, so where they end is kept as a place too. `most` is the longest they may play. */
+  | { kind: LongKind; item: LongSound; end: Place; most?: number }
 );
 
 /** A moment inside a part, or its very end when `at` is missing. */
@@ -126,6 +126,8 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
       // One that goes on carried it there. Without that, it ends with its own chapter.
       const goesOn = next.row.item.continues;
       row.end = { part: chapterEnd(board, goesOn ? under : part) };
+      // The same sound once more: it was split or duplicated, so this one was given its end on purpose.
+      if (!goesOn && row.item.sound && row.item.sound === next.row.item.sound) row.most = row.duration;
     } else if (inside < part.duration - SLACK) row.end = { part, at: inside };
     else row.end = { part, beyond: round(inside - part.duration) };
   }
@@ -196,7 +198,7 @@ export function putTogether(
         const end = endOf(row.end);
         const until = end > times.start + SLACK ? end : endOf({ part: chapterEnd(board, part) });
         // One that starts after its chapter has ended, because shots before it went away, also keeps it.
-        if (until > times.start + SLACK) times.duration = round(until - times.start);
+        if (until > times.start + SLACK) times.duration = Math.min(row.most ?? Infinity, round(until - times.start));
       }
       const item = { ...row.item, ...times };
       (lists[row.kind] as object[]).push(item);

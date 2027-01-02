@@ -5,7 +5,7 @@ import { type Cinematic, type Sound, newCinematic, soundPieces } from '../data/c
 import { addChapter, addShot, moveShot, overlapping, setLength } from '../editor/shots';
 import { addLineAt, setContinues, setText } from '../script/edit';
 import { type Arranged, duplicateSound, moveSound, nudgeSound, splitSound, trimSound, wholeSound } from './arrange';
-import { type FileKind, type SoundKind, bringInSound, clipsOf, cuesOf, entryOf, goalAt, removeSound, targetAt } from './sounds';
+import { type FileKind, type SoundKind, bringInSound, clipsOf, cuesOf, entryOf, follow, goalAt, removeSound, targetAt } from './sounds';
 
 const arrived = (duration: number, name = 'Storm theme.mp3'): Sound => ({
   id: crypto.randomUUID(),
@@ -105,11 +105,59 @@ describe('moving', () => {
   it('takes one small step with a key, to a whole tenth', () => {
     const some = put(story(), 'effect', 4, 3);
     const between = { ...some, effects: [{ ...some.effects[0]!, start: 4.25 }] };
-    const step = (direction: -1 | 1, from = between) => nudgeSound(from, target(from, 'effect'), direction)?.target.item.start;
+    const step = (direction: -1 | 1, from = between) => nudgeSound(target(from, 'effect'), direction, { cinematic: from, target: target(from, 'effect') })?.target.item.start;
     expect([step(1), step(-1), step(1, some), step(-1, some)]).toEqual([4.3, 4.2, 4.1, 3.9]);
     const first = put(story(), 'effect', 0, 3);
     expect(step(-1, first)).toBeUndefined();
   });
+});
+
+describe('many small steps', () => {
+  const walk = (cinematic: Cinematic, at: number, steps: (-1 | 1)[]) => {
+    const before = { cinematic, target: target(cinematic, 'music', at) };
+    return steps.reduce((now, direction) => nudgeSound(now.target, direction, before)!, before).cinematic;
+  };
+  const there = (count: number, first: -1 | 1) => [...Array<-1 | 1>(count).fill(first), ...Array<-1 | 1>(count).fill(first === 1 ? -1 : 1)];
+
+  it('give back what was only passed over', () => {
+    const two = put(put(story(), 'music', 0, 8, 'One'), 'music', 8, 6, 'Two');
+    expect(times(walk(two, 1, Array<-1>(10).fill(-1)), 'music')).toEqual([[0, 7, 0], [7, 6, 0]]);
+    expect(walk(two, 1, there(10, -1))).toEqual(two);
+  });
+
+  it('give back the places where music goes on', () => {
+    const two = put(put(story(), 'music', 18, 12), 'music', 20, 10);
+    const on = setContinues(two, entryOf(two, { kind: 'music', at: 1 }), true)!.cinematic;
+    expect(walk(on, 0, Array<1>(12).fill(1)).music).toHaveLength(1);
+    expect(walk(on, 0, there(12, 1))).toEqual(on);
+  });
+});
+
+describe('a sound given its end on purpose', () => {
+  it('keeps it when the script changes, and no hidden part is heard again', () => {
+    const some = put(story(), 'music', 2, 40);
+    const split = good(splitSound(some, target(some, 'music'), 12)).cinematic;
+    const line = addLineAt(split, 5)!;
+    const written = setText(line.cinematic, line.at!, 'A long story about the sea. '.repeat(18))!.cinematic;
+    const [first, second] = soundPieces(written.music);
+    expect(second!.start).toBeGreaterThan(20);
+    expect([first?.start, first?.duration, second?.from]).toEqual([2, 10, 10]);
+  });
+
+  it('keeps it when its duplicate is removed', () => {
+    const some = put(story(), 'music', 0, 60);
+    const short = good(trimSound(some, target(some, 'music'), 'end', 5)).cinematic;
+    const two = good(duplicateSound(short, target(short, 'music')));
+    expect(times(removeSound(two.cinematic, two.target), 'music')).toEqual([[0, 5, 0]]);
+  });
+});
+
+it('follows the one that was moved past its duplicate, and back', () => {
+  const some = put(story(), 'effect', 2, 3, 'Bell.wav');
+  const two = good(duplicateSound(some, target(some, 'effect'))).cinematic;
+  const moved = good(moveSound(two, target(two, 'effect'), 12));
+  expect(follow(target(two, 'effect'), moved.cinematic)?.item.start).toBe(12);
+  expect(follow(moved.target, two)?.item.start).toBe(2);
 });
 
 describe('trimming', () => {
@@ -155,6 +203,20 @@ describe('trimming', () => {
     expect(good(wholeSound(both, target(both, 'line'))).cinematic).toEqual(some);
   });
 
+  it('comes back beside another one without changing what is heard when', () => {
+    const some = put(put(story(), 'music', 2, 40), 'music', 22, 8, 'Other');
+    const split = good(splitSound(some, target(some, 'music'), 12)).cinematic;
+    const short = good(trimSound(split, target(split, 'music', 1), 'end', 14)).cinematic;
+    expect(times(good(wholeSound(short, target(short, 'music', 1))).cinematic, 'music')[1]).toEqual([12, 10, 10]);
+  });
+
+  it('does not cut what plays on past the end when it is pulled outwards', () => {
+    const some = put(story(), 'music', 0, 60);
+    const long = { ...some, music: [{ ...some.music[0]!, duration: 60 }] };
+    expect(trimSound(long, target(long, 'music'), 'end', 31)).toBeUndefined();
+    expect(times(good(trimSound(long, target(long, 'music'), 'end', 29)).cinematic, 'music')).toEqual([[0, 29, 0]]);
+  });
+
   it('is forgotten with another file', () => {
     const some = put(story(), 'effect', 5, 6);
     const cut = good(trimSound(some, target(some, 'effect'), 'start', 7)).cinematic;
@@ -197,8 +259,7 @@ describe('splitting and duplicating', () => {
     expect(copied.target).toMatchObject({ at: 2, item: { name: 'Storm theme', start: 11 } });
     expect(times(copied.cinematic, 'music')).toEqual([[0, 5, 0], [5, 6, 0], [11, 5, 0]]);
     const full = put(story(), 'music', 0, 60);
-    const whole = good(trimSound(full, target(full, 'music'), 'end', 30)).cinematic;
-    expect(duplicateSound(whole, target(whole, 'music'))).toBeUndefined();
+    expect(duplicateSound(full, target(full, 'music'))).toBeUndefined();
   });
 });
 

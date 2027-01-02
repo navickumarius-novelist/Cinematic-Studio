@@ -103,7 +103,9 @@ function arrange(cinematic: Cinematic, kind: SoundKind, pieces: Piece[], own: Pi
     clips.push(clipOf({ ...piece, end: rows[0]?.start ?? end }));
     rows.forEach((row, nth) => clips.push({ ...row, duration: round((rows[nth + 1]?.start ?? end) - row.start) }));
   });
-  const next = settled(complete({ ...cinematic, [LISTS[kind]]: clips }));
+  const placed = complete({ ...cinematic, [LISTS[kind]]: clips });
+  // Only voices can make the cinematic longer or shorter.
+  const next = kind === 'line' ? settled(placed) : placed;
   return { cinematic: next, target: targetAt(next, kind, at)! };
 }
 
@@ -135,11 +137,14 @@ export function moveSound(cinematic: Cinematic, target: Target, time: number): A
   return arrange(cinematic, target.kind, [...others, moved], moved);
 }
 
-/** Lets a sound start one small step earlier or later. */
-export function nudgeSound(cinematic: Cinematic, target: Target, direction: -1 | 1): Arranged | undefined {
-  const start = find(cinematic, target)?.own.start ?? 0;
+/**
+ * Lets a sound start one small step earlier or later. `before` is how all was before the first of
+ * several steps: what the sound only passed over on its way is then as it was.
+ */
+export function nudgeSound(target: Target, direction: -1 | 1, before: Arranged): Arranged | undefined {
+  const { start } = target.item;
   const whole = direction > 0 ? Math.floor(start * 10 + 1e-6) + 1 : Math.ceil(start * 10 - 1e-6) - 1;
-  return moveSound(cinematic, target, whole / 10);
+  return whole / 10 === before.target.item.start ? before : moveSound(before.cinematic, before.target, whole / 10);
 }
 
 /** Between which moments a sound can lie without reaching over the ones beside it. */
@@ -158,6 +163,8 @@ export function trimSound(cinematic: Cinematic, target: Target, edge: Edge, time
   const sound = soundOf(cinematic, target.item);
   if (!found || !sound) return undefined;
   const { own, others } = found;
+  // What plays on past the end of the cinematic is not seen there, and not cut by a pull outwards.
+  if (edge === 'end' && time >= cinematic.duration && own.end > cinematic.duration) return undefined;
   const [earliest, latest] = roomOf(target.kind, own, others);
   const shortest = Math.min(shortestOf(target.kind), own.end - own.start);
   const changed = { ...own };
@@ -186,11 +193,13 @@ export function wholeSound(cinematic: Cinematic, target: Target): Arranged | und
   const { own, others } = found;
   const [earliest, latest] = roomOf(target.kind, own, others);
   const start = Math.max(earliest, round(own.start - own.from));
-  const end = Math.min(latest, Math.max(own.end, round(start + sound.duration)));
+  // Beside another one, the rest is still heard when it was before. Only at the very start it moves.
+  const from = earliest > 0 ? round(own.from - (own.start - start)) : 0;
+  const end = Math.min(latest, Math.max(own.end, round(start + sound.duration - from)));
   // Less than can be seen is not worth offering.
-  const more = own.from > SLACK || end > own.end + 0.05;
+  const more = own.from > from + SLACK || end > own.end + 0.05;
   if (!more || end - start < own.end - own.start + SLACK) return undefined;
-  const whole = { ...own, start, end, from: 0 };
+  const whole = { ...own, start, end, from };
   return arrange(cinematic, target.kind, [...others, whole], whole);
 }
 

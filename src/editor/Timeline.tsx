@@ -85,7 +85,7 @@ interface TimelineProps {
   onSoundHold: (held: ClickedSound) => void;
   /** Undefined takes the sound back to what it was. */
   onSoundDrag: (drag: Drag | undefined) => void;
-  onSoundDrop: (drag: Drag) => void;
+  onSoundDrop: (held: ClickedSound, drag: Drag) => void;
 }
 
 export interface ClickedSound {
@@ -199,8 +199,8 @@ export function Timeline(props: TimelineProps) {
       now.drag = { edge: now.on.edge, time: wanted };
       props.onSoundDrag(now.drag);
     },
-    onEnd({ drag }, keep) {
-      if (keep && drag) props.onSoundDrop(drag);
+    onEnd({ on, drag }, keep) {
+      if (keep && drag) props.onSoundDrop(on, drag);
       else props.onSoundDrag(undefined);
     },
   });
@@ -212,6 +212,8 @@ export function Timeline(props: TimelineProps) {
     const origin = on.edge === 'end' ? Math.min(start + lengthOf(cinematic, target), cinematic.duration) : start;
     sounds.take(event, { on, origin, grabbed: timeAt(event.clientX) });
   };
+  /** The pointer moves the playhead, and not a sound that was just let go. */
+  const scrubs = useRef(false);
   const scrubbing = scrub((x) => seek(x / scale), { onHold: playback.hold, onRelease: playback.release });
   /**
    * The rows change their height when a sound is chosen, so the second click of a double-click can
@@ -252,9 +254,11 @@ export function Timeline(props: TimelineProps) {
   };
   const press = (event: PointerEvent<HTMLElement>) => {
     sounds.forget();
+    scrubs.current = false;
     const onShot = hand.onPointerDown(event);
     if (isField(event.target) || pressTrack(event)) return;
     if (editable && (onShot || (event.target as Element).closest(`[${CHAPTER}]`))) return;
+    scrubs.current = true;
     scrubbing.onPointerDown(event);
   };
   const click = (event: MouseEvent) => {
@@ -290,7 +294,7 @@ export function Timeline(props: TimelineProps) {
           onPointerMove={(event) => {
             hand.onPointerMove(event);
             sounds.hand.onPointerMove(event);
-            if (!sounds.isHeld()) scrubbing.onPointerMove(event);
+            if (scrubs.current) scrubbing.onPointerMove(event);
           }}
           onPointerUp={(event) => {
             hand.onPointerUp(event);

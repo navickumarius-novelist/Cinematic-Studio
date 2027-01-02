@@ -36,6 +36,8 @@ export interface Target {
   same: number;
   nth: number;
   place: string;
+  /** Where the others with the same words were. */
+  beside: readonly string[];
 }
 
 const wordsOf = (clip: Line | SoundClip) => ('speaker' in clip ? `${clip.speaker}\n${clip.text}` : clip.name);
@@ -45,7 +47,8 @@ export function targetAt(cinematic: Cinematic, kind: SoundKind, at: number): Tar
   const item = clips[at];
   if (!item) return undefined;
   const same = clips.filter((one) => wordsOf(one) === wordsOf(item));
-  return { kind, at, item, total: clips.length, same: same.length, nth: same.indexOf(item), place: placeOf(cinematic, item) };
+  const beside = same.filter((one) => one !== item).map((one) => placeOf(cinematic, one));
+  return { kind, at, item, total: clips.length, same: same.length, nth: same.indexOf(item), place: placeOf(cinematic, item), beside };
 }
 
 /** Where it stands: in which shot and how far into it. Music and ambience do not belong to shots, and keep their time. */
@@ -63,7 +66,7 @@ export function follow(target: Target, cinematic: Cinematic): Target | undefined
   if (clips[target.at] === target.item) {
     // Around it something may have changed all the same.
     const now = targetAt(cinematic, target.kind, target.at)!;
-    const isSame = now.total === target.total && now.same === target.same && now.nth === target.nth && now.place === target.place;
+    const isSame = now.total === target.total && now.same === target.same && now.nth === target.nth && now.place === target.place && String(now.beside) === String(target.beside);
     return isSame ? target : now;
   }
   const same = clips.filter((one) => wordsOf(one) === wordsOf(target.item));
@@ -72,7 +75,11 @@ export function follow(target: Target, cinematic: Cinematic): Target | undefined
   // Several can have the same words, such as lines with nothing written yet.
   let found = stayed.find((one) => same.includes(one));
   if (found) return targetAt(cinematic, target.kind, clips.indexOf(found));
-  if (same.length === target.same) found = same[target.nth];
+  if (same.length === target.same) {
+    // Where the others all stayed, it is the one that did not, even when it passed them.
+    const moved = same.filter((one) => !target.beside.includes(placeOf(cinematic, one)));
+    found = moved.length === 1 ? moved[0] : same[target.nth];
+  }
   // As many as before, so none is gone and it is the words that changed.
   else if (clips.length === target.total) found = stayed[0] ?? clips[target.at];
   // Another one with the same words was added.
@@ -247,9 +254,9 @@ export function removeSound(cinematic: Cinematic, { kind, at }: Target): Cinemat
   const before = soundPieces(left[kind]).findLast((piece) => piece.at < at);
   const sound = before && soundOf(left, before);
   if (!sound) return left;
-  // But no longer than its file is. Of a sound that was split, what was cut off and removed stays away.
-  const wasSplit = earlier?.sound === gone.sound && Math.abs(fromOf(before) + earlier!.duration - fromOf(gone)) < SLACK;
-  const end = before.start + (wasSplit ? earlier!.duration : Math.max(0.1, round(sound.duration - fromOf(before))));
+  // But no longer than its file is. One that was split or duplicated had its end on purpose, and keeps it.
+  const sameAgain = earlier?.sound === gone.sound;
+  const end = before.start + (sameAgain ? earlier!.duration : Math.max(0.1, round(sound.duration - fromOf(before))));
   const track = left[kind].map((clip, index) =>
     index === at - 1 && clip.start < end ? { ...clip, duration: Math.min(clip.duration, round(end - clip.start)) } : clip,
   );
