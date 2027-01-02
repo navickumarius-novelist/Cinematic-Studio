@@ -355,6 +355,8 @@ it('keeps both under another name, also of the same picture, which is stored onc
 it('leaves everything as it is when the same picture would replace itself', async () => {
   const { id, name } = await clashing('boat.jpg');
   desk.answer('a', [{ id, name, choice: 'replace' }]);
+  // It is there, as asked for, so it is not told that it was skipped.
+  expect(desk.of('a').round).toMatchObject({ saved: ['boat.jpg'], skipped: 0 });
   expect(desk.of('a').uploads.map((one) => one.name)).toEqual(['sea.jpg']);
   expect(desk.of('a').refused).toEqual([]);
   await waiting(2);

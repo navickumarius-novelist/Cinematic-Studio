@@ -240,7 +240,13 @@ export class UploadDesk {
         else this.add(id, file, { replaces: old.id });
         replaced.add(old.id);
       } else if (choice === 'rename') this.add(id, file, { again: true }, name);
-      else this.change(id, ({ round }) => ({ round: { ...round, skipped: round.skipped + 1 } }));
+      else if (choice === 'skip') this.change(id, ({ round }) => ({ round: { ...round, skipped: round.skipped + 1 } }));
+      // What was asked for is there already, so for whoever asked it is saved and not skipped.
+      else {
+        this.change(id, ({ round }) => ({
+          round: { ...round, ids: [...round.ids, key], saved: [...round.saved, old.name] },
+        }));
+      }
     }
   }
 
