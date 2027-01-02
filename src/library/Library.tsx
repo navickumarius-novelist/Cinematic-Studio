@@ -7,11 +7,13 @@ import { usePhone, useTouch } from '../lib/usePhone';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { Logo } from '../parts/Logo';
+import { RoundButton } from '../parts/RoundButton';
 import { SaveStatus } from '../parts/SaveStatus';
 import { ShotPicture } from '../parts/ShotPicture';
 import { Sidebar } from '../parts/Sidebar';
 import { SignIn } from '../parts/SignIn';
 import { ViewSwitch } from '../parts/ViewSwitch';
+import { pictureOf } from '../pictures/pictures';
 import type { Item, SaveState, Snapshot } from '../saving/studio';
 import { useStudio } from '../saving/useStudio';
 import { ConflictWindow } from './ConflictWindow';
@@ -103,11 +105,7 @@ export function Library() {
         ) : (
           <div className={css.covers}>{entries}</div>
         )}
-        {phone && (
-          <button type="button" className={css.new} aria-label="New cinematic" onClick={create}>
-            <Icon name="plus" size={22} />
-          </button>
-        )}
+        {phone && <RoundButton icon="plus" label="New cinematic" fixed onClick={create} />}
       </main>
       {open?.window === 'new' && <DetailsForm onClose={close} />}
       {open?.window === 'details' && item && <DetailsForm item={item} onClose={close} />}
@@ -174,9 +172,9 @@ interface EntryProps {
 
 function Entry({ item, view, safe, now, onEdit, onConflict }: EntryProps) {
   const { data, state } = item;
-  const palette = data.shots[0]?.palette;
-  const cover = palette ? (
-    <ShotPicture palette={palette} className={css.cover} />
+  const [first] = data.shots;
+  const cover = first ? (
+    <ShotPicture palette={first.palette} picture={pictureOf(data.pictures, first)} className={css.cover} />
   ) : (
     <span className={`${css.cover} ${css.noCover}`}>
       <Icon name="cinematics" size={22} />

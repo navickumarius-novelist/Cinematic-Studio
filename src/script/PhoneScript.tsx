@@ -1,11 +1,18 @@
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { keyed } from '../data/belonging';
+import type { Cinematic } from '../data/cinematic';
 import { ConflictWindow } from '../library/ConflictWindow';
 import { ALL_CINEMATICS } from '../lib/address';
 import { useVisibleArea } from '../lib/visibleArea';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
+import { RoundButton } from '../parts/RoundButton';
 import { SaveStatus } from '../parts/SaveStatus';
+import { PhonePicture } from '../pictures/PhonePicture';
+import { Refused } from '../pictures/Refused';
+import { UploadMessage } from '../pictures/UploadMessage';
+import { useUploads } from '../pictures/useUploads';
 import type { Item } from '../saving/studio';
 import { useHistory } from '../saving/useHistory';
 import { RowTools, WordsField } from './OpenRow';
@@ -36,6 +43,13 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
   const { entries, open, opened, writing, question, ask, choose } = rows;
   const [editing, setEditing] = useState(false);
   const [settling, setSettling] = useState(false);
+
+  const change = (next: Cinematic, written?: string, keep?: (before: Cinematic) => Cinematic) =>
+    history.change(next, undefined, written, keep) !== 'refused';
+  const uploads = useUploads(item.id, cinematic, change);
+  /** The `key` of the shot whose picture is open. */
+  const [pictured, setPictured] = useState<string>();
+  const shot = pictured === undefined ? undefined : keyed(cinematic.shots).find(({ key }) => key === pictured);
 
   const area = useVisibleArea();
   // Where the browser lays the keyboard over the page, instead of making room for it.
@@ -179,6 +193,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
           </nav>
         )}
       </header>
+      {!shot && <Refused uploads={uploads} failed={uploads.uploads.filter((one) => one.failed)} />}
       {scenes.length > 0 ? (
         <main
           className={`${css.view} ${editing ? css.room : ''} ${listLook(editing, carried !== undefined)}`}
@@ -190,6 +205,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
             <SceneRows
               key={scene.number ?? 'before'}
               scene={scene}
+              pictures={cinematic.pictures}
               cues={cues}
               first={listEntries(scenes.slice(0, index)).length}
               open={editing ? open : undefined}
@@ -198,6 +214,14 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
               carried={carried}
               onTap={editing ? rows.tap : undefined}
               onLabel={rows.askLabel}
+              onPicture={
+                item.sample
+                  ? undefined
+                  : (one) => {
+                      choose(undefined);
+                      setPictured(keyed(cinematic.shots)[cinematic.shots.indexOf(one)]?.key);
+                    }
+              }
             />
           ))}
           {!cues && cinematic.lines.length === 0 && (
@@ -217,11 +241,23 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
         </main>
       )}
       {editing && scenes.length > 0 && !writing && !question && carried === undefined && (
-        <button type="button" className={css.add} aria-label="Add" onClick={addHere}>
-          <Icon name="plus" size={22} />
-        </button>
+        <RoundButton icon="plus" label="Add" onClick={addHere} />
       )}
       <Questions rows={rows} lines={cinematic.lines} />
+      {shot && (
+        <PhonePicture
+          key={shot.key}
+          id={item.id}
+          cinematic={cinematic}
+          shot={shot}
+          uploads={uploads}
+          onChange={change}
+          onWritten={history.stopWriting}
+          onUndo={history.canUndo ? undo : undefined}
+          onClose={() => setPictured(undefined)}
+        />
+      )}
+      <UploadMessage uploads={uploads} state={item.state} safe={safe} />
       {settling && <ConflictWindow item={item} onClose={() => setSettling(false)} />}
     </div>
   );

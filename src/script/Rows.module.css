@@ -180,6 +180,17 @@
   flex: none;
 }
 
+.enlarges {
+  cursor: zoom-in;
+}
+
+.noPicture {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--mint);
+  color: var(--mint);
+}
+
 .music {
   background: var(--music-tint);
   box-shadow: inset 3px 0 var(--music);

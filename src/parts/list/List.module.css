@@ -1,0 +1,450 @@
+.list {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+
+.tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.search {
+  position: relative;
+  min-width: 80px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.search svg {
+  position: absolute;
+  left: 9px;
+  pointer-events: none;
+}
+
+.search input {
+  width: 100%;
+  height: var(--control);
+  padding: 0 10px 0 30px;
+  border: var(--hairline) solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+
+.search input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.foldAll {
+  width: var(--control);
+  height: var(--control);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: var(--hairline) solid var(--ink);
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.button {
+  height: var(--control);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: var(--hairline) solid var(--ink);
+  white-space: nowrap;
+}
+
+/* The browser's own list of choices opens from it. */
+.by {
+  position: relative;
+}
+
+.by select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.by:focus-within:has(select:focus-visible) {
+  outline: 2px solid var(--rose);
+  outline-offset: -2px;
+}
+
+/* A filter or a grouping that is on. */
+.on,
+.funnel.on {
+  border-color: var(--rose);
+  background: var(--rose-tint);
+  color: var(--rose);
+}
+
+.reset {
+  height: var(--control);
+  flex: none;
+  padding: 0 6px;
+  color: var(--rose);
+  font-weight: 600;
+}
+
+.scroll {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  /* Room for what stands over its end. */
+  padding-bottom: var(--list-end, 0);
+}
+
+/* A frame can be drawn over it, which would mark the words as well. */
+.several {
+  user-select: none;
+}
+
+.frame {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid var(--rose);
+  background: rgb(from var(--rose) r g b / 0.12);
+  pointer-events: none;
+}
+
+.line,
+.place {
+  position: relative;
+  min-width: 0;
+}
+
+/* As wide as the row in it, also where the list scrolls sideways. */
+.line {
+  min-width: 806px;
+}
+
+/* Large enough to hit, around a small box. */
+.box {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+
+.box span {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+
+.box:not([aria-checked='false']) span {
+  border-color: var(--rose);
+  background: var(--rose);
+  color: var(--paper);
+}
+
+.headings .box {
+  margin-left: -8px;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* From edge to edge, above its rows or tiles. */
+.group {
+  position: relative;
+}
+
+.tiles .group {
+  grid-column: 1 / -1;
+  margin: 0 -20px;
+}
+
+.rows .group {
+  min-width: 806px;
+}
+
+.group > button:first-child {
+  width: 100%;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  /* A chosen row below it has the same background. */
+  border: solid var(--ink);
+  border-width: var(--hairline) 0;
+  background: var(--fill-neutral);
+  text-align: left;
+}
+
+/* Room for the tick box. */
+.group > button > i {
+  width: 16px;
+}
+
+.group > button > b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group > button > span {
+  color: var(--text-muted);
+}
+
+/* Under each other with those of the rows, or of the tiles. */
+.group .tick {
+  top: 2px;
+  left: 12px;
+}
+
+.tiles .group .tick {
+  left: 20px;
+}
+
+.tiles .group > button > i {
+  margin-left: 8px;
+}
+
+.line .tick {
+  top: 11px;
+  left: 12px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 18px 14px;
+  padding: 16px 20px 24px;
+}
+
+.tile {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+/* A row without columns. */
+.slim {
+  width: 100%;
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px var(--phone-gutter);
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+}
+
+.slim .small {
+  flex: none;
+}
+
+.words {
+  min-width: 0;
+  display: block;
+}
+
+.large {
+  position: relative;
+  display: block;
+  margin-bottom: 6px;
+  aspect-ratio: 16 / 9;
+}
+
+.large > *,
+.small > * {
+  width: 100%;
+  height: 100%;
+}
+
+/* On top of the picture, with white between the two, so that it shows on any picture. */
+.tile[aria-pressed='true'] .large::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--rose);
+  box-shadow: inset 0 0 0 1px var(--paper);
+  content: '';
+}
+
+.headings,
+.row {
+  width: 100%;
+  min-width: 806px;
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+  text-align: left;
+}
+
+.headings {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  height: var(--control);
+  border-bottom: var(--hairline) solid var(--ink);
+  background: var(--paper);
+  font-size: var(--text-small);
+}
+
+.heading {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.heading.end {
+  justify-content: flex-end;
+}
+
+.funnel {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+}
+
+.sort {
+  height: 31px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  font-weight: 600;
+}
+
+.sort svg {
+  color: var(--text-muted);
+}
+
+.sorted,
+.sorted svg {
+  color: var(--rose);
+}
+
+.sort small {
+  font-size: 10px;
+}
+
+.row {
+  height: 54px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: var(--text-label);
+}
+
+.row:hover {
+  background: var(--line-soft);
+}
+
+.row[aria-pressed='true'],
+.slim[aria-pressed='true'] {
+  background: var(--fill-neutral);
+  box-shadow: inset 3px 0 0 var(--rose);
+}
+
+.small {
+  display: block;
+  width: 72px;
+  aspect-ratio: 16 / 9;
+}
+
+.cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell.end {
+  text-align: right;
+}
+
+.none {
+  padding: 16px 20px;
+  color: var(--text-muted);
+}
+
+/* On a phone, held either way, and in a window as narrow as one. */
+.phone .tools {
+  flex-wrap: nowrap;
+  padding: 10px var(--phone-gutter);
+  border: 0;
+}
+
+/* Low to look at, but as easy to hit as any other. Around the search it lies under what is typed. */
+.phone .search {
+  isolation: isolate;
+}
+
+.phone .search::before {
+  z-index: -1;
+}
+
+.phone .foldAll,
+.phone .button {
+  position: relative;
+}
+
+.phone .search::before,
+.phone .foldAll::after,
+.phone .button::after {
+  position: absolute;
+  inset: -6px -4px;
+  content: '';
+}
+
+.phone .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 50% - 6px), 1fr));
+  gap: 20px 12px;
+  padding: 0 var(--phone-gutter) 24px;
+}
+
+.phone .tiles .group {
+  margin: 0 calc(-1 * var(--phone-gutter));
+}
+
+.phone .group > button:first-child {
+  height: var(--touch);
+  padding: 0 var(--phone-gutter);
+}
+
+.phone .group .tick {
+  top: 6px;
+}
+
+.phone .tiles .group .tick {
+  left: var(--phone-gutter);
+}
+
+.phone .none {
+  padding: 16px var(--phone-gutter);
+}

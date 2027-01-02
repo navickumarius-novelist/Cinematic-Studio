@@ -1,9 +1,10 @@
 import { type MouseEvent, type ReactNode, memo } from 'react';
 
-import { type Shot, type Span, isNotMade } from '../data/cinematic';
+import type { Picture, Shot, Span } from '../data/cinematic';
 import { formatClock, secondsOf } from '../lib/time';
 import { Icon } from '../parts/Icon';
 import { ShotPicture } from '../parts/ShotPicture';
+import { isEmpty, pictureOf } from '../pictures/pictures';
 import { NARRATOR } from './edit';
 import css from './Rows.module.css';
 import { type Entry, type Row, type Scene, goesOn, isLong, wordsOf } from './script';
@@ -56,6 +57,8 @@ export interface Chosen {
 
 interface SceneRowsProps {
   scene: Scene;
+  /** All pictures of the cinematic. */
+  pictures: readonly Picture[] | undefined;
   cues: boolean;
   /** Where in the whole script this scene begins. */
   first: number;
@@ -71,6 +74,8 @@ interface SceneRowsProps {
   onTap?: (at: number, event: MouseEvent) => void;
   /** The label of a line, or of music or ambience, was picked. */
   onLabel?: (at: number) => void;
+  /** The picture of a shot was tapped. Missing where it is only looked at. */
+  onPicture?: (shot: Shot) => void;
 }
 
 /** Drawn again only when something in it changes, so that playing does not redraw a long script. */
@@ -82,6 +87,8 @@ export const SceneRows = memo(function SceneRows(props: SceneRowsProps) {
     .map((row, index) => ({ row, at: firstRow + index }))
     .filter(({ row }) => cues || row.kind === 'line');
   const how = (entry: Entry, at: number): RowProps => ({
+    pictures: props.pictures,
+    onPicture: props.onPicture,
     chosen: at === open ? props.chosen : undefined,
     wide,
     onTap: onTap && ((event) => onTap(at, event)),
@@ -126,7 +133,7 @@ export const SceneRows = memo(function SceneRows(props: SceneRowsProps) {
   );
 });
 
-interface RowProps {
+interface RowProps extends Pick<SceneRowsProps, 'pictures' | 'onPicture'> {
   /** Set on the chosen row. */
   chosen?: Chosen;
   wide: boolean;
@@ -136,7 +143,7 @@ interface RowProps {
   marks: Record<string, unknown>;
 }
 
-function ScriptRow({ row, chosen, wide, onTap, onLabel, marks }: RowProps & { row: Row }) {
+function ScriptRow({ row, pictures, chosen, wide, onTap, onLabel, onPicture, marks }: RowProps & { row: Row }) {
   const common = { ...marks, onClick: onTap };
   const words = (label: ReactNode, empty = hints[row.kind]) => (
     <>
@@ -161,13 +168,32 @@ function ScriptRow({ row, chosen, wide, onTap, onLabel, marks }: RowProps & { ro
   }
   if (row.kind === 'picture') {
     const { id, palette } = row.item;
+    const empty = isEmpty(pictures, row.item);
+    const picture = (
+      <ShotPicture palette={palette} picture={pictureOf(pictures, row.item)} className={css.thumbnail} />
+    );
     return (
       <div className={`${css.cue} ${css.picture}`} {...common}>
-        <ShotPicture palette={palette} className={css.thumbnail} />
+        {onPicture && !(wide && empty) ? (
+          <button
+            type="button"
+            className={`${css.thumbnail} ${empty ? css.noPicture : ''} ${wide ? css.enlarges : ''}`}
+            title={wide ? 'Enlarge' : undefined}
+            aria-label={empty ? `Add picture ${id}` : `Picture ${id}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPicture(row.item);
+            }}
+          >
+            {empty ? <Icon name="upload" size={18} /> : picture}
+          </button>
+        ) : (
+          picture
+        )}
         {words(
           <>
             {`Picture ${id}`}
-            {isNotMade(palette) && !chosen && <span className={css.notMade}>Not generated yet</span>}
+            {empty && wide && !chosen && <span className={css.notMade}>No picture yet</span>}
             {wide && <span className={css.times}>{timeOfPicture(row.item)}</span>}
           </>,
           wide ? undefined : range(row.item),

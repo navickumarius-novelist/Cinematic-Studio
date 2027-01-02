@@ -1,0 +1,78 @@
+/* Clear of the buttons of the player, which stay in reach. */
+.over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px 16px 56px;
+  background: var(--ink-raised);
+  text-align: center;
+}
+
+.over h2 {
+  margin: 0;
+  font-size: var(--text-subtitle);
+  font-weight: 600;
+}
+
+.over p {
+  margin: 0;
+  color: var(--text-muted-on-ink);
+}
+
+/* What is under it stays visible. */
+.through {
+  background: var(--picture-shade);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.buttons .outlined {
+  border: 1px solid var(--paper);
+  background: none;
+}
+
+.buttons .main {
+  color: var(--ink);
+}
+
+.preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.3;
+}
+
+.over > :not(.preview) {
+  position: relative;
+}
+
+.bar {
+  width: min(320px, 60%);
+  height: 4px;
+  background: var(--on-picture-faint);
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+}
+
+/* In a low window the words and the buttons are what counts. */
+@container (max-height: 280px) {
+  .over > svg,
+  .over > .hint {
+    display: none;
+  }
+}

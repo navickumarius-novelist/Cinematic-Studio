@@ -4,6 +4,26 @@ export interface Span {
   duration: number;
 }
 
+/** A picture made elsewhere and brought into the cinematic. Several shots can show the same one. */
+export interface Picture {
+  /** Stays the same when the picture is replaced, so that its shots show the new one. */
+  id: string;
+  /** Names the stored file, and a small copy of it where that is worth having. */
+  file: string;
+  small?: string;
+  /** What the file was called. */
+  name: string;
+  /** In bytes. */
+  size: number;
+  /** In pixels. */
+  width: number;
+  height: number;
+  /** Milliseconds since 1970. */
+  addedAt: number;
+  /** The words it was generated with. */
+  prompt?: string;
+}
+
 export interface Chapter extends Span {
   title: string;
 }
@@ -25,6 +45,8 @@ export interface Shot extends Span {
   palette: Palette;
   /** What the picture shows, in words. */
   description?: string;
+  /** The `id` of its picture. Missing while it has none. */
+  picture?: string;
 }
 
 /** One flat colour: a picture that nobody has made yet. */
@@ -69,6 +91,8 @@ export interface Cinematic {
   duration: number;
   chapters: Chapter[];
   shots: Shot[];
+  /** Missing in cinematics that never had one. */
+  pictures?: Picture[];
   lines: Line[];
   /** Missing in cinematics made before silences could be written down. */
   pauses?: Pause[];

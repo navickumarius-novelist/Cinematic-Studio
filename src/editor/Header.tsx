@@ -19,7 +19,7 @@ interface HeaderProps {
   onUndo?: () => void;
   /** The script lies over the editor, with an Undo of its own. */
   covered: boolean;
-  onDetails: (seen: Cinematic, data: Cinematic) => boolean;
+  onDetails: (data: Cinematic) => boolean;
 }
 
 export function Header({ item, safe, overlaps, onUndo, covered, onDetails }: HeaderProps) {

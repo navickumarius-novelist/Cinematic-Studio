@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 
 import { complete } from '../data/belonging';
 import type { Cinematic } from '../data/cinematic';
+import { type Step, keeping } from './steps';
 import { type Item, sameContent } from './studio';
 import { studio } from './useStudio';
 
@@ -11,7 +12,7 @@ const UNDO = 50;
 interface State<Mark> {
   /** The cinematic as last seen or changed here. */
   seen: Cinematic;
-  past: { cinematic: Cinematic; mark: Mark }[];
+  past: Step<Mark>[];
   /** What is being written. All of it is undone at once. */
   writing?: string;
 }
@@ -33,11 +34,23 @@ export function useHistory<Mark>({ id, data }: Item) {
     /**
      * Makes a change. Refused when something else was changed first.
      * Changes with the same `written` after each other are one step of Undo.
+     * `keep` adds what Undo must not lose to an earlier state, such as a picture that was uploaded.
      */
-    change(cinematic: Cinematic, mark: Mark, written?: string): 'made' | 'same' | 'refused' {
+    change(
+      cinematic: Cinematic,
+      mark: Mark,
+      written?: string,
+      keep?: (before: Cinematic) => Cinematic,
+    ): 'made' | 'same' | 'refused' {
       // An older cinematic is not changed by only learning which shot everything belongs to.
       if (sameContent(cinematic, data) || sameContent(cinematic, complete(data))) return 'same';
       if (!studio.change(id, data, cinematic, written !== undefined)) return 'refused';
+      if (keep) {
+        const kept = keeping([...past, { cinematic: data, mark }], cinematic, keep);
+        // With no step of its own, what is being written goes on.
+        setState({ seen: cinematic, past: kept.slice(-UNDO), writing: kept.length > past.length ? undefined : writing });
+        return 'made';
+      }
       const goesOn = written !== undefined && written === writing;
       const first = goesOn ? past.at(-1)?.cinematic : undefined;
       if (first && (sameContent(cinematic, first) || sameContent(cinematic, complete(first)))) {

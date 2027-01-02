@@ -1,7 +1,7 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { Cinematic } from '../data/cinematic';
-import { sameContent } from '../saving/studio';
+import { sameRows } from '../saving/studio';
 import { type Placed, dropPlace, makeWay } from './place';
 
 /** How long a finger rests on a row before it comes along, in milliseconds. */
@@ -51,7 +51,7 @@ export function useCarry(
 ) {
   const [state, setState] = useState<{ at: number; seen: Cinematic }>();
   // Changed from another device meanwhile, the script may have another row at that place.
-  const carried = active && state && sameContent(state.seen, cinematic) ? state.at : undefined;
+  const carried = active && state && sameRows(state.seen, cinematic) ? state.at : undefined;
   const now = useRef<Held>(undefined);
   /** The tap that ends a carry is not a tap on the row. */
   const justCarried = useRef(false);

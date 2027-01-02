@@ -1,4 +1,5 @@
 import type { Cinematic } from './cinematic';
+import { isId } from './files';
 
 export const MAX_NAME = 200;
 export const MAX_DESCRIPTION = 5000;
@@ -15,6 +16,7 @@ const optional =
   (value) =>
     value === undefined || check(value);
 const seconds: Check = (value) => typeof value === 'number' && value >= 0 && value <= MAX_SECONDS;
+const amount: Check = (value) => Number.isSafeInteger(value) && Number(value) >= 0;
 const shape =
   (fields: Record<string, Check>): Check =>
   (value) =>
@@ -48,7 +50,24 @@ const cinematic = shape({
       note: optional(text),
       palette: shape({ sky: colour, haze: colour, ground: colour }),
       description: optional(text),
+      picture: optional(text),
     }),
+  ),
+  pictures: optional(
+    listOf(
+      shape({
+        id: isId,
+        // These become addresses.
+        file: isId,
+        small: optional(isId),
+        name: text,
+        size: amount,
+        width: amount,
+        height: amount,
+        addedAt: amount,
+        prompt: optional(text),
+      }),
+    ),
   ),
   lines: listOf(shape({ ...inShot, speaker: text, text })),
   pauses: optional(listOf(shape({ ...inShot, text }))),

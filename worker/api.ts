@@ -1,11 +1,9 @@
 import { isCinematic } from '../src/data/check';
+import { isId } from '../src/data/files';
 import type { KeepRequest, SaveRequest } from '../src/saving/messages';
 import { type Database, keep, listVersions, read, save } from './database';
 import { MAX_BYTES, answer, readJson } from './http';
 import { handleMcp } from './mcp';
-
-const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
 
 const isSave = (body: Partial<SaveRequest>): body is SaveRequest =>
   Number.isSafeInteger(body.baseRev) &&

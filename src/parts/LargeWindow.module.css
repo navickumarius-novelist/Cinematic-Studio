@@ -1,0 +1,35 @@
+.window {
+  /* Centred in the main area, beside the side menu. */
+  left: var(--sidebar);
+  width: 1240px;
+  max-width: calc(100% - var(--sidebar) - 32px);
+  height: calc(100% - 72px);
+  max-height: none;
+  flex-direction: column;
+  padding: 0;
+  border: var(--hairline) solid var(--ink);
+  outline: none;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--window-shadow);
+  font-variant-numeric: tabular-nums;
+}
+
+.window[open] {
+  display: flex;
+}
+
+.window::backdrop {
+  left: var(--sidebar);
+  background: var(--behind-window);
+}
+
+.whole {
+  left: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  border: 0;
+  box-shadow: none;
+  font-size: var(--text-phone);
+}

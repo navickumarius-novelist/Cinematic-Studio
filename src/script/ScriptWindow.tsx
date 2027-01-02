@@ -1,11 +1,14 @@
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { Cinematic } from '../data/cinematic';
-import { EDITS } from '../lib/undoKey';
+import type { Cinematic, Shot } from '../data/cinematic';
 import { Button } from '../parts/Button';
 import { CloseButton } from '../parts/CloseButton';
+import { Enlarged } from '../parts/Enlarged';
 import { Icon } from '../parts/Icon';
+import { LargeWindow } from '../parts/LargeWindow';
+import { ShotPicture } from '../parts/ShotPicture';
 import { ViewSwitch } from '../parts/ViewSwitch';
+import { pictureOf } from '../pictures/pictures';
 import { RowTools, WordsField, keepsCursor } from './OpenRow';
 import { Questions } from './Questions';
 import { type Chosen, SceneRows, hints, listLook, range, tappedLetter } from './Rows';
@@ -45,6 +48,8 @@ export function ScriptWindow(props: ScriptWindowProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const { cues, showCues, toggleCues } = useCues(scroller);
   const rows = useRows(cinematic, props.editing, { onCue: showCues, onGo: props.onGo });
+  /** The shot whose picture is shown large. */
+  const [enlarged, setEnlarged] = useState<Shot>();
   /** Read until Edit is pressed, as on the phone. */
   const [changing, setChanging] = useState(false);
   const Frame = view === 'beside' ? Beside : Middle;
@@ -109,7 +114,7 @@ export function ScriptWindow(props: ScriptWindowProps) {
           <CloseButton onClose={onClose} />
         </div>
         {rows.entries.length > 0 ? (
-          <Script {...props} editable={editable && changing} rows={rows} cues={cues} scroller={scroller} />
+          <Script {...props} editable={editable && changing} rows={rows} cues={cues} scroller={scroller} onPicture={setEnlarged} />
         ) : (
           <div className={css.empty}>
             <h3>This script is empty</h3>
@@ -127,6 +132,11 @@ export function ScriptWindow(props: ScriptWindowProps) {
         )}
       </Frame>
       <Questions rows={rows} lines={cinematic.lines} />
+      {enlarged && (
+        <Enlarged name={`Picture ${enlarged.id}`} onClose={() => setEnlarged(undefined)}>
+          <ShotPicture palette={enlarged.palette} picture={pictureOf(cinematic.pictures, enlarged)} whole />
+        </Enlarged>
+      )}
     </>
   );
 }
@@ -145,28 +155,10 @@ function Beside({ children }: FrameProps) {
 }
 
 function Middle({ onClose, children }: FrameProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    // The browser would start at the first button.
-    (element?.querySelector('textarea') ?? element)?.focus({ preventScroll: true });
-    return () => element?.close();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className={css.middle}
-      aria-label="Script"
-      tabIndex={-1}
-      {...{ [EDITS]: '' }}
-      // Escape closes it in the browser first. A close announced after it was shown again does not count.
-      onClose={() => {
-        if (!dialog.current?.open) onClose();
-      }}
-    >
+    <LargeWindow name="Script" written className={css.middle} onClose={onClose}>
       {children}
-    </dialog>
+    </LargeWindow>
   );
 }
 
@@ -176,10 +168,11 @@ interface ScriptProps extends ScriptWindowProps {
   rows: Rows;
   cues: boolean;
   scroller: RefObject<HTMLDivElement | null>;
+  onPicture: (shot: Shot) => void;
 }
 
 /** The chapters and the rows. Drawn anew in the other view, where it goes to the current row again. */
-function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, scroller }: ScriptProps) {
+function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, scroller, onPicture }: ScriptProps) {
   const { entries, open, opened, writing } = rows;
   const scenes = useMemo(() => toScript(cinematic), [cinematic]);
   /** Where in the whole script each scene begins. */
@@ -310,6 +303,7 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
               key={scene.number ?? 'before'}
               wide
               scene={scene}
+              pictures={cinematic.pictures}
               cues={cues}
               first={first}
               open={editable ? own(open) : undefined}
@@ -318,6 +312,8 @@ function Script({ cinematic, editable, view, time, playing, onSeek, rows, cues, 
               carried={own(carried)}
               onTap={stable.onTap}
               onLabel={editable ? stable.onLabel : undefined}
+              // Beside the picture, a click goes to the shot, which shows it large already.
+              onPicture={view === 'middle' ? onPicture : undefined}
             />
           );
         })}

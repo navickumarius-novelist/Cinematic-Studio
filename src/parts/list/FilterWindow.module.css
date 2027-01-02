@@ -1,0 +1,147 @@
+.filter {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-label);
+}
+
+.window {
+  position: fixed;
+  z-index: 8;
+  width: 280px;
+  border: var(--hairline) solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--window-shadow);
+}
+
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: var(--hairline) solid var(--ink);
+}
+
+.top input,
+.top select {
+  min-width: 0;
+  height: 28px;
+  flex: 1;
+  padding: 0 8px;
+  border: var(--hairline) solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+
+.top input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.several {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.several[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.clear {
+  height: 28px;
+  padding: 0 2px;
+}
+
+.clear:disabled {
+  color: var(--text-muted);
+}
+
+.values {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.values p {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--text-muted);
+}
+
+.line {
+  display: flex;
+}
+
+.line:hover {
+  background: var(--fill-neutral);
+}
+
+.fold {
+  width: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.fold + .value {
+  padding-left: 0;
+}
+
+.value {
+  min-width: 0;
+  min-height: 28px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  text-align: left;
+}
+
+.tick {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ink);
+}
+
+.value:not([aria-checked='false']) .tick {
+  border-color: var(--rose-on-ink);
+  background: var(--rose-on-ink);
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.phone {
+  font-size: var(--text-phone);
+}
+
+.phone .top input,
+.phone .top select,
+.phone .several,
+.phone .clear {
+  height: var(--touch);
+}
+
+.phone .several,
+.phone .fold {
+  width: var(--touch);
+}
+
+.phone .value {
+  min-height: var(--touch);
+}

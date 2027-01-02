@@ -14,30 +14,6 @@
 .middle {
   --script-gutter: 24px;
   --script-picture: 160px;
-
-  /* Centred in the main area, beside the side menu. */
-  left: var(--sidebar);
-  width: 1240px;
-  max-width: calc(100% - var(--sidebar) - 32px);
-  height: calc(100% - 72px);
-  max-height: none;
-  flex-direction: column;
-  padding: 0;
-  border: var(--hairline) solid var(--ink);
-  outline: none;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: var(--window-shadow);
-  font-variant-numeric: tabular-nums;
-}
-
-.middle[open] {
-  display: flex;
-}
-
-.middle::backdrop {
-  left: var(--sidebar);
-  background: var(--behind-window);
 }
 
 .top {

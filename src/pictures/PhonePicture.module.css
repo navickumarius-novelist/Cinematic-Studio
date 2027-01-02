@@ -1,0 +1,85 @@
+.top {
+  height: var(--phone-bar);
+  flex: none;
+  display: flex;
+  align-items: center;
+  background: var(--ink);
+  color: var(--paper-on-ink);
+}
+
+.top h1 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+
+.top button {
+  width: var(--touch);
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+}
+
+.top button:disabled {
+  visibility: hidden;
+}
+
+.choosing {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  /* So that the last picture can be moved clear of the round button. */
+  --list-end: calc(var(--round) + 2 * var(--phone-gutter));
+}
+
+.shown {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.large {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+/* A phone on its side is low. */
+@media (orientation: landscape) {
+  .large {
+    height: 60vh;
+    aspect-ratio: auto;
+  }
+}
+
+.details {
+  padding: 16px var(--phone-gutter) 32px;
+}
+
+.two {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.two button {
+  height: 48px;
+  flex: 1;
+  padding: 0 8px;
+  font-size: var(--text-phone);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.two .whole {
+  flex-basis: 100%;
+}
+
+.shot {
+  margin: 0;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}

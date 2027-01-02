@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { type Cinematic, itemAt, lastStarted } from '../data/cinematic';
 import { canFillScreen, toggleFullScreen } from '../lib/fullScreen';
@@ -7,12 +7,25 @@ import { clamp, formatClock, formatTimecode } from '../lib/time';
 import type { Playback } from '../lib/usePlayback';
 import { Icon } from '../parts/Icon';
 import css from './Player.module.css';
+import { Photo } from '../parts/Photo';
 import { ShotPicture } from '../parts/ShotPicture';
+import { fileAddress } from '../data/files';
+import { pictureOf } from '../pictures/pictures';
+import { DROP_HERE } from '../pictures/useFileDrop';
 
 const KEY_STEP = 1;
 
-export function Player({ cinematic, playback }: { cinematic: Cinematic; playback: Playback }) {
-  const { chapters, shots, lines, duration } = cinematic;
+interface PlayerProps {
+  cinematic: Cinematic;
+  playback: Playback;
+  /** Stands over the picture, under the buttons. */
+  over?: ReactNode;
+  /** A file held over it would land here. */
+  landing?: boolean;
+}
+
+export function Player({ cinematic, playback, over, landing = false }: PlayerProps) {
+  const { chapters, shots, lines, duration, pictures } = cinematic;
   const { time, playing, toggle, seek } = playback;
   const [subtitlesOn, setSubtitlesOn] = useState(true);
   const picture = useRef<HTMLDivElement>(null);
@@ -20,6 +33,14 @@ export function Player({ cinematic, playback }: { cinematic: Cinematic; playback
   const chapter = lastStarted(chapters, time);
   const shot = lastStarted(shots, time);
   const line = itemAt(lines, time);
+  const photo = shot && pictureOf(pictures, shot);
+
+  // Loaded ahead, so that the next shot does not begin without its picture.
+  const next = shot && shots.find(({ start }) => start > shot.start);
+  const ahead = next && pictureOf(pictures, next)?.file;
+  useEffect(() => {
+    if (ahead) new Image().src = fileAddress(ahead);
+  }, [ahead]);
 
   const seekWithKeys = (event: KeyboardEvent) => {
     const target = {
@@ -36,10 +57,13 @@ export function Player({ cinematic, playback }: { cinematic: Cinematic; playback
   return (
     <div className={css.stage}>
       <div className={css.fit}>
-        <div className={css.picture} ref={picture}>
-          {shot && <ShotPicture palette={shot.palette} className={css.image} />}
+        <div className={css.picture} ref={picture} {...{ [DROP_HERE]: '' }}>
+          {photo && <Photo picture={photo} large className={css.image} />}
+          {shot && !photo && <ShotPicture palette={shot.palette} className={css.image} />}
           {!shot && <p className={css.empty}>No shots yet</p>}
+          {over}
           <div className={css.shade} />
+          {landing && <div className={css.landing} />}
           {subtitlesOn && line && <p className={css.subtitle}>{line.text}</p>}
           <div className={css.controls}>
             <SeekBar cinematic={cinematic} time={time} seek={seek} onKeyDown={seekWithKeys} />

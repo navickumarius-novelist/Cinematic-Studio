@@ -10,6 +10,7 @@ import { hitWave, speechWave, steadyWave } from '../lib/waveform';
 import { Icon } from '../parts/Icon';
 import { notBuilt } from '../parts/notBuilt';
 import { ShotPicture } from '../parts/ShotPicture';
+import { pictureOf } from '../pictures/pictures';
 import { type Place, type Scene, timeOf } from './shots';
 import css from './Timeline.module.css';
 import { EDGE, SHOT, useShotDrag } from './useShotDrag';
@@ -40,6 +41,8 @@ interface TimelineProps {
   chapter: number | undefined;
   /** The shot whose length is being dragged. */
   stretched: string | undefined;
+  /** The shot that a file from the computer is held over. */
+  dropOn: string | undefined;
   /** A shot was clicked at this moment. */
   onShot: (time: number) => void;
   onChapter: (at: number) => void;
@@ -158,6 +161,7 @@ export function Timeline(props: TimelineProps) {
             chapter={chapter}
             stretched={stretched}
             lifted={carried?.shot.key}
+            dropOn={props.dropOn}
           />
           {landing && <div className={css.landing} style={{ left: timeOf(scenes, landing) * scale }} />}
           <div className={css.playhead} style={{ left: time * scale }} />
@@ -165,7 +169,11 @@ export function Timeline(props: TimelineProps) {
       </div>
       {carried && (
         <div className={css.carried} style={{ left: carried.x, top: carried.y }}>
-          <ShotPicture palette={carried.shot.palette} className={css.carriedPicture} />
+          <ShotPicture
+            palette={carried.shot.palette}
+            picture={pictureOf(cinematic.pictures, carried.shot)}
+            className={css.carriedPicture}
+          />
           <span>{landing ? `To chapter ${numberOf(landing.chapter)}` : 'Drop on the timeline'}</span>
         </div>
       )}
@@ -229,12 +237,13 @@ interface LanesProps {
   stretched: string | undefined;
   /** The shot that is being carried to another place. */
   lifted: string | undefined;
+  dropOn: string | undefined;
 }
 
 /** Everything that stays still while the playhead moves, so it is not redrawn on every frame. */
 const Lanes = memo(function Lanes(props: LanesProps) {
-  const { cinematic, scenes, overlaps, scale, editable, shot: chosen, chapter, stretched, lifted } = props;
-  const { lines, music, ambience, effects, duration } = cinematic;
+  const { cinematic, scenes, overlaps, scale, editable, shot: chosen, chapter, stretched, lifted, dropOn } = props;
+  const { lines, music, ambience, effects, duration, pictures } = cinematic;
   const place = (span: Span) => ({ left: span.start * scale, width: span.duration * scale });
   const shots = scenes.flatMap((scene) => scene.shots);
   // Music and ambience stay in place when the pictures before its end get fewer. What lies past the end waits.
@@ -267,12 +276,12 @@ const Lanes = memo(function Lanes(props: LanesProps) {
         {shots.map((shot) => (
           <ShotTile
             key={shot.key}
-            className={`${css.shot} ${shot.key === chosen ? css.current : ''} ${shot.key === lifted ? css.lifted : ''}`}
+            className={`${css.shot} ${shot.key === chosen ? css.current : ''} ${shot.key === lifted ? css.lifted : ''} ${shot.key === dropOn ? css.dropOn : ''}`}
             style={{ ...place(shot), width: shot.duration * scale + SHARED_BORDER }}
             title={`${shot.id} ${shot.title || 'Untitled'} · ${secondsOf(shot.duration)} s`}
             {...(editable ? { [SHOT]: shot.key } : {})}
           >
-            <ShotPicture palette={shot.palette} className={css.thumbnail} />
+            <ShotPicture palette={shot.palette} picture={pictureOf(pictures, shot)} className={css.thumbnail} />
             <span>{shot.id}</span>
             {shot.duration * scale > ROOM_FOR_TITLE && <span className={css.shotTitle}>{shot.title}</span>}
             {shot.key === stretched && <span className={css.length}>{secondsOf(shot.duration)} s</span>}
