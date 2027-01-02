@@ -109,7 +109,8 @@ interface HeldSound {
   /** The start of the sound, or its end when that is dragged, and the moment that was taken hold of. */
   origin: number;
   grabbed: number;
-  snapping: Snapping;
+  /** Set once it moves. */
+  snapping?: Snapping;
   drag?: Drag;
 }
 
@@ -195,15 +196,17 @@ export function Timeline(props: TimelineProps) {
   });
   const lanes = useRef<HTMLDivElement>(null);
   const sounds = useDrag<HeldSound>(view, {
-    onStart({ on }, { pointerId }) {
+    onStart(now, { pointerId }) {
       // Not the sound itself: while it passes others, it can become another element.
       lanes.current?.setPointerCapture(pointerId);
       pressed.current = undefined;
-      props.onSoundHold(on);
+      const target = targetAt(cinematic, now.on.kind, now.on.at);
+      now.snapping = target && snappingOf(cinematic, target, time);
+      props.onSoundHold(now.on);
     },
     onFollow(now, { x }) {
       const wanted = Math.round((now.origin + timeAt(x) - now.grabbed) * 100) / 100;
-      const drag = snap(now.on.edge, wanted, time, now.snapping, SNAP / scale);
+      const drag = now.snapping ? snap(now.on.edge, wanted, now.snapping, SNAP / scale) : { edge: now.on.edge, time: wanted };
       if (now.drag?.time === drag.time && now.drag.at === drag.at) return;
       now.drag = drag;
       props.onSoundDrag(now.drag);
@@ -219,7 +222,7 @@ export function Timeline(props: TimelineProps) {
     const { start } = target.item;
     // What plays on past the end of the cinematic is taken hold of where it is seen to end.
     const origin = on.edge === 'end' ? Math.min(start + lengthOf(cinematic, target), cinematic.duration) : start;
-    sounds.take(event, { on, origin, grabbed: timeAt(event.clientX), snapping: snappingOf(cinematic, target) });
+    sounds.take(event, { on, origin, grabbed: timeAt(event.clientX) });
   };
   /** The pointer moves the playhead, and not a sound that was just let go. */
   const scrubs = useRef(false);
@@ -289,7 +292,10 @@ export function Timeline(props: TimelineProps) {
   const caught =
     sound &&
     dragged?.at !== undefined &&
-    [sound.item.start, sound.item.start + lengthOf(cinematic, sound)].some((end) => Math.abs(end - dragged.at!) < SLACK)
+    (['start', 'end'] as const).some((edge) => {
+      const place = sound.item.start + (edge === 'end' ? lengthOf(cinematic, sound) : 0);
+      return (dragged.edge ?? edge) === edge && Math.abs(place - dragged.at!) < SLACK;
+    })
       ? dragged.at
       : undefined;
 

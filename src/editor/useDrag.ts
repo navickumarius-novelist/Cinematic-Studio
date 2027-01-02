@@ -71,12 +71,18 @@ export function useDrag<T>(view: RefObject<HTMLElement | null>, actions: Actions
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') run.current.stop(false);
       // What is in hand could be something that Undo takes away.
-      else if (isUndoKey(event)) event.preventDefault();
+      // And the space bar would press what was taken hold of, which still has the focus.
+      else if (isUndoKey(event) || event.key === ' ') event.preventDefault();
+    };
+    const onUp = (event: KeyboardEvent) => {
+      if (event.key === ' ') event.preventDefault();
     };
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onUp, true);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onUp, true);
     };
   }, [active, view]);
 

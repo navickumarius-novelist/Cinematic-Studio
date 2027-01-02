@@ -36,10 +36,14 @@ export function usePlayKey(onPlay: (() => void) | undefined) {
       taken = false;
       event.preventDefault();
     };
+    // Its release can happen in another window.
+    const onBlur = () => void (taken = false);
+    window.addEventListener('blur', onBlur);
     window.addEventListener('pointerdown', onPointer, true);
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onUp);
     return () => {
+      window.removeEventListener('blur', onBlur);
       window.removeEventListener('pointerdown', onPointer, true);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onUp);
