@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Asked, type Column, type DateRule, canGroup, clicked, counts, dayOf, grouped, inOrder, pick, see, select, sorted } from './look';
+import { type Asked, type Column, type DateRule, canGroup, clicked, counts, dayOf, filterText, grouped, inOrder, pick, see, select, sorted } from './look';
 
 interface Boat {
   name: string;
@@ -224,5 +224,30 @@ describe('groups', () => {
     expect(canGroup(name!)).toBe(true);
     expect(canGroup({ ...name!, free: true })).toBe(false);
     expect(canGroup({ ...name!, amount: { unit: 'MB', of: () => 1 } })).toBe(false);
+  });
+});
+
+describe('a filter in words', () => {
+  const port = columns.find(({ key }) => key === 'port')!;
+  const days: Column<Boat> = { key: 'day', name: 'Day', values: ({ day }) => [day], order: ({ day }) => day, dates: true };
+  const size: Column<Boat> = {
+    ...{ key: 'size', name: 'Size', values: () => [], order: ({ crew }) => crew },
+    amount: { unit: 'MB', of: ({ crew }) => crew },
+  };
+
+  it('tells the values by their names, and days by how many', () => {
+    expect(filterText(port, undefined)).toBe('All');
+    expect(filterText(port, ['01', '02'])).toBe('01, 02 Harbour');
+    expect(filterText(days, ['2027-01-31'])).toBe('31 Jan 2027');
+    expect(filterText(days, ['2027-01-31', '2027-02-01'])).toBe('2 days');
+  });
+
+  it('tells rules, once they are filled in', () => {
+    expect(filterText(days, { rule: 'on', from: '', to: '' })).toBe('All');
+    expect(filterText(days, { rule: 'before', from: '2027-02-01', to: '' })).toBe('Before 1 Feb 2027');
+    expect(filterText(days, { rule: 'between', from: '2027-01-01', to: '2027-02-01' })).toBe('1 Jan 2027 – 1 Feb 2027');
+    expect(filterText(days, { rule: 'thisMonth', from: '', to: '' })).toBe('This month');
+    expect(filterText(size, { rule: 'range', from: '1', to: '5' })).toBe('1–5 MB');
+    expect(filterText(size, { rule: 'range', from: '', to: '5' })).toBe('To 5 MB');
   });
 });

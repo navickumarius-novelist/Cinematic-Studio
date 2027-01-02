@@ -7,6 +7,7 @@ import { Icon } from '../parts/Icon';
 import { LargeWindow } from '../parts/LargeWindow';
 import { Photo } from '../parts/Photo';
 import { RoundButton } from '../parts/RoundButton';
+import { ViewSwitch } from '../parts/ViewSwitch';
 import details from './Details.module.css';
 import css from './PhonePicture.module.css';
 import { PictureList } from './PictureList';
@@ -72,6 +73,18 @@ export function PhonePicture(props: PhonePictureProps) {
         <button type="button" aria-label="Undo" disabled={!onUndo} onClick={onUndo}>
           <Icon name="undo" size={17} />
         </button>
+        {choosing && (
+          <ViewSwitch
+            plain
+            name="View"
+            views={[
+              { view: 'grid', icon: 'covers', label: 'Grid' },
+              { view: 'table', icon: 'list', label: 'List' },
+            ]}
+            chosen={view}
+            onChoose={show}
+          />
+        )}
       </header>
       <Refused uploads={uploads} />
       {choosing ? (
@@ -83,7 +96,6 @@ export function PhonePicture(props: PhonePictureProps) {
             uploads={uploads}
             view={view}
             compact
-            onView={show}
             chosen={picture ? [picture.id] : []}
             onChoose={choose}
             empty="No pictures yet."

@@ -1,0 +1,119 @@
+.sheet {
+  width: 100%;
+  max-width: none;
+  max-height: min(85dvh, 560px);
+  margin: auto 0 0;
+  padding: 0;
+  border: 0;
+  border-top: var(--hairline) solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-phone);
+  outline: none;
+}
+
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet::backdrop {
+  background: var(--behind-window);
+}
+
+/* The values begin high enough to stay above the keyboard. */
+.tall {
+  height: min(85dvh, 560px);
+}
+
+.top {
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-left: var(--phone-gutter);
+  border-bottom: var(--hairline) solid var(--ink);
+}
+
+.top h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-phone);
+  font-weight: 600;
+}
+
+.back {
+  width: var(--touch);
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+  margin-left: calc(-1 * var(--phone-gutter));
+}
+
+.reset {
+  height: 100%;
+  padding: 0 var(--phone-gutter);
+  color: var(--rose);
+  font-weight: 600;
+}
+
+.lines {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.line {
+  position: relative;
+  width: 100%;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 var(--phone-gutter);
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+}
+
+.line span {
+  flex: none;
+}
+
+.line b {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-weight: 400;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.on,
+.on b {
+  color: var(--rose);
+}
+
+/* The browser's own list of choices opens from it. */
+.line select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+
+.line:has(select:focus-visible) {
+  outline: 2px solid var(--rose);
+  outline-offset: -2px;
+}
+
+.end {
+  flex: none;
+  padding: 12px var(--phone-gutter);
+}
+
+.end button {
+  width: 100%;
+  height: var(--touch);
+  font-size: var(--text-phone);
+}

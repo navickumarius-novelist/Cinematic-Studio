@@ -17,3 +17,20 @@
   background: var(--ink);
   color: var(--paper);
 }
+
+.plain {
+  flex: none;
+  display: flex;
+}
+
+.plain button {
+  width: var(--touch);
+  height: var(--touch);
+  display: grid;
+  place-items: center;
+  color: var(--text-muted-on-ink);
+}
+
+.plain button[aria-pressed='true'] {
+  color: var(--mint);
+}

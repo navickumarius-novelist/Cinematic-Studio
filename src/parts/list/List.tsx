@@ -4,6 +4,7 @@ import { usePhone } from '../../lib/usePhone';
 import { ContextMenu, type MenuItem } from '../ContextMenu';
 import { Icon } from '../Icon';
 import { ViewSwitch } from '../ViewSwitch';
+import { FilterSheet } from './FilterSheet';
 import { FilterWindow } from './FilterWindow';
 import css from './List.module.css';
 import { type Column, type Filters, type Level, canGroup, counts, select } from './look';
@@ -61,6 +62,7 @@ export function List<Row>(props: ListProps<Row>) {
   const { several = false, menu, before } = props;
   const list = useList(props.rows, columns, idOf, props.start, props.startFilters);
   const [open, setOpen] = useState<{ key: string; button: HTMLElement }>();
+  const [sheet, setSheet] = useState(false);
   const opened = columns.find(({ key }) => key === open?.key);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -183,6 +185,8 @@ export function List<Row>(props: ListProps<Row>) {
   const groupable = columns.filter(canGroup);
   const items = menuAt && menu ? menu(menuAt.ids) : [];
 
+  /** How many filters are on, and the grouping. */
+  const on = columns.filter(({ key }) => counts(list.filters[key])).length + Number(list.groupBy !== undefined);
   const tools = {
     fold: list.groups && list.groups.length > 0 && (
       <button
@@ -229,10 +233,7 @@ export function List<Row>(props: ListProps<Row>) {
     ),
     by: groupable.length > 0 && (
       <label className={`${css.button} ${css.by} ${list.groupBy ? css.on : ''}`}>
-        <span>
-          {list.groupBy && <span className={css.byWords}>Group by: </span>}
-          {list.groupBy?.name ?? 'Group by'}
-        </span>
+        {list.groupBy ? `Group by: ${list.groupBy.name}` : 'Group by'}
         <Icon name="more" size={12} />
         <select
           aria-label="Group by"
@@ -248,6 +249,20 @@ export function List<Row>(props: ListProps<Row>) {
         </select>
       </label>
     ),
+    sheet: (
+      <button
+        type="button"
+        className={`${css.button} ${on > 0 ? css.on : ''}`}
+        aria-haspopup="dialog"
+        onClick={() => {
+          setOpen(undefined);
+          setSheet(true);
+        }}
+      >
+        <Icon name="funnel" size={12} />
+        Filter{on > 0 && ` ${on}`}
+      </button>
+    ),
     reset: list.changed && (
       <button type="button" className={css.reset} onClick={list.reset}>
         Reset
@@ -258,7 +273,7 @@ export function List<Row>(props: ListProps<Row>) {
         name="View"
         views={[
           { view: 'grid', icon: 'covers', label: 'Grid' },
-          { view: 'table', icon: 'list', label: compact ? 'List' : 'Table' },
+          { view: 'table', icon: 'list', label: 'Table' },
         ]}
         chosen={view}
         onChoose={(next) => {
@@ -268,11 +283,10 @@ export function List<Row>(props: ListProps<Row>) {
       />
     ),
   };
-  /** On a phone in up to three lines: what is always needed, the filters, and what is there only at times. */
+  /** On a phone what narrows the list, and groups it, is behind one button. */
   const order = phone
-    ? (['search', 'by', 'view', 'filters', 'fold', 'reset'] as const)
+    ? (['fold', 'search', 'sheet', 'view'] as const)
     : (['fold', 'search', 'filters', 'by', 'reset', 'view'] as const);
-
   return (
     <div className={`${css.list} ${phone ? css.phone : ''}`}>
       <div className={css.tools}>
@@ -357,6 +371,21 @@ export function List<Row>(props: ListProps<Row>) {
           filter={list.filters[open.key]}
           onFilter={(filter) => list.setFilter(open.key, filter)}
           onClose={() => setOpen(undefined)}
+        />
+      )}
+      {phone && sheet && (
+        <FilterSheet
+          what={what}
+          count={list.rows.length}
+          filtered={columns.filter(({ key, button, free }) => !free && (button || counts(list.filters[key])))}
+          columns={columns}
+          filters={list.filters}
+          offered={list.offered}
+          onFilter={list.setFilter}
+          groupBy={list.groupBy}
+          onGroup={list.group}
+          onReset={list.changed ? list.reset : undefined}
+          onClose={() => setSheet(false)}
         />
       )}
       {menuAt && items.length > 0 && (

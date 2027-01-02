@@ -105,6 +105,36 @@ function fitsRule({ rule, from, to }: DateRule, day: string, today: string): boo
   }
 }
 
+export const ruleNames: Record<DateRule['rule'], string> = {
+  on: 'On…',
+  before: 'Before…',
+  after: 'After…',
+  between: 'Between…',
+  past: 'Past (before today)',
+  upcoming: 'Upcoming (today on)',
+  thisMonth: 'This month',
+  nextMonth: 'Next month',
+};
+
+const dayName = (day: string) =>
+  new Date(`${day}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** What a filter leaves, in a few words. */
+export function filterText<Row>({ label = (value) => value, dates, amount }: Column<Row>, filter: Filter | undefined) {
+  if (!counts(filter)) return 'All';
+  if (Array.isArray(filter)) {
+    if (!dates) return filter.map(label).join(', ');
+    return filter.length === 1 ? dayName(filter[0]!) : `${filter.length} days`;
+  }
+  const { rule, from, to } = filter;
+  if (rule === 'range') {
+    const unit = amount?.unit ?? '';
+    return from && to ? `${from}–${to} ${unit}` : from ? `From ${from} ${unit}` : `To ${to} ${unit}`;
+  }
+  if (rule === 'between') return `${dayName(from)} – ${dayName(to)}`;
+  return ['on', 'before', 'after'].includes(rule) ? ruleNames[rule].replace('…', ` ${dayName(from)}`) : ruleNames[rule];
+}
+
 const fits = <Row>(row: Row, { key, values, amount }: Column<Row>, filters: Filters, today: string) => {
   const filter = filters[key];
   if (!counts(filter)) return true;

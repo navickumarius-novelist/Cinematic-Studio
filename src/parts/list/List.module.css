@@ -395,45 +395,23 @@
 
 /* On a phone, held either way, and in a window as narrow as one. */
 .phone .tools {
-  gap: 12px 8px;
-  padding: 12px var(--phone-gutter);
+  flex-wrap: nowrap;
+  padding: 10px var(--phone-gutter);
   border: 0;
-  --switch: var(--touch);
 }
 
-.phone .search input,
-.phone .button,
-.phone .reset {
-  height: var(--touch);
-}
-
-.phone .foldAll {
-  width: var(--touch);
-  height: var(--touch);
-}
-
-.phone .buttons {
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
+/* Low to look at, but as easy to hit as any other. */
+.phone .foldAll,
 .phone .button {
-  padding: 0 8px;
-  font-size: var(--text);
+  position: relative;
 }
 
-/* From one edge to the other, however many fit. */
-.phone .buttons .button {
-  flex: 1 0 auto;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 4px;
-}
-
-/* Its arrow and colour tell it, and the search needs the room. */
-.phone .byWords {
-  display: none;
+.phone .search::before,
+.phone .foldAll::after,
+.phone .button::after {
+  position: absolute;
+  inset: -6px -4px;
+  content: '';
 }
 
 .phone .tiles {

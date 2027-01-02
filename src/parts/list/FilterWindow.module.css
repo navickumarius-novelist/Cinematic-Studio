@@ -1,13 +1,18 @@
+.filter {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-label);
+}
+
 .window {
   position: fixed;
   z-index: 8;
   width: 280px;
-  display: flex;
-  flex-direction: column;
   border: var(--hairline) solid var(--ink);
   background: var(--paper);
   color: var(--ink);
-  font-size: var(--text-label);
   box-shadow: var(--window-shadow);
 }
 
@@ -121,24 +126,22 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 700px) {
-  .window {
-    font-size: var(--text-phone);
-  }
+.phone {
+  font-size: var(--text-phone);
+}
 
-  .top input,
-  .top select,
-  .several,
-  .clear {
-    height: var(--touch);
-  }
+.phone .top input,
+.phone .top select,
+.phone .several,
+.phone .clear {
+  height: var(--touch);
+}
 
-  .several,
-  .fold {
-    width: var(--touch);
-  }
+.phone .several,
+.phone .fold {
+  width: var(--touch);
+}
 
-  .value {
-    min-height: var(--touch);
-  }
+.phone .value {
+  min-height: var(--touch);
 }

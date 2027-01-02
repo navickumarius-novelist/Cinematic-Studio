@@ -1,18 +1,19 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { useTouch } from '../../lib/usePhone';
+import { usePhone, useTouch } from '../../lib/usePhone';
 import { Icon } from '../Icon';
 import css from './FilterWindow.module.css';
-import { type Column, type DateRule, type Filter, counts, pick } from './look';
+import { type Column, type DateRule, type Filter, counts, pick, ruleNames } from './look';
 
 interface FilterWindowProps<Row> {
   column: Column<Row>;
-  /** It stands under this one. */
-  button: HTMLElement;
+  /** It stands under this one. Without it, it is a part of what it is in, such as the filters of a phone. */
+  button?: HTMLElement;
   offered: string[];
   filter: Filter | undefined;
   onFilter: (filter: Filter | undefined) => void;
-  onClose: () => void;
+  /** Needed with a button. */
+  onClose?: () => void;
 }
 
 const WIDTH = 280;
@@ -30,16 +31,6 @@ function placeAt({ left, top, bottom }: DOMRect): CSSProperties {
   };
 }
 
-const ruleNames: Record<DateRule['rule'], string> = {
-  on: 'On…',
-  before: 'Before…',
-  after: 'After…',
-  between: 'Between…',
-  past: 'Past (before today)',
-  upcoming: 'Upcoming (today on)',
-  thisMonth: 'This month',
-  nextMonth: 'Next month',
-};
 const monthName = (month: string, length: 'long' | 'short') =>
   new Date(`${month}-01T12:00`).toLocaleDateString('en-GB', { month: length });
 
@@ -75,28 +66,30 @@ export function FilterWindow<Row>({ column, button, offered, filter, onFilter, o
   const { name, dates = false, amount, label = (value: string) => value } = column;
   const box = useRef<HTMLDivElement>(null);
   const touch = useTouch();
+  const phone = usePhone() || !button;
   const [search, setSearch] = useState('');
   const [several, setSeveral] = useState(false);
   /** What was clicked last, where a run with Shift begins. */
   const [since, setSince] = useState<string[]>();
   const [unfolded, setUnfolded] = useState(() => [...new Set(offered.map((day) => day.slice(0, 4)))].slice(-1));
-  const [place] = useState(() => placeAt(button.getBoundingClientRect()));
+  const [place] = useState(() => button && placeAt(button.getBoundingClientRect()));
 
   const close = useRef(onClose);
   useLayoutEffect(() => {
     close.current = onClose;
   });
   useEffect(() => {
+    if (!button) return;
     const press = ({ target }: Event) => {
       if (!(target instanceof Node) || box.current?.contains(target) || button.contains(target)) return;
-      close.current();
+      close.current?.();
     };
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       // Only this, and not the window around the list.
       event.preventDefault();
       event.stopPropagation();
-      close.current();
+      close.current?.();
       button.focus();
     };
     window.addEventListener('pointerdown', press, true);
@@ -139,7 +132,13 @@ export function FilterWindow<Row>({ column, button, offered, filter, onFilter, o
   const needs = rule && ['on', 'before', 'after', 'between'].includes(rule.rule);
 
   return (
-    <div ref={box} className={css.window} role="dialog" aria-label={`Filter ${name.toLowerCase()}`} style={place}>
+    <div
+      ref={box}
+      className={`${css.filter} ${button ? css.window : ''} ${phone ? css.phone : ''}`}
+      role={button ? 'dialog' : 'group'}
+      aria-label={`Filter ${name.toLowerCase()}`}
+      style={place}
+    >
       <div className={css.top}>
         {amount ? (
           <>
