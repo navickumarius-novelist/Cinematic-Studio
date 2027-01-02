@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Cinematic, lastStarted } from '../data/cinematic';
 import { useUndoKey } from '../lib/undoKey';
+import { usePlayKey } from '../lib/playKey';
 import { usePlayback } from '../lib/usePlayback';
 import { ClashWindow } from '../pictures/ClashWindow';
 import { DropHere, EmptyShot, Uploading } from '../pictures/OverPicture';
@@ -197,6 +198,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     toggle();
   };
   const controls = { ...playback, seek: look, toggle: play };
+  usePlayKey(shots.length > 0 && !picturesOpen && !sound.menu && !free && !dragged && !stretched ? play : undefined);
 
   const close = () => {
     leaveRow();

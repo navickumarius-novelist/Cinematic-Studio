@@ -1,10 +1,12 @@
 import { type ComponentProps, type KeyboardEvent, type MouseEvent, type PointerEvent, memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { SLACK } from '../data/belonging';
 import { type Cinematic, type Line, type Sound, type SoundClip, type Span, isOutdated, soundPieces } from '../data/cinematic';
 import { followPlayhead } from '../lib/follow';
 import { DEFAULT_SCALE, rulerStep, zoomBy } from '../lib/scale';
 import { scrub } from '../lib/scrub';
 import { clamp, formatClock, formatTimecode, secondsOf } from '../lib/time';
+import { PLAYS } from '../lib/playKey';
 import type { Playback } from '../lib/usePlayback';
 import { hitWave, speechWave, steadyWave } from '../lib/waveform';
 import { Icon } from '../parts/Icon';
@@ -14,6 +16,7 @@ import { pictureOf } from '../pictures/pictures';
 import { barsOf } from '../sounds/listen';
 import type { Drag, Edge } from '../sounds/arrange';
 import { type SoundKind, type Target, fromOf, lengthOf, soundOf, targetAt } from '../sounds/sounds';
+import { type Snapping, snap, snappingOf } from '../sounds/snap';
 import { useShape } from '../sounds/useShape';
 import type { SoundMenuAt } from '../sounds/useChosenSound';
 import { type Place, type Scene, timeOf } from './shots';
@@ -89,6 +92,9 @@ interface TimelineProps {
   onSoundDrop: (held: ClickedSound, drag: Drag) => void;
 }
 
+/** A sound that is dragged closer than this to something catches on it. In pixels. */
+const SNAP = 8;
+
 export interface ClickedSound {
   kind: SoundKind;
   at: number;
@@ -103,6 +109,7 @@ interface HeldSound {
   /** The start of the sound, or its end when that is dragged, and the moment that was taken hold of. */
   origin: number;
   grabbed: number;
+  snapping: Snapping;
   drag?: Drag;
 }
 
@@ -196,8 +203,9 @@ export function Timeline(props: TimelineProps) {
     },
     onFollow(now, { x }) {
       const wanted = Math.round((now.origin + timeAt(x) - now.grabbed) * 100) / 100;
-      if (now.drag?.time === wanted) return;
-      now.drag = { edge: now.on.edge, time: wanted };
+      const drag = snap(now.on.edge, wanted, time, now.snapping, SNAP / scale);
+      if (now.drag?.time === drag.time && now.drag.at === drag.at) return;
+      now.drag = drag;
       props.onSoundDrag(now.drag);
     },
     onEnd({ on, drag }, keep) {
@@ -211,7 +219,7 @@ export function Timeline(props: TimelineProps) {
     const { start } = target.item;
     // What plays on past the end of the cinematic is taken hold of where it is seen to end.
     const origin = on.edge === 'end' ? Math.min(start + lengthOf(cinematic, target), cinematic.duration) : start;
-    sounds.take(event, { on, origin, grabbed: timeAt(event.clientX) });
+    sounds.take(event, { on, origin, grabbed: timeAt(event.clientX), snapping: snappingOf(cinematic, target) });
   };
   /** The pointer moves the playhead, and not a sound that was just let go. */
   const scrubs = useRef(false);
@@ -277,9 +285,16 @@ export function Timeline(props: TimelineProps) {
     props.onShot(fromKeyboard ? start : clamp(timeAt(event.clientX), start, start + duration - 0.01));
   };
   const landing = carried?.place;
+  /** Where the sound in hand caught on something. Not where there was no room for it. */
+  const caught =
+    sound &&
+    dragged?.at !== undefined &&
+    [sound.item.start, sound.item.start + lengthOf(cinematic, sound)].some((end) => Math.abs(end - dragged.at!) < SLACK)
+      ? dragged.at
+      : undefined;
 
   return (
-    <section className={`${css.timeline} ${sound ? css.soundChosen : ''}`} aria-label="Timeline">
+    <section className={`${css.timeline} ${sound ? css.soundChosen : ''}`} aria-label="Timeline" {...{ [PLAYS]: '' }}>
       <Labels
         tall={sound?.kind}
         onAddSound={editable ? props.onAddSound : undefined}
@@ -348,6 +363,7 @@ export function Timeline(props: TimelineProps) {
           )}
           {landing && <div className={css.landing} style={{ left: timeOf(scenes, landing) * scale }} />}
           <div className={css.playhead} style={{ left: time * scale }} />
+          {caught !== undefined && <div className={css.caught} style={{ left: caught * scale }} />}
         </div>
       </div>
       {carried && (

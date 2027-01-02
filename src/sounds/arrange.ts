@@ -24,6 +24,8 @@ export type Edge = 'start' | 'end';
 export interface Drag {
   edge?: Edge;
   time: number;
+  /** The moment it caught on, see `snap`. Then `time` is meant exactly, and not in steps of a tenth. */
+  at?: number;
 }
 
 /** In seconds. Shorter ones could hardly be taken hold of. Music and ambience need more, as in the script. */
@@ -124,13 +126,13 @@ function nearestRoom(wanted: number, others: readonly Piece[], latest: number): 
 }
 
 /** Lets a sound start at another moment. */
-export function moveSound(cinematic: Cinematic, target: Target, time: number): Arranged | undefined {
+export function moveSound(cinematic: Cinematic, target: Target, time: number, exact = false): Arranged | undefined {
   const found = find(cinematic, target);
   if (!found) return undefined;
   const { own, others } = found;
   // What already starts later than it could be put is not pulled back.
   const latest = Math.max(latestIn(cinematic), own.start);
-  const wanted = clamp(tenths(time), 0, latest);
+  const wanted = clamp(exact ? round(time) : tenths(time), 0, latest);
   const start = isTrack(target.kind) ? nearestRoom(wanted, others, latest) : wanted;
   if (start === undefined || start === own.start) return undefined;
   const moved = { ...own, start, end: round(own.end + start - own.start) };
@@ -158,7 +160,7 @@ function roomOf(kind: SoundKind, own: Piece, others: readonly Piece[]): [number,
 }
 
 /** Hides a part of the sound at its start or end, or shows it again. The rest stays where it is heard. */
-export function trimSound(cinematic: Cinematic, target: Target, edge: Edge, time: number): Arranged | undefined {
+export function trimSound(cinematic: Cinematic, target: Target, edge: Edge, time: number, exact = false): Arranged | undefined {
   const found = find(cinematic, target);
   const sound = soundOf(cinematic, target.item);
   if (!found || !sound) return undefined;
@@ -172,18 +174,19 @@ export function trimSound(cinematic: Cinematic, target: Target, edge: Edge, time
     const first = Math.max(earliest, round(own.start - own.from));
     // Some of the sound has to be left, also where the clip is longer than it.
     const heard = Math.min(own.end, round(own.start - own.from + sound.duration));
-    changed.start = clamp(tenths(time), first, Math.max(own.start, Math.min(round(heard - shortest), latestIn(cinematic))));
+    changed.start = clamp(exact ? round(time) : tenths(time), first, Math.max(own.start, Math.min(round(heard - shortest), latestIn(cinematic))));
     changed.from = round(Math.max(0, own.from + changed.start - own.start));
   } else {
     const last = Math.min(latest, Math.max(own.end, round(own.start + sound.duration - own.from)));
-    changed.end = clamp(round(own.start + tenths(time - own.start)), round(own.start + shortest), last);
+    const wanted = exact ? round(time) : round(own.start + tenths(time - own.start));
+    changed.end = clamp(wanted, round(own.start + shortest), last);
   }
   if (changed.start === own.start && changed.end === own.end) return undefined;
   return arrange(cinematic, target.kind, [...others, changed], changed);
 }
 
-export const dragSound = (cinematic: Cinematic, target: Target, { edge, time }: Drag) =>
-  edge ? trimSound(cinematic, target, edge, time) : moveSound(cinematic, target, time);
+export const dragSound = (cinematic: Cinematic, target: Target, { edge, time, at }: Drag) =>
+  edge ? trimSound(cinematic, target, edge, time, at !== undefined) : moveSound(cinematic, target, time, at !== undefined);
 
 /** Brings back all that was hidden, as far as there is room beside the next music or ambience. */
 export function wholeSound(cinematic: Cinematic, target: Target): Arranged | undefined {
