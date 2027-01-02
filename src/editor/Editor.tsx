@@ -7,6 +7,7 @@ import { ClashWindow } from '../pictures/ClashWindow';
 import { DropHere, EmptyShot, Uploading } from '../pictures/OverPicture';
 import { PicturesWindow } from '../pictures/PicturesWindow';
 import { Refused } from '../pictures/Refused';
+import { UploadMessage } from '../pictures/UploadMessage';
 import { chooseFiles } from '../pictures/chooseFiles';
 import { isEmpty, nextEmpty } from '../pictures/pictures';
 import { useFileDrop } from '../pictures/useFileDrop';
@@ -373,6 +374,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
         )}
         {/* Over Pictures, or alone when that was closed meanwhile. */}
         <ClashWindow cinematic={item.data} uploads={uploads} />
+        <UploadMessage uploads={uploads} />
       </main>
     </div>
   );

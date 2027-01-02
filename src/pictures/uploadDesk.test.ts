@@ -372,7 +372,8 @@ it('asks about all files of one drop at once', async () => {
   const stop = desk.subscribe(() => seen.push(desk.of('a').clashes.length));
   await desk.upload('a', [file('boat.jpg', 'x'), file('sea.jpg', 'y')]);
   stop();
-  expect(seen).toEqual([2]);
+  // Never only one of them.
+  expect([...new Set(seen)]).toEqual([0, 2]);
 });
 
 it('asks again when one that should have replaced a picture failed', async () => {
@@ -411,4 +412,23 @@ it('replaces with the same file when the picture became another one meanwhile', 
   await waiting(3);
   sent.forEach(({ done }) => done());
   await settled(0);
+});
+
+it('counts what one drop brought, and begins anew with the next', async () => {
+  const { id, name } = await clashing();
+  expect(desk.of('a')).toMatchObject({ checking: 0, round: { saved: [], skipped: 0 } });
+  desk.answer('a', [{ id, name, choice: 'skip' }]);
+  await waiting(2);
+  sent[1]!.fail(new Error('No connection'));
+  await vi.waitFor(() => expect(desk.of('a').uploads[0]?.failed).toBe(true));
+  expect(desk.of('a').round).toMatchObject({ ids: [desk.of('a').uploads[0]!.id], saved: [], skipped: 1 });
+  // Tried again on its own, which is a new beginning.
+  desk.retry('a', desk.of('a').uploads[0]!.id);
+  await waiting(3);
+  sent[2]!.done();
+  await settled(0);
+  expect(desk.of('a').round).toMatchObject({ saved: ['sea.jpg'], skipped: 0 });
+  // Only refused files leave nothing to tell.
+  await desk.upload('a', [new File(['words'], 'notes.txt')]);
+  expect(desk.of('a')).toMatchObject({ checking: 0, round: { ids: [], saved: [], skipped: 0 } });
 });

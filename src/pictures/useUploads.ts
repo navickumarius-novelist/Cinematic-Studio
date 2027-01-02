@@ -22,7 +22,7 @@ export function useUploads(
   data: Cinematic,
   make: (next: Cinematic, written?: string, keep?: (before: Cinematic) => Cinematic) => boolean,
 ) {
-  const { uploads, refused, clashes } = useSyncExternalStore(desk.subscribe, () => desk.of(id));
+  const arriving = useSyncExternalStore(desk.subscribe, () => desk.of(id));
   useLayoutEffect(() =>
     desk.open(id, {
       data,
@@ -35,7 +35,9 @@ export function useUploads(
     }),
   );
 
+  const { uploads, refused, clashes } = arriving;
   return {
+    arriving,
     uploads,
     refused,
     clashes,
@@ -44,6 +46,7 @@ export function useUploads(
     retry: (upload: Upload) => desk.retry(id, upload.id),
     discard: (upload: Upload) => desk.discard(id, upload.id),
     dismiss: () => desk.dismiss(id),
+    seen: () => desk.seen(id),
   };
 }
 

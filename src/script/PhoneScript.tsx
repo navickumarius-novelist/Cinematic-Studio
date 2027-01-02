@@ -10,6 +10,7 @@ import { Icon } from '../parts/Icon';
 import { SaveStatus } from '../parts/SaveStatus';
 import { PhonePicture } from '../pictures/PhonePicture';
 import { Refused } from '../pictures/Refused';
+import { UploadMessage } from '../pictures/UploadMessage';
 import { useUploads } from '../pictures/useUploads';
 import type { Item } from '../saving/studio';
 import { useHistory } from '../saving/useHistory';
@@ -257,6 +258,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
           onClose={() => setPictured(undefined)}
         />
       )}
+      <UploadMessage uploads={uploads} />
       {settling && <ConflictWindow item={item} onClose={() => setSettling(false)} />}
     </div>
   );
