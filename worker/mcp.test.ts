@@ -357,7 +357,7 @@ describe('pictures from the chat', () => {
     const [picture] = now.pictures!;
     expect(picture).toMatchObject({ name: 'boat.png', width: 1536, height: 1024, size: 200, addedAt: NOW, prompt: 'A boat.' });
     expect(now.shots[1]!.picture).toBe(picture!.id);
-    expect(data).toMatchObject({ revision: 2, changed_shots: [{ shot: 's2', picture: picture!.id }] });
+    expect(data).toEqual({ revision: 2, put_into: 's2' });
     expect(await bucket.head(picture!.file)).not.toBeNull();
     const told = (await call('read_cinematic', { cinematic: id })).data;
     expect(told.pictures).toEqual([{ picture: picture!.id, name: 'boat.png' }]);

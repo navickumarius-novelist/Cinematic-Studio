@@ -398,7 +398,7 @@ const all: Tool[] = [
         throw new Refused(`There is no picture "${picture}". Read the cinematic for those it has now.`);
       }
       const added = file && (await takePicture(files, file, into, data.pictures ?? [], now));
-      return edit(db, { cinematic: id, revision }, now, (original) => {
+      const answered = await edit(db, { cinematic: id, revision }, now, (original) => {
         const now = withoutRefs(withRefs(original));
         if (!added) return putInShot(now, key, picture);
         const brought = bringIn(now, added, { shot: key, was: into.picture });
@@ -406,6 +406,8 @@ const all: Tool[] = [
         // One that was there already may have words that the person wrote.
         return prompt?.trim() && shown && !shown.prompt ? setPrompt(brought, shown.id, prompt.trim()) : brought;
       });
+      // Nothing else is different, and with many pictures the rest would be told again for each.
+      return { revision: answered.revision, ...('saved' in answered ? { saved: answered.saved } : { put_into: wanted }) };
     },
   },
   {
