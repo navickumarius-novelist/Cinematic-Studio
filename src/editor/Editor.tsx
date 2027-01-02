@@ -374,7 +374,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
         )}
         {/* Over Pictures, or alone when that was closed meanwhile. */}
         <ClashWindow cinematic={item.data} uploads={uploads} />
-        <UploadMessage uploads={uploads} />
+        <UploadMessage uploads={uploads} state={item.state} safe={safe} />
       </main>
     </div>
   );

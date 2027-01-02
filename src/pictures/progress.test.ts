@@ -1,17 +1,18 @@
 import { expect, it } from 'vitest';
 
+import type { SaveState } from '../saving/studio';
 import { progressOf } from './progress';
 import type { Arriving, Clash, Upload } from './uploadDesk';
 
 const upload = (id: string, progress = 0, failed = false): Upload => ({
   ...{ id, name: `${id}.jpg`, preview: '', progress, failed },
 });
-const tell = (change: Partial<Arriving>, round: Partial<Arriving['round']> = {}) =>
+const tell = (change: Partial<Arriving>, round: Partial<Arriving['round']> = {}, kept: SaveState = 'saved') =>
   progressOf({
     ...{ uploads: [], refused: [], clashes: [], checking: 0 },
     ...change,
-    round: { ids: [], saved: [], skipped: 0, ...round },
-  });
+    round: { ids: [], saved: [], skipped: 0, refused: 0, ...round },
+  }, kept);
 
 it('says nothing while nothing happens, or while it is asked', () => {
   expect(tell({})).toBeUndefined();
@@ -37,4 +38,12 @@ it('tells how it ended', () => {
   expect(tell(failed, { ids: ['b'], skipped: 1 })).toEqual({ text: '1 file did not upload, 1 skipped', state: 'failed' });
   // One that failed earlier is no news.
   expect(tell(failed, {})).toBeUndefined();
+});
+
+it('does not say saved before the cinematic is, or "all" when some were not taken', () => {
+  const round = { ids: ['a', 'b'], saved: ['a.jpg', 'b.jpg'] };
+  expect(tell({}, round, 'saving')).toEqual({ text: 'Saving…', state: 'busy' });
+  expect(tell({}, round, 'offline')).toEqual({ text: 'All 2 files uploaded, but not saved yet', state: 'failed' });
+  expect(tell({}, { ...round, refused: 3 })?.text).toBe('2 files saved, 3 not taken');
+  expect(tell({}, { refused: 3 })).toBeUndefined();
 });

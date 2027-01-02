@@ -432,3 +432,14 @@ it('counts what one drop brought, and begins anew with the next', async () => {
   await desk.upload('a', [new File(['words'], 'notes.txt')]);
   expect(desk.of('a')).toMatchObject({ checking: 0, round: { ids: [], saved: [], skipped: 0 } });
 });
+
+it('counts a refused file, and tells nothing more once the last failed one is dismissed', async () => {
+  await desk.upload('a', [new File(['words'], 'notes.txt'), file('boat.jpg'), file('sea.jpg')]);
+  await waiting(2);
+  sent[0]!.done();
+  sent[1]!.fail(new Error('No connection'));
+  await vi.waitFor(() => expect(desk.of('a').uploads.map(({ failed }) => failed)).toEqual([true]));
+  expect(desk.of('a').round).toMatchObject({ saved: ['boat.jpg'], refused: 1 });
+  desk.discard('a', desk.of('a').uploads[0]!.id);
+  expect(desk.of('a').round).toMatchObject({ ids: [], saved: [] });
+});

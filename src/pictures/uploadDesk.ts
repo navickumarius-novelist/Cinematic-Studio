@@ -68,12 +68,14 @@ interface Running {
 }
 
 /** What was asked for at once, or while that was still going on, to tell how it went. */
-interface Round {
+export interface Round {
   /** Every upload of it, also those that are there by now. */
   ids: string[];
   /** The names of those that are there. */
   saved: string[];
   skipped: number;
+  /** Those that were no good, which are named with the reason elsewhere. */
+  refused: number;
 }
 
 /** What is on its way into one cinematic. */
@@ -85,7 +87,7 @@ export interface Arriving {
   checking: number;
   round: Round;
 }
-const NO_ROUND: Round = { ids: [], saved: [], skipped: 0 };
+const NO_ROUND: Round = { ids: [], saved: [], skipped: 0, refused: 0 };
 const NOTHING: Arriving = { uploads: [], refused: [], clashes: [], checking: 0, round: NO_ROUND };
 
 /** A cinematic that is on screen, where what lands has to go through its Undo. */
@@ -166,9 +168,9 @@ export class UploadDesk {
     if (checking === 0 && clashes.length === 0 && uploads.every(({ failed }) => failed)) this.seen(id);
   }
 
-  /** How it went has been told. */
-  seen(id: string) {
-    this.change(id, () => ({ round: NO_ROUND }));
+  /** How it went has been told. A newer round is left alone. */
+  seen(id: string, round = this.of(id).round) {
+    if (this.of(id).round === round) this.change(id, () => ({ round: NO_ROUND }));
   }
 
   private async take(id: string, files: readonly File[], goal: Goal) {
@@ -295,17 +297,24 @@ export class UploadDesk {
   }
 
   /** Gives up on one that did not upload, or is done with one that did. */
-  discard(id: string, key: string, saved = false) {
+  discard(id: string, key: string, why: 'dismissed' | 'refused' | 'saved' = 'dismissed') {
     const upload = this.find(id, key);
     if (!upload) return;
     this.jobs.delete(key);
     URL.revokeObjectURL(upload.preview);
     this.change(id, ({ uploads, round }) => ({
       uploads: uploads.filter((one) => one.id !== key),
-      round: saved
-        ? { ...round, saved: [...round.saved, upload.name] }
-        : { ...round, ids: round.ids.filter((one) => one !== key) },
+      round:
+        why === 'saved'
+          ? { ...round, saved: [...round.saved, upload.name] }
+          : {
+              ...round,
+              ids: round.ids.filter((one) => one !== key),
+              skipped: round.skipped + Number(why === 'dismissed' && round.ids.includes(key)),
+            },
     }));
+    // Somebody who dismisses the last one knows how it went.
+    if (why === 'dismissed' && this.of(id).uploads.every(({ failed }) => failed)) this.seen(id);
   }
 
   /** The refusals have been read. */
@@ -353,7 +362,10 @@ export class UploadDesk {
   }
 
   private refuse(id: string, name: string, why: string) {
-    this.change(id, ({ refused }) => ({ refused: [...refused, { name, why }] }));
+    this.change(id, ({ refused, round }) => ({
+      refused: [...refused, { name, why }],
+      round: { ...round, refused: round.refused + 1 },
+    }));
   }
 
   private async run(id: string, key: string, before: readonly Running[]): Promise<Picture | undefined> {
@@ -395,12 +407,12 @@ export class UploadDesk {
       if (!(await this.land(id, key, landing))) {
         throw new Error('The cinematic kept changing');
       }
-      this.discard(id, key, true);
+      this.discard(id, key, 'saved');
       return landing;
     } catch (error) {
       if (error instanceof Refused) {
         this.refuse(id, picture.name, error.message);
-        this.discard(id, key);
+        this.discard(id, key, 'refused');
       } else {
         this.update(id, key, { failed: true });
       }

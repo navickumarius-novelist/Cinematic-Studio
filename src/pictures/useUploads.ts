@@ -3,7 +3,7 @@ import { useLayoutEffect, useSyncExternalStore } from 'react';
 import type { Cinematic } from '../data/cinematic';
 import { studio } from '../saving/useStudio';
 import { type Goal, bringIn } from './pictures';
-import { type Answer, type Upload, UploadDesk } from './uploadDesk';
+import { type Answer, type Round, type Upload, UploadDesk } from './uploadDesk';
 
 const desk = new UploadDesk(studio);
 
@@ -46,7 +46,7 @@ export function useUploads(
     retry: (upload: Upload) => desk.retry(id, upload.id),
     discard: (upload: Upload) => desk.discard(id, upload.id),
     dismiss: () => desk.dismiss(id),
-    seen: () => desk.seen(id),
+    seen: (round: Round) => desk.seen(id, round),
   };
 }
 

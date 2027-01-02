@@ -258,7 +258,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
           onClose={() => setPictured(undefined)}
         />
       )}
-      <UploadMessage uploads={uploads} />
+      <UploadMessage uploads={uploads} state={item.state} safe={safe} />
       {settling && <ConflictWindow item={item} onClose={() => setSettling(false)} />}
     </div>
   );
