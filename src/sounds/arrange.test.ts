@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isCinematic } from '../data/check';
 import { type Cinematic, type Sound, newCinematic, soundPieces } from '../data/cinematic';
 import { addChapter, addShot, moveShot, overlapping, setLength } from '../editor/shots';
-import { addLineAt, setContinues, setText } from '../script/edit';
+import { addLineAt, remove, setContinues, setText } from '../script/edit';
 import { type Arranged, duplicateSound, moveSound, nudgeSound, splitSound, trimSound, wholeSound } from './arrange';
 import { type FileKind, type SoundKind, bringInSound, clipsOf, cuesOf, entryOf, follow, goalAt, removeSound, targetAt } from './sounds';
 
@@ -152,6 +152,42 @@ describe('a sound given its end on purpose', () => {
   });
 });
 
+describe('music in front of one that is removed', () => {
+  const script = (cinematic: Cinematic, at: number) => remove(cinematic, entryOf(cinematic, { kind: 'music', at }))!.cinematic;
+  const timeline = (cinematic: Cinematic, at: number) => removeSound(cinematic, target(cinematic, 'music', at));
+  /** Music trimmed to end at 8, or the first half of a split there, and another one caught right behind it. */
+  const trimmed = (() => {
+    const some = put(story(), 'music', 2, 60);
+    return good(trimSound(some, target(some, 'music'), 'end', 8)).cinematic;
+  })();
+  const halved = (() => {
+    const some = put(story(), 'music', 2, 60);
+    const { cinematic, target: second } = good(splitSound(some, target(some, 'music'), 8));
+    return timeline(cinematic, second.at);
+  })();
+  const caught = (before: Cinematic) => {
+    const later = put(before, 'music', 12, 5, 'Two.mp3');
+    return good(moveSound(later, target(later, 'music', 1), 8, true)).cinematic;
+  };
+
+  it.each([['timeline', timeline], ['script', script]])('stays as it was when that is done on the %s', (_, removed) => {
+    for (const before of [trimmed, halved]) {
+      const two = caught(before);
+      expect(times(two, 'music')).toEqual([[2, 6, 0], [8, 5, 0]]);
+      expect(times(removed(two, 1), 'music')).toEqual([[2, 6, 0]]);
+      expect(times(removed(two, 0), 'music')).toEqual([[8, 5, 0]]);
+    }
+  });
+
+  it('leaves those after it alone too, and can be made whole again', () => {
+    const three = put(caught(trimmed), 'music', 15, 9, 'Three.mp3');
+    const left = timeline(three, 1);
+    expect(times(left, 'music')).toEqual([[2, 6, 0], [15, 9, 0]]);
+    const whole = good(wholeSound(left, target(left, 'music'))).cinematic;
+    expect(times(whole, 'music')).toEqual([[2, 13, 0], [15, 9, 0]]);
+  });
+});
+
 describe('the same file twice', () => {
   const words = (count: number) => 'A long story about the sea. '.repeat(count);
 
@@ -176,7 +212,7 @@ describe('the same file twice', () => {
     expect(long.shots[1]!.start).toBeGreaterThan(25);
     expect(long.music[0]?.duration).toBe(long.shots[1]!.start);
     const near = at(at(story(), 0), 12);
-    expect(times(removeSound(near, target(near, 'music', 1)), 'music')).toEqual([[0, 20, 0]]);
+    expect(times(removeSound(near, target(near, 'music', 1)), 'music')).toEqual([[0, 12, 0]]);
   });
 });
 

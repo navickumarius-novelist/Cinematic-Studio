@@ -188,13 +188,11 @@ describe('music that goes on', () => {
     expect(rest.music).toMatchObject([{ name: 'Storm theme', sound: on.music[0]!.sound }]);
   });
 
-  it('gives its time back to the one before it, up to the end of its chapter or its file', () => {
-    for (const [length, heard] of [[60, 20], [15, 15]] as const) {
-      const first = at(story(), 'music', 0, arrived(length, 'a.mp3'));
-      const second = at(first, 'music', 10, arrived(60, 'b.mp3'));
-      expect(second.music[0]?.duration).toBe(10);
-      expect(spans(removeSound(second, targetAt(second, 'music', 1)!).music)).toEqual([[0, heard]]);
-    }
+  it('leaves the one before it as long as it was when it is removed', () => {
+    const first = at(story(), 'music', 0, arrived(60, 'a.mp3'));
+    const second = at(first, 'music', 10, arrived(60, 'b.mp3'));
+    expect(second.music[0]?.duration).toBe(10);
+    expect(spans(removeSound(second, targetAt(second, 'music', 1)!).music)).toEqual([[0, 10]]);
   });
 
   it('is removed whole on the timeline', () => {

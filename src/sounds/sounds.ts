@@ -1,8 +1,8 @@
 import { SLACK, complete, latestStart, round } from '../data/belonging';
 import { type Cinematic, type Line, type Sound, type SoundClip, lastStarted, nameSounds, soundPieces } from '../data/cinematic';
 import { addShot } from '../editor/shots';
-import { SHORTEST_SOUND, givenLength } from '../script/board';
-import { remove, setVoice } from '../script/edit';
+import { SHORTEST_SOUND } from '../script/board';
+import { setVoice } from '../script/edit';
 import { type LongKind, isLong, listEntries, toScript } from '../script/script';
 
 /** The rules of sounds. Each that changes something takes a cinematic and gives the changed one. */
@@ -246,25 +246,10 @@ export function removeSound(cinematic: Cinematic, { kind, at }: Target): Cinemat
   if (kind === 'effect') {
     return complete({ ...cinematic, effects: cinematic.effects.filter((_, index) => index !== at) });
   }
-  const pieces = soundPieces(cinematic[kind]);
-  const earlier = pieces.findLast((piece) => piece.at < at);
-  const gone = pieces.find((piece) => piece.at === at);
-  const given = earlier && gone && givenLength(earlier, gone);
+  // The one before it stays as long as it was: what was hidden of it is not heard again unasked.
   const after = cinematic[kind].findIndex(({ continues }, index) => index > at && !continues);
-  let left = cinematic;
-  // As in the script, the one before it gets back the time that this one took.
-  for (let row = (after < 0 ? cinematic[kind].length : after) - 1; row >= at; row--) {
-    left = remove(left, entryOf(left, { kind, at: row }))?.cinematic ?? left;
-  }
-  const before = soundPieces(left[kind]).findLast((piece) => piece.at < at);
-  const sound = before && soundOf(left, before);
-  if (!sound) return left;
-  // But no longer than its file is. One that was split or duplicated had its end on purpose, and keeps it.
-  const end = before.start + (given ?? Math.max(0.1, round(sound.duration - fromOf(before))));
-  const track = left[kind].map((clip, index) =>
-    index === at - 1 && clip.start < end ? { ...clip, duration: Math.min(clip.duration, round(end - clip.start)) } : clip,
-  );
-  return complete({ ...left, [kind]: track });
+  const track = cinematic[kind].filter((_, index) => index < at || (after >= 0 && index >= after));
+  return complete({ ...cinematic, [kind]: track });
 }
 
 /** Something to be heard at a moment of the cinematic. */

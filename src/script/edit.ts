@@ -454,6 +454,12 @@ export const remove = (cinematic: Cinematic, at: number) =>
   edit(cinematic, at, (board, target) => {
     const { part } = target;
     if (target.kind === 'row') {
+      const { kind, item } = target.row;
+      for (const row of allRows(board)) {
+        // A file that ended where this one begins may have been trimmed to there, so it does not get longer.
+        const endsHere = 'end' in row && row.kind === kind && Math.abs(row.item.start + row.item.duration - item.start) < SLACK;
+        if (endsHere && row.item.sound) row.most = row.item.duration;
+      }
       takeOut(board, part, target.row);
       return 'none';
     }
