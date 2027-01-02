@@ -168,10 +168,10 @@ export class Mixer {
     for (const cue of this.cues) {
       const buffer = this.open.get(cue.file);
       if (!buffer || this.sounding.has(cue.key)) continue;
-      const end = Math.min(cue.start + cue.duration, cue.start + buffer.duration);
+      const end = Math.min(cue.start + cue.duration, cue.start + buffer.duration - cue.from);
       const from = Math.max(cue.start, at + context.currentTime + MOMENT - since);
       if (cue.start > time + HAND_OVER || from >= end) continue;
-      this.sound(context, cue, buffer, since + from - at, from - cue.start, end - from);
+      this.sound(context, cue, buffer, since + from - at, cue.from + from - cue.start, end - from);
     }
   }
 

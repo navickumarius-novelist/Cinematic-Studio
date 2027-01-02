@@ -9,6 +9,7 @@ import {
   type Pause,
   type Shot,
   nameSounds,
+  soundPieces,
 } from '../data/cinematic';
 import { type LongKind, isLong, listEntries, toScript } from './script';
 
@@ -36,8 +37,8 @@ export type BoardRow = {
   | { kind: 'line'; item: Line }
   | { kind: 'pause'; item: Pause }
   | { kind: 'effect'; item: Effect }
-  /** Music and ambience play over several pictures, so where they end is kept as a place too. */
-  | { kind: LongKind; item: LongSound; end: Place }
+  /** Music and ambience play over several pictures, so where they end is kept as a place too. `most` is the longest they may play. */
+  | { kind: LongKind; item: LongSound; end: Place; most?: number }
 );
 
 /** A moment inside a part, or its very end when `at` is missing. */
@@ -65,6 +66,20 @@ export const newPart = (chapterTitle?: string): Part => ({
   duration: 0,
   rows: [],
 });
+
+type Piece = Pick<LongSound, 'sound' | 'from' | 'duration'>;
+
+/**
+ * How long a piece may play when `next` is the other half of a split or its duplicate, because then
+ * it was given its end on purpose. Undefined when only the next one cuts it off.
+ */
+export function givenLength(piece: Piece, next: Piece): number | undefined {
+  if (!piece.sound || piece.sound !== next.sound) return undefined;
+  const between = round((next.from ?? 0) - (piece.from ?? 0));
+  // Up to where the other half begins in the file, also when a shorter script has cut it for now.
+  if (between > SLACK) return Math.max(piece.duration, between);
+  return Math.abs(between) < SLACK && Math.abs(piece.duration - next.duration) < SLACK ? piece.duration : undefined;
+}
 
 /** `targets` is what stands at each place in `listEntries`. */
 export function takeApart(cinematic: Cinematic): { board: Board; targets: Target[] } {
@@ -126,6 +141,14 @@ export function takeApart(cinematic: Cinematic): { board: Board; targets: Target
       // One that goes on carried it there. Without that, it ends with its own chapter.
       const goesOn = next.row.item.continues;
       row.end = { part: chapterEnd(board, goesOn ? under : part) };
+      if (!goesOn) {
+        const pieces = soundPieces(cinematic[row.kind]);
+        const piece = pieces.findLast(({ start }) => start <= row.item.start);
+        const other = pieces.find(({ start }) => start === next.row.item.start);
+        const most = piece && other && givenLength(piece, other);
+        // Of a piece that goes on under later pictures, this is only the last part.
+        if (most) row.most = round(most - (row.item.start - piece.start));
+      }
     } else if (inside < part.duration - SLACK) row.end = { part, at: inside };
     else row.end = { part, beyond: round(inside - part.duration) };
   }
@@ -196,7 +219,7 @@ export function putTogether(
         const end = endOf(row.end);
         const until = end > times.start + SLACK ? end : endOf({ part: chapterEnd(board, part) });
         // One that starts after its chapter has ended, because shots before it went away, also keeps it.
-        if (until > times.start + SLACK) times.duration = round(until - times.start);
+        if (until > times.start + SLACK) times.duration = Math.min(row.most ?? Infinity, round(until - times.start));
       }
       const item = { ...row.item, ...times };
       (lists[row.kind] as object[]).push(item);

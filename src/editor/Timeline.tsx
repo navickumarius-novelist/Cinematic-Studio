@@ -1,10 +1,12 @@
 import { type ComponentProps, type KeyboardEvent, type MouseEvent, type PointerEvent, memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { type Cinematic, type Sound, type SoundClip, type Span, isOutdated, soundPieces } from '../data/cinematic';
+import { SLACK } from '../data/belonging';
+import { type Cinematic, type Line, type Sound, type SoundClip, type Span, isOutdated, soundPieces } from '../data/cinematic';
 import { followPlayhead } from '../lib/follow';
 import { DEFAULT_SCALE, rulerStep, zoomBy } from '../lib/scale';
 import { scrub } from '../lib/scrub';
-import { clamp, formatClock, secondsOf } from '../lib/time';
+import { clamp, formatClock, formatTimecode, secondsOf } from '../lib/time';
+import { PLAYS } from '../lib/playKey';
 import type { Playback } from '../lib/usePlayback';
 import { hitWave, speechWave, steadyWave } from '../lib/waveform';
 import { Icon } from '../parts/Icon';
@@ -12,11 +14,14 @@ import { notBuilt } from '../parts/notBuilt';
 import { ShotPicture } from '../parts/ShotPicture';
 import { pictureOf } from '../pictures/pictures';
 import { barsOf } from '../sounds/listen';
-import { type SoundKind, type Target, lengthOf, soundOf } from '../sounds/sounds';
+import type { Drag, Edge } from '../sounds/arrange';
+import { type SoundKind, type Target, fromOf, lengthOf, soundOf, targetAt } from '../sounds/sounds';
+import { type Snapping, snap, snappingOf } from '../sounds/snap';
 import { useShape } from '../sounds/useShape';
 import type { SoundMenuAt } from '../sounds/useChosenSound';
 import { type Place, type Scene, timeOf } from './shots';
 import css from './Timeline.module.css';
+import { useDrag } from './useDrag';
 import { EDGE, SHOT, useShotDrag } from './useShotDrag';
 import { nameOfChapter, numberOf } from './words';
 import { hints } from '../script/Rows';
@@ -34,6 +39,8 @@ const SHARED_BORDER = 1;
 const SOUND = 'data-sound';
 /** The same for the words of a line in the row below the voices. */
 const WORDS = 'data-words';
+/** Which end of its sound this is, for trimming it. */
+const TRIM = 'data-trim';
 /** One of the rows that get taller and thinner, with the kind of sound that can be added there. */
 const TRACK = 'data-track';
 /** A second press this soon and this near belongs to a double-click. In milliseconds and pixels. */
@@ -77,15 +84,35 @@ interface TimelineProps {
   onWords: (words: string) => void;
   onWritten: () => void;
   onAddSound: (kind: SoundKind) => void;
+  /** What is being done to the chosen sound with the mouse, and not saved yet. */
+  dragged: Drag | undefined;
+  onSoundHold: (held: ClickedSound) => void;
+  /** Undefined takes the sound back to what it was. */
+  onSoundDrag: (drag: Drag | undefined) => void;
+  onSoundDrop: (held: ClickedSound, drag: Drag) => void;
 }
+
+/** A sound that is dragged closer than this to something catches on it. In pixels. */
+const SNAP = 8;
 
 export interface ClickedSound {
   kind: SoundKind;
   at: number;
 }
 
-/** What was hit: the sound itself, or the words of a line. */
-type Hit = ClickedSound & { words: boolean };
+/** What was hit: the sound itself, one of its ends, or the words of a line. */
+type Hit = ClickedSound & { words: boolean; edge?: Edge };
+
+/** A sound that was taken hold of. */
+interface HeldSound {
+  on: Hit;
+  /** The start of the sound, or its end when that is dragged, and the moment that was taken hold of. */
+  origin: number;
+  grabbed: number;
+  /** Set once it moves. */
+  snapping?: Snapping;
+  drag?: Drag;
+}
 
 /** The last press among the sounds: when and where, and what it hit. */
 interface Press {
@@ -101,16 +128,18 @@ interface Press {
 function soundAt(target: EventTarget): Hit | undefined {
   const element = (target as Element).closest(`[${SOUND}]`);
   const [kind, at] = element?.getAttribute(SOUND)?.split(' ') ?? [];
-  return element ? { kind: kind as SoundKind, at: Number(at), words: element.hasAttribute(WORDS) } : undefined;
+  if (!element) return undefined;
+  const edge = (target as Element).closest(`[${TRIM}]`)?.getAttribute(TRIM) as Edge | undefined;
+  return { kind: kind as SoundKind, at: Number(at), words: element.hasAttribute(WORDS), ...(edge && { edge }) };
 }
 
 export function Timeline(props: TimelineProps) {
-  const { cinematic, scenes, overlaps, playback, editable, shot, chapter, stretched, sound } = props;
+  const { cinematic, scenes, overlaps, playback, editable, shot, chapter, stretched, sound, dragged } = props;
   const { time, playing, seek } = playback;
   const [scale, setScale] = useState(DEFAULT_SCALE);
-  /** While a length is dragged the timeline gets no narrower, or it would slide under the pointer. */
+  /** While a length or a sound is dragged the timeline gets no narrower, or it would slide under the pointer. */
   const [widest, setWidest] = useState(cinematic.duration);
-  const length = stretched ? Math.max(widest, cinematic.duration) : cinematic.duration;
+  const length = stretched || dragged ? Math.max(widest, cinematic.duration) : cinematic.duration;
   if (length !== widest) setWidest(length);
   const view = useRef<HTMLDivElement>(null);
   const previousTime = useRef(time);
@@ -153,14 +182,50 @@ export function Timeline(props: TimelineProps) {
     if (target !== undefined) view.current.scrollLeft = target;
   }, [time, playing, scale]);
 
-  const { carried, hand, timeAt, wasDrag } = useShotDrag(view, {
+  const timeAt = (x: number) => {
+    const element = view.current;
+    return element ? (element.scrollLeft + x - element.getBoundingClientRect().left) / scale : 0;
+  };
+  const { carried, hand, wasDrag } = useShotDrag(view, {
     scenes,
-    scale,
+    timeAt,
     onStart: props.onDragStart,
     onMove: props.onMove,
     onStretch: props.onStretch,
     onLength: props.onLength,
   });
+  const lanes = useRef<HTMLDivElement>(null);
+  const sounds = useDrag<HeldSound>(view, {
+    onStart(now, { pointerId }) {
+      // Not the sound itself: while it passes others, it can become another element.
+      lanes.current?.setPointerCapture(pointerId);
+      pressed.current = undefined;
+      const target = targetAt(cinematic, now.on.kind, now.on.at);
+      now.snapping = target && snappingOf(cinematic, target, time);
+      props.onSoundHold(now.on);
+    },
+    onFollow(now, { x }) {
+      const wanted = Math.round((now.origin + timeAt(x) - now.grabbed) * 100) / 100;
+      const drag = now.snapping ? snap(now.on.edge, wanted, now.snapping, SNAP / scale) : { edge: now.on.edge, time: wanted };
+      if (now.drag?.time === drag.time && now.drag.at === drag.at) return;
+      now.drag = drag;
+      props.onSoundDrag(now.drag);
+    },
+    onEnd({ on, drag }, keep) {
+      if (keep && drag) props.onSoundDrop(on, drag);
+      else props.onSoundDrag(undefined);
+    },
+  });
+  const holdSound = (event: PointerEvent, on: Hit) => {
+    const target = targetAt(cinematic, on.kind, on.at);
+    if (!target || sounds.isHeld()) return;
+    const { start } = target.item;
+    // What plays on past the end of the cinematic is taken hold of where it is seen to end.
+    const origin = on.edge === 'end' ? Math.min(start + lengthOf(cinematic, target), cinematic.duration) : start;
+    sounds.take(event, { on, origin, grabbed: timeAt(event.clientX) });
+  };
+  /** The pointer moves the playhead, and not a sound that was just let go. */
+  const scrubs = useRef(false);
   const scrubbing = scrub((x) => seek(x / scale), { onHold: playback.hold, onRelease: playback.release });
   /**
    * The rows change their height when a sound is chosen, so the second click of a double-click can
@@ -175,7 +240,9 @@ export function Timeline(props: TimelineProps) {
     const again =
       last && !last.second && at - last.at < DOUBLE.within && Math.hypot(x - last.x, y - last.y) < DOUBLE.near;
     pressed.current = again ? { ...last, second: true } : { at, x, y, on: soundAt(event.target), second: false };
-    return again || pressed.current.on !== undefined;
+    const { on } = pressed.current;
+    if (on) holdSound(event, on);
+    return again || on !== undefined;
   };
   /** Gives true when the click was on a sound. */
   const clickSound = (event: MouseEvent, fromKeyboard: boolean): boolean => {
@@ -198,14 +265,17 @@ export function Timeline(props: TimelineProps) {
     return { x, y, time: clamp(timeAt(x), 0, cinematic.duration) };
   };
   const press = (event: PointerEvent<HTMLElement>) => {
+    sounds.forget();
+    scrubs.current = false;
     const onShot = hand.onPointerDown(event);
     if (isField(event.target) || pressTrack(event)) return;
     if (editable && (onShot || (event.target as Element).closest(`[${CHAPTER}]`))) return;
+    scrubs.current = true;
     scrubbing.onPointerDown(event);
   };
   const click = (event: MouseEvent) => {
     const fromKeyboard = event.detail === 0;
-    if (!editable || isField(event.target) || (!fromKeyboard && wasDrag())) return;
+    if (!editable || isField(event.target) || (!fromKeyboard && (wasDrag() || sounds.wasDrag()))) return;
     if (clickSound(event, fromKeyboard)) return;
     const target = event.target as Element;
     const number = target.closest(`[${CHAPTER}]`);
@@ -218,9 +288,19 @@ export function Timeline(props: TimelineProps) {
     props.onShot(fromKeyboard ? start : clamp(timeAt(event.clientX), start, start + duration - 0.01));
   };
   const landing = carried?.place;
+  /** Where the sound in hand caught on something. Not where there was no room for it. */
+  const caught =
+    sound &&
+    dragged?.at !== undefined &&
+    (['start', 'end'] as const).some((edge) => {
+      const place = sound.item.start + (edge === 'end' ? lengthOf(cinematic, sound) : 0);
+      return (dragged.edge ?? edge) === edge && Math.abs(place - dragged.at!) < SLACK;
+    })
+      ? dragged.at
+      : undefined;
 
   return (
-    <section className={`${css.timeline} ${sound ? css.soundChosen : ''}`} aria-label="Timeline">
+    <section className={`${css.timeline} ${sound ? css.soundChosen : ''}`} aria-label="Timeline" {...{ [PLAYS]: '' }}>
       <Labels
         tall={sound?.kind}
         onAddSound={editable ? props.onAddSound : undefined}
@@ -229,15 +309,23 @@ export function Timeline(props: TimelineProps) {
       />
       <div className={css.view} ref={view}>
         <div
-          className={css.lanes}
+          className={`${css.lanes} ${dragged ? (dragged.edge ? css.trimming : css.moving) : ''}`}
+          ref={lanes}
           style={{ width: length * scale }}
           onPointerDown={press}
           onPointerMove={(event) => {
             hand.onPointerMove(event);
-            scrubbing.onPointerMove(event);
+            sounds.hand.onPointerMove(event);
+            if (scrubs.current) scrubbing.onPointerMove(event);
           }}
-          onPointerUp={hand.onPointerUp}
-          onPointerCancel={hand.onPointerCancel}
+          onPointerUp={(event) => {
+            hand.onPointerUp(event);
+            sounds.hand.onPointerUp(event);
+          }}
+          onPointerCancel={(event) => {
+            hand.onPointerCancel(event);
+            sounds.hand.onPointerCancel(event);
+          }}
           onLostPointerCapture={scrubbing.onLostPointerCapture}
           onClick={click}
           onContextMenu={(event) => {
@@ -274,8 +362,14 @@ export function Timeline(props: TimelineProps) {
               onDone={props.onWritten}
             />
           )}
+          {sound && dragged && (
+            <span className={`${css.said} ${css[`field-${sound.kind}`]}`} style={{ left: sound.item.start * scale }}>
+              {dragged.edge ? `${secondsOf(lengthOf(cinematic, sound))} s` : formatTimecode(sound.item.start)}
+            </span>
+          )}
           {landing && <div className={css.landing} style={{ left: timeOf(scenes, landing) * scale }} />}
           <div className={css.playhead} style={{ left: time * scale }} />
+          {caught !== undefined && <div className={css.caught} style={{ left: caught * scale }} />}
         </div>
       </div>
       {carried && (
@@ -547,7 +641,7 @@ function Tile({ marks, ...rest }: TileProps) {
 
 interface ClipProps {
   look: string | undefined;
-  span: Span;
+  span: Line | SoundClip;
   scale: number;
   /** A pattern instead of a real sound, in the sample. */
   drawn: string | undefined;
@@ -562,6 +656,7 @@ interface ClipProps {
 
 function Clip({ look, span, scale, drawn, sound, centred = false, outdated = false, chosen, marks, children }: ClipProps) {
   const width = span.duration * scale;
+  const trims = marks !== undefined && sound !== undefined;
   const missing = !drawn && !sound;
   const about = [children || 'Without a name', missing ? 'no sound yet, right-click to upload' : sound?.name, outdated && 'out of date'];
   return (
@@ -571,12 +666,14 @@ function Clip({ look, span, scale, drawn, sound, centred = false, outdated = fal
       title={marks && about.filter(Boolean).join(' · ')}
       marks={marks}
     >
-      {sound && <Shape sound={sound} seconds={span.duration} width={width} centred={centred} />}
+      {sound && <Shape sound={sound} from={fromOf(span)} seconds={span.duration} width={width} centred={centred} />}
       <span className={css.clipName}>
         {outdated && <i className={css.outdated} />}
         {children}
       </span>
       {drawn && <span className={css.wave} style={{ maskImage: drawn }} />}
+      {trims && <span className={`${css.edge} ${css.first}`} title="Drag to trim the start" {...{ [TRIM]: 'start' }} />}
+      {trims && <span className={css.edge} title="Drag to trim the end" {...{ [TRIM]: 'end' }} />}
     </Tile>
   );
 }
@@ -589,19 +686,20 @@ const MAX_BARS = 6000;
 
 interface ShapeProps {
   sound: Sound;
-  /** How much of it is heard. */
+  /** Where in it that begins which is heard, and how much that is. */
+  from: number;
   seconds: number;
   width: number;
   centred: boolean;
 }
 
 /** The real shape of a sound, in time with the ruler. */
-const Shape = memo(function Shape({ sound, seconds, width, centred }: ShapeProps) {
+const Shape = memo(function Shape({ sound, from, seconds, width, centred }: ShapeProps) {
   const { duration, peaks } = useShape(sound);
   const path = useMemo(() => {
     const bars = Math.max(1, Math.min(MAX_BARS, Math.floor(width / BAR_STEP)));
     const step = width / bars;
-    return barsOf({ duration, peaks }, seconds, bars)
+    return barsOf({ duration, peaks }, seconds, bars, from)
       .map((level, bar) => {
         // Of a hundred. What is very quiet is still seen, and what is silent is not.
         const height = level > 0 ? Math.max(2, Math.round(level * 88)) : 0;
@@ -609,7 +707,7 @@ const Shape = memo(function Shape({ sound, seconds, width, centred }: ShapeProps
         return height > 0 ? `M${(bar * step).toFixed(1)} ${top}h${BAR_WIDTH}v${height}h-${BAR_WIDTH}z` : '';
       })
       .join('');
-  }, [duration, peaks, seconds, width, centred]);
+  }, [duration, peaks, from, seconds, width, centred]);
   return (
     <svg className={css.shape} viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" aria-hidden>
       <path d={path} />

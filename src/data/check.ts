@@ -34,8 +34,8 @@ const span = { start: seconds, duration: seconds };
 /** Older cinematics have neither of these. */
 const inShot = { ...span, shot: optional(text), offset: optional(seconds) };
 /** Neither of the two has a file before somebody uploads one. */
-const named = { name: text, sound: optional(isId) };
-const voice = optional(shape({ sound: isId, speaker: text, text }));
+const named = { name: text, sound: optional(isId), from: optional(seconds) };
+const voice = optional(shape({ sound: isId, speaker: text, text, from: optional(seconds) }));
 /** Older cinematics do not say whether one goes on. */
 const longSounds = listOf(shape({ ...span, ...named, continues: optional(yesOrNo) }));
 /** Enough to draw any sound, and little enough for hundreds of them to be saved in one cinematic. */

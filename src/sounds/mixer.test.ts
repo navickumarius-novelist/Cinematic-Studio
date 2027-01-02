@@ -34,7 +34,13 @@ function fakeContext(state = 'running') {
 }
 
 const buffer = (duration: number, length = 1000) => ({ duration, length, numberOfChannels: 2 }) as AudioBuffer;
-const cue = (file: string, start: number, duration: number): Cue => ({ key: `${file} ${start}`, file, start, duration });
+const cue = (file: string, start: number, duration: number, from = 0): Cue => ({
+  key: `${file} ${start}`,
+  file,
+  start,
+  duration,
+  from,
+});
 
 function setUp(cues: Cue[], open = (file: string) => Promise.resolve(buffer(Number(file.split(' ')[1] ?? 100)))) {
   const { context, started } = fakeContext();
@@ -199,4 +205,11 @@ it('stops when the device takes the sound away, so that the picture does not han
   await pass(1);
   expect(cut).toHaveBeenCalledOnce();
   expect(mixer.position()).toBeUndefined();
+});
+
+it('begins a trimmed sound where it was trimmed, also from its middle', async () => {
+  const { mixer, started, settle } = setUp([cue('a', 0, 5, 3), cue('b 9', 1, 10, 7)]);
+  mixer.start(2);
+  await settle();
+  expect(started.map(({ offset, length }) => [Math.round(offset * 10) / 10, Math.round(length * 10) / 10])).toEqual([[5, 3], [8, 1]]);
 });
