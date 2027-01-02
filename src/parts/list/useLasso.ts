@@ -3,25 +3,25 @@ import { type PointerEvent as Press, type RefObject, useEffect, useLayoutEffect,
 import { POPUPS } from '../useClickOutside';
 import { type Box, type Point, frameOf, scrollStep, touches } from './lasso';
 
-/** Marks a row or a tile with its `id`. */
+/** Marks a row or a tile with its place, as a row can stand in several. */
 export const ROW = 'data-row';
 /** A hand is never quite still, so a click may move this far. In pixels. */
 const STILL = 5;
 
 /**
  * Choosing with a frame drawn by the mouse. With Ctrl or Shift, what was chosen stays chosen. A click
- * beside all rows chooses none. `onChoose` is missing where only one row can be chosen.
+ * beside all rows chooses none. `onDraw` is missing where only one row can be chosen.
  */
 export function useLasso(
   scroller: RefObject<HTMLDivElement | null>,
   chosen: readonly string[],
-  /** Gets the rows in the frame as well, in order. */
-  onChoose: ((ids: string[], framed: string[]) => void) | undefined,
+  /** Gets the places in the frame, in order, and the `id` of each row that stays chosen. */
+  onDraw: ((framed: string[], before: readonly string[]) => void) | undefined,
 ) {
   const [frame, setFrame] = useState<Box>();
-  const latest = useRef(onChoose);
+  const latest = useRef(onDraw);
   useLayoutEffect(() => {
-    latest.current = onChoose;
+    latest.current = onDraw;
   });
   const end = useRef<() => void>(undefined);
   useEffect(() => () => end.current?.(), []);
@@ -72,8 +72,7 @@ export function useLasso(
         const place = onPage({ x: left, y: top });
         return touches(box, { left: place.x, top: place.y, right: place.x + width, bottom: place.y + height });
       });
-      const ids = framed.map((row) => row.getAttribute(ROW)!);
-      latest.current?.([...new Set([...before, ...ids])], ids);
+      latest.current?.(framed.map((row) => row.getAttribute(ROW)!), before);
     };
     const scroll = () => {
       element.scrollBy(scrollStep(now.x, screen.left, right), scrollStep(now.y, screen.top, bottom));
@@ -120,5 +119,5 @@ export function useLasso(
     end.current = stop;
   };
 
-  return { frame, press: onChoose && press };
+  return { frame, press: onDraw && press };
 }

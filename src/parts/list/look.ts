@@ -216,7 +216,7 @@ export function grouped<Row>(
   }
   const nameOf = (value: string) =>
     dates ? new Date(`${value}-01T12:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : label(value);
-  const turned = levels[0]?.key === key && levels[0].down ? -1 : 1;
+  const turned = levels.find((level) => level.key === key)?.down ? -1 : 1;
   return [...groups]
     .map(([value, own]) => ({ value, name: nameOf(value), rows: own }))
     .sort(

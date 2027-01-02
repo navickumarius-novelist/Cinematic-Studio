@@ -182,6 +182,9 @@
   align-items: center;
   gap: 8px;
   padding: 0 20px;
+  /* A chosen row below it has the same background. */
+  border: solid var(--ink);
+  border-width: var(--hairline) 0;
   background: var(--fill-neutral);
   text-align: left;
 }

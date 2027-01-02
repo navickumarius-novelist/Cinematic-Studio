@@ -66,7 +66,7 @@ export function List<Row>(props: ListProps<Row>) {
   const table = view === 'table';
   const grid = { gridTemplateColumns: `${several ? '16px ' : ''}72px ${columns.map(({ width }) => width).join(' ')}` };
   /** The place that was clicked last, where a run with Shift begins. */
-  const [since, setSince] = useState(chosen[0]);
+  const [since, setSince] = useState(() => (chosen[0] === undefined ? undefined : { id: chosen[0], place: chosen[0] }));
   const [menuAt, setMenuAt] = useState<{ at: { x: number; y: number }; ids: string[] }>();
   const shown = list.rows.map(idOf);
   /** A row can stand in several groups, so its `id` alone does not tell its place. */
@@ -92,19 +92,21 @@ export function List<Row>(props: ListProps<Row>) {
   const choose = (id: string, place: string, event: MouseEvent, adds = false) => {
     const ctrl = several && (adds || event.ctrlKey || event.metaKey);
     const shift = several && event.shiftKey;
-    const begun = places.some((one) => one.place === since);
+    const begun = places.find((one) => one.place === since?.place) ?? places.find((one) => one.id === since?.id);
     if (shift && begun) {
-      const run = select(place, { shown: places.map((one) => one.place), chosen: [], ctrl: false, since });
+      const shown = places.map((one) => one.place);
+      const run = select(place, { shown, chosen: [], ctrl: false, since: begun.place });
       const ids = places.filter((one) => run.includes(one.place)).map((one) => one.id);
       onChoose([...new Set([...(ctrl ? chosen : []), ...ids])]);
     } else {
       onChoose(select(id, { shown, chosen, ctrl }));
-      setSince(place);
+      setSince({ id, place });
     }
   };
-  const drawn = (ids: string[], [first]: string[]) => {
-    onChoose(ids);
-    if (first !== undefined) setSince(places.find(({ id }) => id === first)?.place);
+  const drawn = (framed: string[], before: readonly string[]) => {
+    const rows = places.filter(({ place }) => framed.includes(place));
+    onChoose([...new Set([...before, ...rows.map(({ id }) => id)])]);
+    if (rows[0]) setSince(rows[0]);
   };
   const lasso = useLasso(scroller, chosen, several ? drawn : undefined);
   const rowProps = (row: Row, group?: string) => ({
@@ -113,7 +115,7 @@ export function List<Row>(props: ListProps<Row>) {
     onClick: (event: MouseEvent) => choose(idOf(row), placeOf(idOf(row), group), event),
   });
   const placeProps = (row: Row, group?: string) => ({
-    [ROW]: idOf(row),
+    [ROW]: placeOf(idOf(row), group),
     onContextMenu:
       menu &&
       ((event: MouseEvent) => {
@@ -122,7 +124,7 @@ export function List<Row>(props: ListProps<Row>) {
         const ids = chosen.includes(id) ? [...chosen] : [id];
         if (!chosen.includes(id)) {
           onChoose(ids);
-          setSince(placeOf(id, group));
+          setSince({ id, place: placeOf(id, group) });
         }
         // The key for it on the keyboard has no place of its own.
         const { left, bottom } = event.currentTarget.getBoundingClientRect();

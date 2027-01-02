@@ -206,7 +206,12 @@ describe('groups', () => {
     const months = ['December 2026', 'January 2027', 'February 2027'];
     expect(by('day').map(([name]) => name)).toEqual(months);
     expect(by('day', { levels: [{ key: 'day', down: true }] }).map(([name]) => name)).toEqual(months.reverse());
-    expect(by('port', { levels: [{ key: 'port', down: true }] }).map(([name]) => name)).toEqual([
+    // Also as the second level.
+    const levels = [
+      { key: 'crew', down: false },
+      { key: 'port', down: true },
+    ];
+    expect(by('port', { levels }).map(([name]) => name)).toEqual([
       '03',
       '02 Harbour',
       '01',

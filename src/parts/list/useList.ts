@@ -62,10 +62,15 @@ export function useList<Row>(
     /** Something is searched, filtered, grouped or ordered in another way than at the start. */
     changed: seen.narrowed || column !== undefined || JSON.stringify(levels) !== JSON.stringify(start),
     /** A picked value that no longer fits is dropped for good, and does not come back with the next search. */
-    setSearch: (text: string) =>
-      setAsked({ ...asked, search: text, filters: see(all, columns, { search: text, filters: seen.filters }, today).filters }),
-    setFilter: (key: string, filter: Filter | undefined) =>
-      setAsked({ ...asked, filters: { ...seen.filters, [key]: filter } }),
+    setSearch: (text: string) => {
+      setAsked({ ...asked, search: text, filters: see(all, columns, { search: text, filters: seen.filters }, today).filters });
+      // What is found is not hidden in a folded group.
+      setFolded([]);
+    },
+    setFilter: (key: string, filter: Filter | undefined) => {
+      setAsked({ ...asked, filters: { ...seen.filters, [key]: filter } });
+      setFolded([]);
+    },
     sortBy: (key: string, more: boolean) => setAsked({ ...asked, levels: clicked(levels, key, { more, stale }) }),
     reset: () => {
       setAsked({ search: '', filters: {}, levels: start });
