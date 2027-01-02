@@ -1,7 +1,7 @@
 import { type Cinematic, type Line, isOutdated } from '../data/cinematic';
 import { formatTimecode, secondsOf } from '../lib/time';
 import { ContextMenu, type MenuItem } from '../parts/ContextMenu';
-import { type Target, lengthOf, soundOf } from './sounds';
+import { type SoundKind, type Target, lengthOf, soundOf } from './sounds';
 import type { SoundMenuAt } from './useChosenSound';
 
 interface SoundMenuProps {
@@ -14,6 +14,34 @@ interface SoundMenuProps {
   onWrite: () => void;
   onRemove: () => void;
   onClose: () => void;
+}
+
+const adds = {
+  line: ['Voices', 'Add line here'],
+  music: ['Music', 'Upload music here'],
+  ambience: ['Ambience', 'Upload ambience here'],
+  effect: ['Effects', 'Upload effect here'],
+} as const;
+
+interface FreeMenuProps {
+  kind: SoundKind;
+  at: SoundMenuAt;
+  onAdd: () => void;
+  onClose: () => void;
+}
+
+/** What can be put into a free place of a row. */
+export function FreeMenu({ kind, at, onAdd, onClose }: FreeMenuProps) {
+  const [title, name] = adds[kind];
+  return (
+    <ContextMenu
+      at={at}
+      title={title}
+      aside={formatTimecode(at.time)}
+      items={[{ name, onPick: onAdd }]}
+      onClose={onClose}
+    />
+  );
 }
 
 /** Everything that can be done with one sound on the timeline. */

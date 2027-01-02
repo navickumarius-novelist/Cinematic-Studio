@@ -12,7 +12,8 @@ import { notBuilt } from '../parts/notBuilt';
 import { ShotPicture } from '../parts/ShotPicture';
 import { pictureOf } from '../pictures/pictures';
 import { barsOf } from '../sounds/listen';
-import { type SoundKind, type Target, clipsOf, lengthOf, soundOf } from '../sounds/sounds';
+import { type SoundKind, type Target, lengthOf, soundOf } from '../sounds/sounds';
+import type { SoundMenuAt } from '../sounds/useChosenSound';
 import { type Place, type Scene, timeOf } from './shots';
 import css from './Timeline.module.css';
 import { EDGE, SHOT, useShotDrag } from './useShotDrag';
@@ -32,7 +33,7 @@ const SHARED_BORDER = 1;
 const SOUND = 'data-sound';
 /** The same for the words of a line in the row below the voices. */
 const WORDS = 'data-words';
-/** One of the rows that get taller and thinner. */
+/** One of the rows that get taller and thinner, with the kind of sound that can be added there. */
 const TRACK = 'data-track';
 /** A second press this soon and this near belongs to a double-click. In milliseconds and pixels. */
 const DOUBLE = { within: 500, near: 6 };
@@ -68,7 +69,9 @@ interface TimelineProps {
   sound: Target | undefined;
   writing: boolean;
   /** A sound was clicked. `menu` says where its menu should open. */
-  onSound: (clicked: ClickedSound, menu?: { x: number; y: number; time: number }) => void;
+  onSound: (clicked: ClickedSound, menu?: SoundMenuAt) => void;
+  /** The free place of a row was clicked with the right button. */
+  onFree: (kind: SoundKind, menu: SoundMenuAt) => void;
   onWrite: (clicked: ClickedSound) => void;
   onWords: (words: string) => void;
   onWritten: () => void;
@@ -184,9 +187,7 @@ export function Timeline(props: TimelineProps) {
     if (!on) return false;
     const isChosen = sound?.kind === on.kind && sound.at === on.at;
     if (fromKeyboard && on.words && isChosen) props.onWrite(on);
-    else if (on.words || hasFile(cinematic, on)) props.onSound(on);
-    // What is missing is all that can be wanted of it.
-    else props.onSound(on, menuAt(event));
+    else props.onSound(on);
     return true;
   };
   const menuAt = (event: MouseEvent) => {
@@ -239,10 +240,13 @@ export function Timeline(props: TimelineProps) {
           onLostPointerCapture={scrubbing.onLostPointerCapture}
           onClick={click}
           onContextMenu={(event) => {
-            const on = editable && !isField(event.target) && soundAt(event.target);
-            if (!on) return;
+            if (!editable || isField(event.target)) return;
+            const on = soundAt(event.target);
+            const row = (event.target as Element).closest(`[${TRACK}]`)?.getAttribute(TRACK);
+            if (!on && !row) return;
             event.preventDefault();
-            props.onSound(on, menuAt(event));
+            if (on) props.onSound(on, menuAt(event));
+            else props.onFree(row as SoundKind, menuAt(event));
           }}
         >
           <Lanes
@@ -288,10 +292,6 @@ export function Timeline(props: TimelineProps) {
 }
 
 const isField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-const hasFile = (cinematic: Cinematic, { kind, at }: ClickedSound) => {
-  const clip = clipsOf(cinematic, kind)[at];
-  return clip !== undefined && soundOf(cinematic, clip) !== undefined;
-};
 
 interface WordsFieldProps {
   target: Target;
@@ -421,7 +421,7 @@ const Lanes = memo(function Lanes(props: LanesProps) {
     chosen: kind === soundKind && at === props.soundAt,
   });
   const track = (kind: 'music' | 'ambience' | 'effect', clips: (SoundClip & { at: number })[], wave: string) => (
-    <div className={trackLook(kind, soundKind)} {...{ [TRACK]: '' }}>
+    <div className={trackLook(kind, soundKind)} {...{ [TRACK]: kind }}>
       {heard(clips).map((clip) => (
         <Clip
           key={clip.at}
@@ -476,7 +476,7 @@ const Lanes = memo(function Lanes(props: LanesProps) {
         ))}
       </div>
 
-      <div className={trackLook('line', soundKind)} {...{ [TRACK]: '' }}>
+      <div className={trackLook('line', soundKind)} {...{ [TRACK]: 'line' }}>
         {lines.map((line, index) => (
           <Clip
             key={index}
@@ -493,7 +493,7 @@ const Lanes = memo(function Lanes(props: LanesProps) {
           </Clip>
         ))}
       </div>
-      <div className={css.track} {...{ [TRACK]: '' }}>
+      <div className={css.track} {...{ [TRACK]: 'line' }}>
         {lines.map((line, index) => {
           const { marks, chosen } = marked('line', index);
           return (
@@ -562,7 +562,7 @@ interface ClipProps {
 function Clip({ look, span, scale, drawn, sound, centred = false, outdated = false, chosen, marks, children }: ClipProps) {
   const width = span.duration * scale;
   const missing = !drawn && !sound;
-  const about = [children || 'Without a name', missing ? 'no sound yet' : sound?.name, outdated && 'out of date'];
+  const about = [children || 'Without a name', missing ? 'no sound yet, right-click to upload' : sound?.name, outdated && 'out of date'];
   return (
     <Tile
       className={`${css.clip} ${look} ${missing ? css.missing : ''} ${chosen ? css.chosen : ''}`}

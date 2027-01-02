@@ -18,7 +18,7 @@ import { ScriptWindow, type ScriptView } from '../script/ScriptWindow';
 import { addLineAt, setSpeaker, setText } from '../script/edit';
 import { listEntries, toScript } from '../script/script';
 import { useEditing } from '../script/useEditing';
-import { SoundMenu } from '../sounds/SoundMenu';
+import { FreeMenu, SoundMenu } from '../sounds/SoundMenu';
 import {
   type SoundKind,
   type Target,
@@ -83,6 +83,8 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const [added, setAdded] = useState<string>();
   const [message, setMessage] = useState<{ text: string; about: Cinematic; count: number; undo: boolean }>();
   const sound = useChosenSound(item.data);
+  /** The menu of a free place on the timeline. */
+  const [free, setFree] = useState<{ kind: SoundKind; at: SoundMenuAt }>();
 
   const cinematic = useMemo(() => {
     const changed = stretched && setLength(item.data, stretched.shot, stretched.length);
@@ -235,7 +237,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const clickSound = ({ kind, at }: ClickedSound, more?: { writing?: boolean; menu?: SoundMenuAt }) =>
     chooseSound(targetAt(item.data, kind, at), more);
   const uploadSound = (on: Target) => chooseFiles((files) => void uploads.upload(files, { sound: goalOf(on) }), false, 'sound');
-  const addSound = (kind: SoundKind) => {
+  const addSound = (kind: SoundKind, time: number) => {
     pause();
     if (kind === 'line') {
       // A line stands under a shot, so the first one brings its own.
@@ -248,7 +250,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     const goal = goalAt(item.data, kind, time);
     if (!goal) {
       const name = kind === 'music' ? 'Music' : 'Ambience';
-      return tell(`${name} begins here already. Replace it, or move the playhead.`, item.data, false);
+      return tell(`${name} begins here already. Replace it, or choose another place.`, item.data, false);
     }
     chooseFiles((files) => void uploads.upload(files, { sound: goal }), false, 'sound');
   };
@@ -447,8 +449,15 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
             sound.write(false);
             history.stopWriting();
           }}
-          onAddSound={addSound}
+          onFree={(kind, at) => {
+            pause();
+            setFree({ kind, at });
+          }}
+          onAddSound={(kind) => addSound(kind, time)}
         />
+        {free && (
+          <FreeMenu {...free} onAdd={() => addSound(free.kind, free.at.time)} onClose={() => setFree(undefined)} />
+        )}
         {sound.target && sound.menu && (
           <SoundMenu
             cinematic={item.data}
