@@ -47,24 +47,13 @@
   opacity: 1;
 }
 
-.folds {
-  display: flex;
-}
-
-.folds button {
+.foldAll {
   width: var(--control);
   height: var(--control);
+  flex: none;
   display: grid;
   place-items: center;
   border: var(--hairline) solid var(--ink);
-}
-
-.folds button + button {
-  border-left: 0;
-}
-
-.folds button:disabled {
-  color: var(--line-tick);
 }
 
 .buttons {
@@ -398,11 +387,8 @@
   }
 
   /* After the search, which has a line of its own. */
-  .folds {
+  .foldAll {
     order: 1;
-  }
-
-  .folds button {
     width: var(--touch);
     height: var(--touch);
   }

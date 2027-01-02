@@ -68,6 +68,7 @@ export function List<Row>(props: ListProps<Row>) {
   /** The place that was clicked last, where a run with Shift begins. */
   const [since, setSince] = useState(() => (chosen[0] === undefined ? undefined : { id: chosen[0], place: chosen[0] }));
   const [menuAt, setMenuAt] = useState<{ at: { x: number; y: number }; ids: string[] }>();
+  const allFolded = list.groups?.every(({ folded }) => folded);
   const shown = list.rows.map(idOf);
   /** A row can stand in several groups, so its `id` alone does not tell its place. */
   const placeOf = (id: string, group?: string) => (group === undefined ? id : `${group}\n${id}`);
@@ -179,26 +180,15 @@ export function List<Row>(props: ListProps<Row>) {
     <div className={css.list}>
       <div className={css.tools}>
         {list.groups && (
-          <div className={css.folds}>
-            <button
-              type="button"
-              aria-label="Collapse all"
-              title="Collapse all"
-              disabled={list.groups.every(({ folded }) => folded)}
-              onClick={() => list.foldAll(list.groups!.map(({ value }) => value))}
-            >
-              <Icon name="collapseAll" />
-            </button>
-            <button
-              type="button"
-              aria-label="Expand all"
-              title="Expand all"
-              disabled={!list.groups.some(({ folded }) => folded)}
-              onClick={() => list.foldAll([])}
-            >
-              <Icon name="expandAll" />
-            </button>
-          </div>
+          <button
+            type="button"
+            className={css.foldAll}
+            aria-label={allFolded ? 'Expand all' : 'Collapse all'}
+            title={allFolded ? 'Expand all' : 'Collapse all'}
+            onClick={() => list.foldAll(allFolded ? [] : list.groups!.map(({ value }) => value))}
+          >
+            <Icon name={allFolded ? 'expandAll' : 'collapseAll'} />
+          </button>
         )}
         <label className={css.search}>
           <Icon name="search" />
