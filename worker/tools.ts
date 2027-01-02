@@ -41,7 +41,7 @@ import { type Database, listSummaries, read, save } from './database';
 import { NOT_ARRIVED, fetchPicture } from './fetchPicture';
 import { type FileStore, keepFile } from './files';
 import { MAX_BYTES, sizeOf } from './http';
-import { GLIMPSE, type Images, SMALL, shrink } from './shrink';
+import { CLOSE_LOOK, GLIMPSE, type Images, SMALL, shrink } from './shrink';
 
 /** Everything the tools work with. */
 export interface Studio extends FileStore {
@@ -87,6 +87,8 @@ Things are called by names such as "c2" (chapter), "s5" (shot) and "s5.3" (row).
 Music and ambience belong to the shot they stand under, like everything else there. One that continues goes on from whatever comes before it of its kind.
 
 A shot without "picture" still waits for its picture. Only when the person asks for pictures, make them from the descriptions of the shots, in a wide 16:9 format and in one style, and put each in with put_picture, one at a time.
+
+To check or redo pictures, take them one by one: look at one alone with look_at_pictures, say what is wrong, make a new one from its prompt with that corrected, and put it with put_picture into every shot that shows the old one. Go on with the next until all that the person asked for are done. If you cannot see a picture, say so and do not guess what is in it.
 
 Write story text in the language the person is using for the story.`;
 
@@ -243,14 +245,15 @@ function toBase64(content: ArrayBuffer): string {
   return btoa(text);
 }
 
-/** How much of a prompt is told, in letters. Some are pages long. */
+/** How much of a prompt is told with several pictures, in letters. Some are pages long. */
 const MAX_TOLD = 600;
 
-/** A picture in small, for an assistant. The stored copy does when no smaller one can be made. */
-async function glimpseOf({ bucket, images }: Studio, file: string, small?: string): Promise<Glimpse | undefined> {
-  const stored = await bucket.get(small ?? file);
-  const made = stored && (await shrink(images, stored.body, GLIMPSE));
-  if (made) return { data: toBase64(made), mimeType: GLIMPSE.format };
+/** A picture for an assistant to see. The stored small copy does when no other can be made. */
+async function glimpseOf({ bucket, images }: Studio, { file, small }: Picture, close: boolean): Promise<Glimpse | undefined> {
+  const how = close ? CLOSE_LOOK : GLIMPSE;
+  const stored = await bucket.get(close ? file : (small ?? file));
+  const made = stored && (await shrink(images, stored.body, how));
+  if (made) return { data: toBase64(made), mimeType: how.format };
   const copy = small === undefined ? null : await bucket.get(small);
   const mimeType = copy?.httpMetadata?.contentType;
   return copy && mimeType ? { data: toBase64(await new Response(copy.body).arrayBuffer()), mimeType } : undefined;
@@ -422,7 +425,7 @@ const all: Tool[] = [
     name: 'look_at_pictures',
     title: 'Look at pictures',
     description:
-      'Shows up to 4 pictures of a cinematic in small, with their names and the prompts they were made with. Use it only when it matters how they look, such as to match their style: read_cinematic already tells which shots have one.',
+      'Shows pictures of a cinematic with their names and the prompts they were made with: one alone large and with its whole prompt, to find what is wrong in it or to make it again, or up to 4 in small, such as to match their style. Use it only when it matters how they look: read_cinematic already tells which shots have one.',
     inputSchema: fields(
       { cinematic, pictures: { ...list('The ids of pictures that read_cinematic told.', ref('A picture.')), maxItems: 4 } },
       ['cinematic', 'pictures'],
@@ -433,10 +436,13 @@ const all: Tool[] = [
       const found = [...new Set(wanted)].map((picture) => pictureOf(data.pictures, { picture }) ?? unknownPicture(picture));
       const images: Glimpse[] = [];
       const told = [];
-      for (const { id: picture, name, prompt, file, small } of found) {
-        const glimpse = await glimpseOf(studio, file, small);
+      // One alone is looked at closely, to find what is wrong in it or to make it again.
+      const close = found.length === 1;
+      for (const one of found) {
+        const { id: picture, name, prompt } = one;
+        const glimpse = await glimpseOf(studio, one, close);
         if (glimpse) images.push(glimpse);
-        const words = prompt && prompt.length > MAX_TOLD ? `${prompt.slice(0, MAX_TOLD)}…` : prompt;
+        const words = !close && prompt && prompt.length > MAX_TOLD ? `${prompt.slice(0, MAX_TOLD)}…` : prompt;
         told.push({ picture, name, prompt: words, image: glimpse ? images.length : 'It cannot be shown now.' });
       }
       return new Seen({ pictures: told }, images);

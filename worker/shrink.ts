@@ -11,6 +11,8 @@ export interface Images {
 export const SMALL = { width: 640, format: 'image/webp', quality: 80 } as const;
 /** Enough to tell what is in a picture, and little for an assistant to read. */
 export const GLIMPSE = { width: 512, format: 'image/jpeg', quality: 60 } as const;
+/** Enough to find what is wrong in one. */
+export const CLOSE_LOOK = { width: 1280, format: 'image/jpeg', quality: 75 } as const;
 
 /**
  * A smaller copy of a picture. Undefined when there is none to be had: a month has 5000 for free, and
@@ -19,7 +21,7 @@ export const GLIMPSE = { width: 512, format: 'image/jpeg', quality: 60 } as cons
 export async function shrink(
   images: Images,
   picture: ReadableStream,
-  { width, format, quality }: typeof SMALL | typeof GLIMPSE,
+  { width, format, quality }: typeof SMALL | typeof GLIMPSE | typeof CLOSE_LOOK,
 ): Promise<ArrayBuffer | undefined> {
   try {
     const made = await images.input(picture).transform({ width, fit: 'scale-down' }).output({ format, quality });

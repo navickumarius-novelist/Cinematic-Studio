@@ -529,7 +529,7 @@ describe('pictures from the chat', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const large = photo();
     chat(() => new Response(large));
-    await put({ file: file(), prompt: 'x'.repeat(5000) });
+    await put({ file: file() });
     const working = images;
     images = { input: () => { throw new Error('9422'); } };
     const { id: picture } = (await stored(id)).data.pictures![0]!;
@@ -537,7 +537,6 @@ describe('pictures from the chat', () => {
     images = working;
     quiet.mockRestore();
     expect(result.content[1]).toMatchObject({ type: 'image', mimeType: 'image/webp' });
-    expect(result.content[0].text.length).toBeLessThan(800);
   });
 
   it('can be looked at, in small', async () => {
@@ -551,7 +550,18 @@ describe('pictures from the chat', () => {
     expect(content).toHaveLength(2);
     expect(content[1]).toMatchObject({ type: 'image', mimeType: 'image/jpeg' });
     const seen = Uint8Array.from(atob(content[1].data), (letter) => letter.charCodeAt(0));
-    expect(pictureSize(seen)!.width).toBe(512);
+    // One alone is not made larger than it is.
+    expect(pictureSize(seen)!.width).toBe(900);
+    chat(() => new Response(photo()));
+    await put({ shot: 's3', file: file(), prompt: 'y'.repeat(5000) }, 2);
+    const other = (await stored(id)).data.pictures![1]!.id;
+    const two = (await look([picture, other])).result.content;
+    const widths = two.slice(1).map(({ data }: { data: string }) =>
+      pictureSize(Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0)))!.width,
+    );
+    expect(widths).toEqual([512, 512]);
+    expect(JSON.parse(two[0].text).pictures[1].prompt).toHaveLength(601);
+    expect(JSON.parse((await look([other])).result.content[0].text).pictures[0].prompt).toHaveLength(5000);
     expect((await look(['nothing'])).result).toMatchObject({ isError: true });
     expect((await look(Array(5).fill(picture))).result.content[0].text).toMatch('too many');
   });
