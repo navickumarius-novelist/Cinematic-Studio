@@ -77,7 +77,7 @@ git branch -vv
 
 **Ideas** get an issue labelled `idea`, in his words, and are not built until he asks.
 
-**Every issue goes into a GitHub milestone** the moment it is opened, ideas too: the current one, unless Marius names another. If the milestone's description says otherwise, correct it and tell him.
+**Every issue goes into a GitHub milestone** the moment it is opened, ideas too. Read the open milestones and choose the one whose goal it serves, not simply the current one. If it truly fits none, create a new one with a clear goal. Tell Marius which one and why, and keep the milestone's description true.
 
 ## Commits
 
