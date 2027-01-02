@@ -46,6 +46,14 @@ describe('the length of a sound', () => {
     expect(soundLength(join(later, later))).toBeCloseTo((2 * 576) / 22_050);
   });
 
+  it('of an MP3 joined from several with their covers, and never only of its beginning', () => {
+    // 100 thousand bytes, written with 7 bits in each.
+    const cover = [...letters('ID3'), 4, 0, 0, 0, 6, 13, 32, ...zeros(100_000)];
+    expect(soundLength(join(frame(), frame(), cover, frame(), frame()))).toBeCloseTo(4 * FRAME);
+    expect(soundLength(join(frame(), frame(), zeros(300_000), frame(), frame()))).toBeUndefined();
+    expect(soundLength(join(frame(), frame(), letters('APETAGEX'), zeros(300_000)))).toBeCloseTo(2 * FRAME);
+  });
+
   it('of an M4A, also when its facts come last', () => {
     const facts = box('moov', box('mvhd', [...zeros(12), ...be(1000), ...be(2500), ...zeros(20)]));
     expect(soundLength(join(ftyp, box('mdat', zeros(50)), facts))).toBe(2.5);

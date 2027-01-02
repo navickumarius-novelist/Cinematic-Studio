@@ -300,17 +300,19 @@ async function takePicture(studio: Studio, file: ChatFile, shot: Shot, taken: re
 const soundExtensions = { 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' } as const;
 
 /** The same for a sound. Its shape is left out: only a browser can open a sound, and draws it then. */
-async function takeSound(studio: Studio, file: ChatFile, words: string, now: number): Promise<Sound> {
+async function takeSound(studio: Studio, file: ChatFile, now: number): Promise<Sound> {
   const content = await fetchFile(file.download_url, 'sound');
   const bytes = new Uint8Array(content);
   const type = soundType(bytes);
   if (!type) throw new Refused('This is not a sound that the studio can open. It takes MP3, WAV, M4A and OGG.');
   const duration = soundLength(bytes);
   if (!duration) throw new Refused('This sound does not tell how long it is, and may be damaged. Tell the person to add it in the studio.');
-  const stored = await nameOf(content);
+  // Long recordings can be equally long and silent at both ends, so only one that is read whole is told from others by its content.
+  const stored = content.byteLength <= 2 * ENDS ? await nameOf(content) : crypto.randomUUID();
   await keepOrRefuse(studio, stored, content, 'sound', now);
   const given = oneLine(file.file_name ?? '').slice(0, MAX_NAME);
-  const name = given || `${oneLine(words).slice(0, 60) || 'Sound'}.${soundExtensions[type]}`;
+  // Not after its row: a row that is called like its file is renamed with the next one.
+  const name = given || `Sound from the chat.${soundExtensions[type]}`;
   return { id: crypto.randomUUID(), file: stored, name, size: content.byteLength, duration, peaks: '', addedAt: now };
 }
 
@@ -567,7 +569,7 @@ const all: Tool[] = [
         throw new Refused(`"${wanted}" goes on from the ${entry.kind} before it. Name the row where that one begins.`);
       }
       const words = entry.kind === 'line' ? entry.item.text : entry.item.name;
-      const sound = await takeSound(studio, file, words, now);
+      const sound = await takeSound(studio, file, now);
       const answered = await edit(db, { cinematic: id, revision }, now, (original) => {
         const whole = withoutRefs(withRefs(original));
         const target = targetOfEntry(whole, at);

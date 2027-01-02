@@ -670,6 +670,28 @@ describe('sounds from the chat', () => {
     expect(shots[1].rows.find((one: { kind: string }) => one.kind === 'music')).not.toHaveProperty('sound');
   });
 
+  it('are told apart when they are equally long and silent at both ends', async () => {
+    const [{ rows: before }] = await told();
+    const rowOf = (kind: string) => before.find((one: { kind: string }) => one.kind === kind).row;
+    const long = wav(200);
+    chat(() => long);
+    await put(rowOf('music'));
+    const other = long.slice();
+    other[800_000] = 50;
+    chat(() => other);
+    await put(rowOf('effect'), 2);
+    expect(new Set((await stored()).sounds!.map(({ file }) => file)).size).toBe(2);
+  });
+
+  it('leave the name of their row alone when they come without one', async () => {
+    const effect = async () => (await told())[0].rows.find(({ kind }: { kind: string }) => kind === 'effect');
+    await put((await effect()).row, 1, { file_name: undefined });
+    expect(await effect()).toMatchObject({ text: 'Door', sound: 'Sound from the chat.wav' });
+    chat(() => wav(2, 1));
+    await put((await effect()).row, 2, { file_name: 'take2.wav' });
+    expect(await effect()).toMatchObject({ text: 'Door', sound: 'take2.wav' });
+  });
+
   it('are refused where they cannot go, before anything is fetched', async () => {
     const shots = await told();
     const pause = shots[0].rows.find((one: { kind: string }) => one.kind === 'pause').row;
