@@ -237,6 +237,7 @@ describe('a filter in words', () => {
 
   it('tells the values by their names, and days by how many', () => {
     expect(filterText(port, undefined)).toBe('All');
+    expect(filterText(port, [])).toBe('None');
     expect(filterText(port, ['01', '02'])).toBe('01, 02 Harbour');
     expect(filterText(days, ['2027-01-31'])).toBe('31 Jan 2027');
     expect(filterText(days, ['2027-01-31', '2027-02-01'])).toBe('2 days');

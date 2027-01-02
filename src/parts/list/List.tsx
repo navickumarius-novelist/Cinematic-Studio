@@ -72,6 +72,8 @@ export function List<Row>(props: ListProps<Row>) {
   const table = view === 'table' && !compact;
   // A phone on its side is wider than that.
   const phone = usePhone() || compact;
+  // It does not come back by itself when the window gets narrow again.
+  if (sheet && !phone) setSheet(false);
   const slim = view === 'table' && compact;
   const grid = { gridTemplateColumns: `${several ? '16px ' : ''}72px ${columns.map(({ width }) => width).join(' ')}` };
   /** The place that was clicked last, where a run with Shift begins. */
@@ -373,11 +375,11 @@ export function List<Row>(props: ListProps<Row>) {
           onClose={() => setOpen(undefined)}
         />
       )}
-      {phone && sheet && (
+      {sheet && (
         <FilterSheet
           what={what}
           count={list.rows.length}
-          filtered={columns.filter(({ key, button, free }) => !free && (button || counts(list.filters[key])))}
+          filtered={columns.filter(({ free }) => !free)}
           columns={columns}
           filters={list.filters}
           offered={list.offered}

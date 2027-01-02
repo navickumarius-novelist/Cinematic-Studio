@@ -400,7 +400,15 @@
   border: 0;
 }
 
-/* Low to look at, but as easy to hit as any other. */
+/* Low to look at, but as easy to hit as any other. Around the search it lies under what is typed. */
+.phone .search {
+  isolation: isolate;
+}
+
+.phone .search::before {
+  z-index: -1;
+}
+
 .phone .foldAll,
 .phone .button {
   position: relative;

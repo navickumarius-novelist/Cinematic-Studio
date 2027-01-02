@@ -22,8 +22,13 @@
 }
 
 /* The values begin high enough to stay above the keyboard. */
-.tall {
+.inner {
   height: min(85dvh, 560px);
+}
+
+/* The page behind it has dimmed the list already. */
+.inner::backdrop {
+  background: none;
 }
 
 .top {

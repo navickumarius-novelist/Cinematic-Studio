@@ -123,6 +123,7 @@ const dayName = (day: string) =>
 export function filterText<Row>({ label = (value) => value, dates, amount }: Column<Row>, filter: Filter | undefined) {
   if (!counts(filter)) return 'All';
   if (Array.isArray(filter)) {
+    if (filter.length === 0) return 'None';
     if (!dates) return filter.map(label).join(', ');
     return filter.length === 1 ? dayName(filter[0]!) : `${filter.length} days`;
   }
