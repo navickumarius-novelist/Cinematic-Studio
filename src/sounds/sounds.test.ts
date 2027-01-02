@@ -138,6 +138,13 @@ describe('a file for the playhead', () => {
     expect(bringInSound(at(longer, 'music', 27, arrived(3)), arrived(3), goal)).toBeUndefined();
   });
 
+  it('gives its name to the one it replaces, unless somebody named that', () => {
+    const before = at(story(), 'effect', 2, arrived(1, 'door.wav'));
+    expect(on(before, 'effect', 0, arrived(1, 'knock.wav')).effects[0]?.name).toBe('knock');
+    const named = setText(before, entryOf(before, { kind: 'effect', at: 0 }), 'The door')!.cinematic;
+    expect(on(named, 'effect', 0, arrived(1, 'knock.wav')).effects[0]?.name).toBe('The door');
+  });
+
   it('brings a shot into an empty cinematic', () => {
     const after = at(newCinematic('Empty', ''), 'effect', 0, arrived(2));
     expect([after.shots.length, after.effects.length, isCinematic(after)]).toEqual([1, 1, true]);

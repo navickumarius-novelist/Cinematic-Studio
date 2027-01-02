@@ -1,4 +1,4 @@
-// A drawn pattern that stands in for the shape of the sound until clips have real audio.
+// A drawn pattern that stands in for the shape of a sound in the sample, which has no real ones.
 // It is used as a mask, so the clip decides the colour.
 
 const WIDTH = 240;

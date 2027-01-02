@@ -1,6 +1,6 @@
 import { type MouseEvent, type ReactNode, memo } from 'react';
 
-import type { Picture, Shot, Span } from '../data/cinematic';
+import { type Picture, type Shot, type Span, isOutdated } from '../data/cinematic';
 import { formatClock, secondsOf } from '../lib/time';
 import { Icon } from '../parts/Icon';
 import { ShotPicture } from '../parts/ShotPicture';
@@ -159,9 +159,12 @@ function ScriptRow({ row, pictures, chosen, wide, onTap, onLabel, onPicture, mar
     return (
       <div className={css.line} {...common}>
         {words(
-          <Label name={`Character: ${speaker}`} onPick={onLabel}>
-            {name}
-          </Label>,
+          <>
+            <Label name={`Character: ${speaker}`} onPick={onLabel}>
+              {name}
+            </Label>
+            {isOutdated(row.item) && <span className={css.outdated}>Voice out of date</span>}
+          </>,
         )}
       </div>
     );

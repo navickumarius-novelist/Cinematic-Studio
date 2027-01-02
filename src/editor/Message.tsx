@@ -8,11 +8,12 @@ const STAYS = 7000;
 
 interface MessageProps {
   text: string;
-  onUndo: () => void;
+  /** Missing where nothing was changed. */
+  onUndo?: () => void;
   onClose: () => void;
 }
 
-/** Says what was just taken away, with a way back. It goes by itself. */
+/** Says what was just taken away, with a way back, or what could not be done. It goes by itself. */
 export function Message({ text, onUndo, onClose }: MessageProps) {
   const close = useRef(onClose);
   useEffect(() => {
@@ -26,9 +27,11 @@ export function Message({ text, onUndo, onClose }: MessageProps) {
   return (
     <div className={css.message} role="status">
       <span className={css.text}>{text}</span>
-      <button type="button" className={css.undo} onClick={onUndo}>
-        Undo
-      </button>
+      {onUndo && (
+        <button type="button" className={css.undo} onClick={onUndo}>
+          Undo
+        </button>
+      )}
       <button type="button" className={css.close} aria-label="Dismiss" onClick={onClose}>
         <Icon name="close" size={12} />
       </button>

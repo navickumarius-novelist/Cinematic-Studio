@@ -14,8 +14,8 @@ export interface Playback extends clocks.Clock {
   release: () => void;
   /** Plays only from one moment to another, and then goes back to where it began. */
   playPart: (from: number, until: number) => void;
-  /** The file of a sound that could not be opened, until `heardOf`. */
-  silent: string | undefined;
+  /** The files of sounds that could not be opened, until `heardOf`. */
+  silent: readonly string[];
   heardOf: () => void;
 }
 
@@ -31,8 +31,10 @@ export function usePlayback(duration: number, cues = NO_CUES): Playback {
   const now = useRef(clock);
   const held = useRef(false);
   const part = useRef<{ from: number; until: number }>(undefined);
-  const [silent, setSilent] = useState<string>();
-  const [mixer] = useState(() => new Mixer(setSilent));
+  const [silent, setSilent] = useState<readonly string[]>([]);
+  const [mixer] = useState(
+    () => new Mixer((file) => setSilent((files) => (files.includes(file) ? files : [...files, file]))),
+  );
   const { time, playing } = clock;
 
   const set = useCallback((next: clocks.Clock) => {
@@ -100,7 +102,7 @@ export function usePlayback(duration: number, cues = NO_CUES): Playback {
         move({ time: from, playing: from < duration });
         part.current = { from, until };
       },
-      heardOf: () => setSilent(undefined),
+      heardOf: () => setSilent([]),
     }),
     [mixer, move, duration],
   );

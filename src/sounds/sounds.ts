@@ -137,20 +137,30 @@ export function bringInSound(original: Cinematic, arrived: Sound, goal: SoundGoa
   const cinematic = known ? original : { ...original, sounds: [...(original.sounds ?? []), sound] };
   // Times are kept in hundredths, and a sound with no length could not be seen or chosen.
   const length = Math.max(0.1, round(sound.duration));
-  return 'on' in goal ? putOn(cinematic, goal.on, sound.id, length) : addClip(cinematic, goal.add, sound, length);
+  return 'on' in goal ? putOn(cinematic, goal.on, sound, length) : addClip(cinematic, goal.add, sound, length);
 }
 
-function putOn(cinematic: Cinematic, before: Target, sound: string, length: number): Cinematic | undefined {
+/** A name that only came from the file before goes with it. One that somebody gave stays. */
+const renamed = (cinematic: Cinematic, clip: SoundClip, { name }: Sound) => {
+  const before = soundOf(cinematic, clip);
+  return before && clip.name === nameOfFile(before.name) ? nameOfFile(name) : clip.name;
+};
+
+function putOn(cinematic: Cinematic, before: Target, arrived: Sound, length: number): Cinematic | undefined {
+  const sound = arrived.id;
   const target = follow(before, cinematic);
   if (!target) return undefined;
   const { kind, at } = target;
   if (kind === 'line') return setVoice(cinematic, entryOf(cinematic, target), sound, length)?.cinematic;
   if (kind === 'effect') {
-    const effects = cinematic.effects.map((clip, index) => (index === at ? { ...clip, sound, duration: length } : clip));
+    const effects = cinematic.effects.map((clip, index) => 
+      index === at ? { ...clip, name: renamed(cinematic, clip, arrived), sound, duration: length } : clip,
+    );
     return complete({ ...cinematic, effects });
   }
   const track = cinematic[kind].map((clip) => ({ ...clip }));
   const clip = track[at]!;
+  clip.name = renamed(cinematic, clip, arrived);
   clip.sound = sound;
   const next = track[at + 1];
   if (!next?.continues) {
