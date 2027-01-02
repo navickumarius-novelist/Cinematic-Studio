@@ -14,8 +14,9 @@ const MAX_MOVES = 3;
 const PLACES = [
   /\.oaiusercontent\.com$/,
   // Some come straight from the storage behind it, one for each region. Anybody can open a storage
-  // there under a free name, so only names of regions fit, and nothing that merely begins the same.
-  /^oaisdmntpr(australiaeast|brazilsouth|canadacentral|canadaeast|centralus|denmarkeast|eastus|eastus2|francecentral|germanywestcentral|italynorth|japaneast|koreacentral|northcentralus|northeurope|norwayeast|polandcentral|southcentralus|southeastasia|southindia|spaincentral|swedencentral|switzerlandnorth|uaenorth|uksouth|westcentralus|westeurope|westus|westus2|westus3)\.blob\.core\.windows\.net$/,
+  // there under a free name, so only names that were all taken on 2027-01-02 are here, as its DNS told.
+  // Add one only when it is taken too: a free one could be opened by a stranger.
+  /^oaisdmntpr(australiaeast|brazilsouth|centralindia(dr)?|centralus(dr)?|denmarkeast|eastus[23]?|italynorth|japaneast(dr)?|koreacentral(dr)?|northcentralus|northeu|northeurope|polandcentral|seasia(dr)?|southcentralus|uaenorthdr|uksouthdr|ukwest|westcentralus|westus[23]?)\.blob\.core\.windows\.net$/,
 ];
 
 export const NOT_ARRIVED =
@@ -26,6 +27,8 @@ function place(address: string, from?: URL): URL {
   const url = new URL(address, from?.href);
   const known = url.protocol === 'https:' && !url.port && !url.username && PLACES.some((one) => one.test(url.hostname));
   if (!known) {
+    // The name alone, to see when ChatGPT begins to use a new place.
+    console.warn('A picture was refused from', url.hostname.slice(0, 100));
     throw new Refused(
       `Pictures are taken only from the chat itself, and not from "${url.hostname.slice(0, 100)}". Pass the picture file of this chat as "file". If that is what you did, tell the person this address, and to add the picture in the studio.`,
     );
@@ -66,7 +69,10 @@ export async function fetchPicture(address: string): Promise<ArrayBuffer> {
       const next = response.status >= 300 && response.status < 400 ? response.headers.get('Location') : null;
       if (response.ok && response.body) return await readAll(response.body);
       await response.body?.cancel();
-      if (next === null) break;
+      if (next === null) {
+        console.warn('A picture of a chat was not given', url.hostname, response.status);
+        break;
+      }
       url = place(next, url);
     }
   } catch (error) {
