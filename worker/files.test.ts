@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getPlatformProxy, type PlatformProxy } from 'wrangler';
 
-import { MAX_PICTURE } from '../src/data/files';
+import { MAX_PICTURE, MAX_SOUND } from '../src/data/files';
 import { type Database, rows } from './database';
 import { type Bucket, handleFiles } from './files';
 import worker from './index';
@@ -43,16 +43,31 @@ describe('files', () => {
     expect(new Uint8Array(await got.arrayBuffer())).toEqual(png());
   });
 
-  it('takes only pictures, whatever they are called', async () => {
+  it('gives back a sound as a sound', async () => {
+    const sound = new TextEncoder().encode('RIFF1234WAVEfmt ');
+    expect((await send('PUT', id, sound)).status).toBe(200);
+    const got = await send('GET');
+    expect(got.headers.get('Content-Type')).toBe('audio/wav');
+    expect(got.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
+  it('takes only pictures and sounds, whatever they are called', async () => {
     const page = new Blob(['<script>alert(1)</script>'], { type: 'image/png' });
     expect((await send('PUT', id, page)).status).toBe(415);
     expect((await send('PUT', id, new Uint8Array())).status).toBe(415);
     expect(await counted()).toEqual([]);
   });
 
-  it('takes 14 MB and nothing larger', async () => {
+  it('takes a picture of 14 MB and a sound of 30 MB, and nothing larger', async () => {
     expect((await send('PUT', id, png(MAX_PICTURE))).status).toBe(200);
     expect((await send('PUT', crypto.randomUUID(), png(MAX_PICTURE + 1))).status).toBe(413);
+    const mp3 = (size: number) => {
+      const content = new Uint8Array(size);
+      content.set([0x49, 0x44, 0x33]);
+      return content;
+    };
+    expect((await send('PUT', crypto.randomUUID(), mp3(MAX_SOUND))).status).toBe(200);
+    expect((await send('PUT', crypto.randomUUID(), mp3(MAX_SOUND + 1))).status).toBe(413);
   });
 
   it('stops when there is no room left', async () => {

@@ -1,4 +1,4 @@
-import { HEAD, MAX_PICTURE, isId, pictureType } from '../src/data/files';
+import { HEAD, MAX_PICTURE, MAX_SOUND, isId, pictureType, soundType } from '../src/data/files';
 import { type Database, rows } from './database';
 import { answer } from './http';
 
@@ -40,11 +40,13 @@ async function claim({ db, room }: FileStore, id: string, size: number, type: st
 
 async function store(request: Request, files: FileStore, id: string, now: number): Promise<Response> {
   // Turned away before it is read, when the sender says how much it is.
-  if (Number(request.headers.get('Content-Length')) > MAX_PICTURE) return answer(413, { error: 'Too large' });
+  if (Number(request.headers.get('Content-Length')) > MAX_SOUND) return answer(413, { error: 'Too large' });
   const content = await request.arrayBuffer();
-  if (content.byteLength > MAX_PICTURE) return answer(413, { error: 'Too large' });
-  const type = pictureType(new Uint8Array(content, 0, Math.min(HEAD, content.byteLength)));
-  if (!type) return answer(415, { error: 'Expected a JPG, PNG or WebP picture' });
+  const head = new Uint8Array(content, 0, Math.min(HEAD, content.byteLength));
+  const picture = pictureType(head);
+  if (content.byteLength > (picture ? MAX_PICTURE : MAX_SOUND)) return answer(413, { error: 'Too large' });
+  const type = picture ?? soundType(head);
+  if (!type) return answer(415, { error: 'Expected a picture (JPG, PNG, WebP) or a sound (MP3, WAV, M4A, OGG)' });
 
   const claimed = await claim(files, id, content.byteLength, type, now);
   if (claimed === 'full') return answer(507, { error: 'No room left' });
@@ -72,7 +74,7 @@ export async function handleFiles(request: Request, files: FileStore, now = Date
       'Content-Type': file.httpMetadata?.contentType ?? 'application/octet-stream',
       // Only in the browser of whoever signed in, never in a shared store on the way.
       'Cache-Control': 'private, max-age=31536000, immutable',
-      // A picture stays a picture, even one made to look like a page.
+      // A file stays what it is, even one made to look like a page.
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
     },
