@@ -3,7 +3,6 @@ import { isId } from '../src/data/files';
 import type { KeepRequest, SaveRequest } from '../src/saving/messages';
 import { type Database, keep, listVersions, read, save } from './database';
 import { MAX_BYTES, answer, readJson } from './http';
-import { handleMcp } from './mcp';
 
 const isSave = (body: Partial<SaveRequest>): body is SaveRequest =>
   Number.isSafeInteger(body.baseRev) &&
@@ -19,7 +18,6 @@ const isKeep = (body: Partial<KeepRequest>): body is KeepRequest =>
 export async function handle(request: Request, db: Database, now = Date.now()): Promise<Response> {
   const [, , collection, id, part, ...rest] = new URL(request.url).pathname.split('/');
   const route = `${request.method} ${part ?? ''}`;
-  if (collection === 'mcp' && id === undefined) return handleMcp(request, db, now);
   if (collection !== 'cinematics' || rest.length > 0) return answer(404, { error: 'Not found' });
 
   if (id === undefined) {

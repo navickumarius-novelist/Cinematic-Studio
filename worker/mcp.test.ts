@@ -1,33 +1,38 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy, type PlatformProxy } from 'wrangler';
 
 import { type Cinematic, newCinematic } from '../src/data/cinematic';
+import { MAX_PICTURE } from '../src/data/files';
 import { sampleCinematic } from '../src/data/sample';
 import type { Stored } from '../src/saving/messages';
 import { handle } from './api';
-import { type Database, read } from './database';
+import { type Database, read, rows } from './database';
+import { type Bucket } from './files';
 import worker from './index';
-import { MAX_MESSAGE } from './mcp';
+import { MAX_MESSAGE, handleMcp } from './mcp';
 
 // The real database software, running on this computer and forgotten afterwards.
-let platform: PlatformProxy<{ DB: Database }>;
+let platform: PlatformProxy<{ DB: Database; FILES: Bucket }>;
 let db: Database;
+let bucket: Bucket;
+let room = 1_000_000_000;
 beforeAll(async () => {
   platform = await getPlatformProxy({ persist: false });
   db = platform.env.DB;
+  bucket = platform.env.FILES;
 }, 60_000);
 afterAll(() => platform.dispose());
 
 const NOW = 1_000_000_000;
 const ADDRESS = 'https://studio.test/api/mcp';
 const post = (body: unknown, headers: Record<string, string> = {}, from = db) =>
-  handle(
+  handleMcp(
     new Request(ADDRESS, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     }),
-    from,
+    { db: from, bucket, room },
     NOW,
   );
 const ask = async (method: string, params?: object, headers?: Record<string, string>) => {
@@ -130,7 +135,7 @@ describe('the protocol', () => {
     expect(await status(good, { Origin: 'https://studio.test' })).toBe(200);
     expect((await ask('resources/list')).error.code).toBe(-32601);
     for (const method of ['GET', 'DELETE']) {
-      expect((await handle(new Request(ADDRESS, { method }), db, NOW)).status).toBe(405);
+      expect((await handleMcp(new Request(ADDRESS, { method }), { db, bucket, room }, NOW)).status).toBe(405);
     }
   });
 
@@ -176,6 +181,7 @@ describe('the tools', () => {
       ['create_cinematic', false, false],
       ['edit_script', false, false],
       ['edit_shots', false, false],
+      ['put_picture', false, false],
       ['remove_parts', false, true],
     ]);
     for (const { inputSchema } of tools) expect(inputSchema.type).toBe('object');
@@ -307,5 +313,129 @@ describe('the tools', () => {
     expect(text).toMatch('not available right now');
     expect(text).not.toMatch('secret detail');
     quiet.mockRestore();
+  });
+});
+
+describe('pictures from the chat', () => {
+  const ADDRESS = 'https://files.oaiusercontent.com/file?sig=secret';
+  /** As much of a PNG as says how large it is, and something that makes it its own. */
+  const png = (mark = 1, size = 200) => {
+    const bytes = new Uint8Array(size);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    new DataView(bytes.buffer).setUint32(16, 1536);
+    new DataView(bytes.buffer).setUint32(20, 1024);
+    bytes[30] = mark;
+    return bytes;
+  };
+  const file = (more: object = {}) => ({ download_url: ADDRESS, file_id: 'file_1', ...more });
+  const put = (more: object, revision = 1) => call('put_picture', { cinematic: id, revision, shot: 's2', ...more });
+  let asked: string[];
+  const chat = (answer: (address: string) => Response) =>
+    vi.stubGlobal('fetch', async (address: URL) => {
+      asked.push(String(address));
+      return answer(String(address));
+    });
+  beforeEach(async () => {
+    asked = [];
+    room = 1_000_000_000;
+    await rows(db, 'DELETE FROM files');
+    chat(() => new Response(png()));
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('tell the assistant which field takes a file, in the form it asks for', async () => {
+    const { tools } = (await ask('tools/list')).result;
+    const tool = tools.find((one: { name: string }) => one.name === 'put_picture');
+    expect(tool._meta).toEqual({ 'openai/fileParams': ['file'] });
+    expect(Object.keys(tool.inputSchema.properties.file.properties)).toEqual(['download_url', 'file_id', 'mime_type', 'file_name']);
+    expect(tool.inputSchema.properties.file.required).toEqual(['download_url', 'file_id']);
+  });
+
+  it('go into a shot, and are stored', async () => {
+    const { data } = await put({ file: file({ file_name: 'boat.png', mime_type: null, size: 5 }), prompt: ' A boat. ' });
+    const now = (await stored(id)).data;
+    const [picture] = now.pictures!;
+    expect(picture).toMatchObject({ name: 'boat.png', width: 1536, height: 1024, size: 200, addedAt: NOW, prompt: 'A boat.' });
+    expect(now.shots[1]!.picture).toBe(picture!.id);
+    expect(data).toMatchObject({ revision: 2, changed_shots: [{ shot: 's2', picture: picture!.id }] });
+    expect(await bucket.head(picture!.file)).not.toBeNull();
+    const told = (await call('read_cinematic', { cinematic: id })).data;
+    expect(told.pictures).toEqual([{ picture: picture!.id, name: 'boat.png' }]);
+    expect(told.chapters[0].shots.map((one: object) => 'picture' in one)).toEqual([false, true, false, false]);
+    expect(await kept(id)).toHaveLength(1);
+  });
+
+  it('leave the picture that was there before, and give each its own name', async () => {
+    await put({ file: file({ file_name: 'boat.png' }) });
+    chat(() => new Response(png(2)));
+    await put({ file: file({ file_name: 'boat.png' }) }, 2);
+    const { shots, pictures } = (await stored(id)).data;
+    expect(pictures!.map(({ name }) => name)).toEqual(['boat.png', 'boat (2).png']);
+    expect(shots[1]!.picture).toBe(pictures![1]!.id);
+    await put({ picture: pictures![0]!.id }, 3);
+    expect((await stored(id)).data.shots[1]!.picture).toBe(pictures![0]!.id);
+  });
+
+  it('are stored once when the same one is sent again', async () => {
+    await put({ file: file() });
+    expect((await put({ file: file() }, 2)).data).toMatchObject({ revision: 2, saved: expect.stringContaining('Nothing') });
+    expect(await rows(db, 'SELECT id FROM files')).toHaveLength(1);
+    expect((await stored(id)).data.pictures).toHaveLength(1);
+  });
+
+  it('say what to do when they do not arrive', async () => {
+    const lost = { isError: true, text: expect.stringContaining('did not arrive') };
+    for (const given of [{}, { file: '/mnt/data/image.png' }, { file: null }, { file: {} }, { file: file({ download_url: '/mnt/a.png' }) }]) {
+      expect(await put(given)).toMatchObject(lost);
+    }
+    expect(asked).toEqual([]);
+    chat(() => new Response('Gone', { status: 403 }));
+    expect(await put({ file: file() })).toMatchObject(lost);
+  });
+
+  it('are fetched only from the chat, also when its address leads on', async () => {
+    for (const download_url of [
+      'https://elsewhere.test/a.png',
+      'http://files.oaiusercontent.com/a.png',
+      'https://oaiusercontent.com.elsewhere.test/a.png',
+      'https://notoaiusercontent.com/a.png',
+      'https://files.oaiusercontent.com@elsewhere.test/a.png',
+      'https://files.oaiusercontent.com:8443/a.png',
+      'https://stranger.blob.core.windows.net/a.png',
+    ]) {
+      expect(await put({ file: file({ download_url }) })).toMatchObject({ isError: true });
+    }
+    expect(asked).toEqual([]);
+    chat(() => new Response(null, { status: 302, headers: { Location: 'https://elsewhere.test/a.png' } }));
+    expect((await put({ file: file() })).text).toMatch('not from "elsewhere.test"');
+    expect(asked).toEqual([ADDRESS]);
+    chat((address) =>
+      address === ADDRESS
+        ? new Response(null, { status: 302, headers: { Location: 'https://oaisdmntprnorth.blob.core.windows.net/a.png' } })
+        : new Response(png()),
+    );
+    expect((await put({ file: file() })).isError).toBe(false);
+  });
+
+  it('are refused when they are no pictures, too large, or do not fit', async () => {
+    chat(() => new Response('<script>alert(1)</script>'));
+    expect((await put({ file: file({ mime_type: 'image/png' }) })).text).toMatch('not a picture');
+    chat(() => new Response(png().slice(0, 14)));
+    expect((await put({ file: file() })).text).toMatch('not a picture');
+    chat(() => new Response(png(1, MAX_PICTURE + 1)));
+    expect((await put({ file: file() })).text).toMatch('too large');
+    chat(() => new Response(png()));
+    room = 100;
+    expect((await put({ file: file() })).text).toMatch('full');
+    expect(await rows(db, 'SELECT id FROM files')).toEqual([]);
+    expect((await stored(id)).rev).toBe(1);
+  });
+
+  it('are not even fetched for a shot, picture or revision that is not there', async () => {
+    expect((await put({ shot: 's99', file: file() })).text).toMatch('no shot "s99"');
+    expect((await put({ picture: 'nothing' })).text).toMatch('no picture "nothing"');
+    expect((await put({ file: file() }, 7)).text).toMatch('Nothing was saved');
+    expect((await put({ file: file(), picture: 'x' })).text).toMatch('not both');
+    expect(asked).toEqual([]);
   });
 });
