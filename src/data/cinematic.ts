@@ -24,6 +24,23 @@ export interface Picture {
   prompt?: string;
 }
 
+/** A sound file brought into the cinematic. */
+export interface Sound {
+  id: string;
+  /** Names the stored file. */
+  file: string;
+  /** What the file was called. */
+  name: string;
+  /** In bytes. */
+  size: number;
+  /** How long all of it is, in seconds. */
+  duration: number;
+  /** Its shape: how loud each part is, one letter for each, from 0 to z. The parts are equally long. */
+  peaks: string;
+  /** Milliseconds since 1970. */
+  addedAt: number;
+}
+
 export interface Chapter extends Span {
   title: string;
 }
@@ -66,7 +83,21 @@ export interface InShot extends Span {
 export interface Line extends InShot {
   speaker: string;
   text: string;
+  /** Missing while nobody has said it. */
+  voice?: Voice;
 }
+
+/** The recording of a line, with what it was of: the line can have become another one since. */
+export interface Voice {
+  /** The `id` of its sound. */
+  sound: string;
+  speaker: string;
+  text: string;
+}
+
+/** Whether the words or the character changed after the voice was made. Words that are only now written down did not. */
+export const isOutdated = ({ voice, speaker, text }: Line) =>
+  voice !== undefined && (voice.speaker !== speaker || (voice.text !== '' && voice.text !== text));
 
 /** A silence on purpose, with a note of what happens meanwhile. */
 export interface Pause extends InShot {
@@ -75,6 +106,8 @@ export interface Pause extends InShot {
 
 export interface SoundClip extends Span {
   name: string;
+  /** The `id` of its sound. Missing while it is only written in the script. */
+  sound?: string;
 }
 
 /** Music or ambience. Each of the two has one track and plays on behind the pictures. */
@@ -93,6 +126,8 @@ export interface Cinematic {
   shots: Shot[];
   /** Missing in cinematics that never had one. */
   pictures?: Picture[];
+  /** Missing in cinematics that never had one. Only those that something plays. */
+  sounds?: Sound[];
   lines: Line[];
   /** Missing in cinematics made before silences could be written down. */
   pauses?: Pause[];
@@ -111,13 +146,17 @@ export function lastStarted<T extends Span>(items: readonly T[], time: number): 
   return items.findLast((item) => time >= item.start);
 }
 
-/** What goes on has the name of the sound before it, and the first cannot go on. The rest is left as it is. */
+/** What goes on has the name and the file of the sound before it, and the first cannot go on. The rest is left as it is. */
 export function nameSounds(track: readonly LongSound[]): LongSound[] {
   const named: LongSound[] = [];
   for (const clip of track) {
     const before = named.at(-1);
-    if (!clip.continues || before?.name === clip.name) named.push(clip);
-    else if (before) named.push({ ...clip, name: before.name });
+    if (!clip.continues || (before?.name === clip.name && before.sound === clip.sound)) named.push(clip);
+    else if (before) {
+      const same = { ...clip, name: before.name, sound: before.sound };
+      if (!before.sound) delete same.sound;
+      named.push(same);
+    }
     else {
       const first = { ...clip };
       delete first.continues;
@@ -127,13 +166,13 @@ export function nameSounds(track: readonly LongSound[]): LongSound[] {
   return named;
 }
 
-/** Music or ambience as it sounds: what goes on is one piece with what was before it. */
-export function soundPieces(track: readonly LongSound[]): SoundClip[] {
-  const pieces: SoundClip[] = [];
-  for (const { name, start, duration, continues } of track) {
+/** Music or ambience as it sounds: what goes on is one piece with what was before it. `at` is where it begins in the track. */
+export function soundPieces(track: readonly LongSound[]): (SoundClip & { at: number })[] {
+  const pieces: (SoundClip & { at: number })[] = [];
+  for (const [at, { name, start, duration, sound, continues }] of track.entries()) {
     const last = pieces.at(-1);
     if (continues && last) last.duration = start + duration - last.start;
-    else pieces.push({ name, start, duration });
+    else pieces.push({ name, start, duration, ...(sound && { sound }), at });
   }
   return pieces;
 }

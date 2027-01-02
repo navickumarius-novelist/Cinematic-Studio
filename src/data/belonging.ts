@@ -34,6 +34,20 @@ function ownerOf(shots: readonly KeyedShot[], { shot, start }: InShot): KeyedSho
   return named && covers(named, start) ? named : (lastStarted(shots, start) ?? shots[0]);
 }
 
+/** Forgets the sounds that nothing plays any more. Otherwise every one that was ever replaced would be saved for good. */
+export function withoutUnused(cinematic: Cinematic): Cinematic {
+  const { sounds, lines, music, ambience, effects } = cinematic;
+  if (!sounds) return cinematic;
+  const used = new Set<string | undefined>([
+    ...lines.map(({ voice }) => voice?.sound),
+    ...[music, ambience, effects].flatMap((clips) => clips.map(({ sound }) => sound)),
+  ]);
+  const kept = sounds.filter(({ id }) => used.has(id));
+  const result = { ...cinematic, sounds: kept };
+  if (kept.length === 0) delete (result as Cinematic).sounds;
+  return result;
+}
+
 /**
  * The cinematic with everything that later versions of the studio save: each shot has a key, and
  * each line, silence and effect names its shot. Cinematics saved earlier get it with their first
@@ -62,7 +76,7 @@ export function complete(cinematic: Cinematic): Cinematic {
     effects: settle(cinematic.effects),
   };
   if (cinematic.pauses) result.pauses = settle(cinematic.pauses);
-  return result;
+  return withoutUnused(result);
 }
 
 /**

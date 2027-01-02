@@ -1,4 +1,4 @@
-import { type KeyedShot, complete, keyed, latestStart, lengthWith, round } from '../data/belonging';
+import { type KeyedShot, complete, keyed, latestStart, lengthWith, round, withoutUnused } from '../data/belonging';
 import { type Chapter, type Cinematic, type InShot, type Line, NO_PICTURE } from '../data/cinematic';
 import { clamp } from '../lib/time';
 import { shotNumber } from '../script/board';
@@ -75,7 +75,7 @@ function inOrder(cinematic: Cinematic, scenes: readonly Scene[]): Cinematic {
   if (last) last.duration = round(duration - last.start);
   const result = { ...cinematic, duration, chapters, shots, lines, effects: carry(cinematic.effects) };
   if (cinematic.pauses) result.pauses = carry(cinematic.pauses);
-  return result;
+  return withoutUnused(result);
 }
 
 interface Found {

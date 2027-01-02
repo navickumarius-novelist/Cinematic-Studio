@@ -1,4 +1,4 @@
-import { HEAD, MAX_PICTURE, isId, pictureType } from '../src/data/files';
+import { HEAD, MAX_PICTURE, MAX_SOUND, isId, pictureType, soundType } from '../src/data/files';
 import { type Database, rows } from './database';
 import { answer } from './http';
 
@@ -38,12 +38,15 @@ async function claim({ db, room }: FileStore, id: string, size: number, type: st
   return known.size === size ? 'known' : 'other';
 }
 
-export type Kept = 'kept' | 'full' | 'other' | 'not a picture';
+export type Kept = 'kept' | 'full' | 'other' | 'other kind';
 
-/** Stores a picture under a name, when it is one and there is room. */
+const headOf = (content: ArrayBuffer) => new Uint8Array(content, 0, Math.min(HEAD, content.byteLength));
+
+/** Stores a picture or a sound under a name, when it is one and there is room. */
 export async function keepFile(files: FileStore, id: string, content: ArrayBuffer, now: number): Promise<Kept> {
-  const type = pictureType(new Uint8Array(content, 0, Math.min(HEAD, content.byteLength)));
-  if (!type) return 'not a picture';
+  const head = headOf(content);
+  const type = pictureType(head) ?? soundType(head);
+  if (!type) return 'other kind';
   const claimed = await claim(files, id, content.byteLength, type, now);
   // A stored file never changes, so that whoever has it can keep it for good.
   if (claimed === 'full' || claimed === 'other') return claimed;
@@ -55,16 +58,18 @@ export async function keepFile(files: FileStore, id: string, content: ArrayBuffe
 }
 
 const refusals = {
-  'not a picture': [415, 'Expected a JPG, PNG or WebP picture'],
+  'other kind': [415, 'Expected a picture (JPG, PNG, WebP) or a sound (MP3, WAV, M4A, OGG)'],
   full: [507, 'No room left'],
   other: [409, 'Another file has this name'],
 } as const;
 
 async function store(request: Request, files: FileStore, id: string, now: number): Promise<Response> {
   // Turned away before it is read, when the sender says how much it is.
-  if (Number(request.headers.get('Content-Length')) > MAX_PICTURE) return answer(413, { error: 'Too large' });
+  if (Number(request.headers.get('Content-Length')) > MAX_SOUND) return answer(413, { error: 'Too large' });
   const content = await request.arrayBuffer();
-  if (content.byteLength > MAX_PICTURE) return answer(413, { error: 'Too large' });
+  if (content.byteLength > (pictureType(headOf(content)) ? MAX_PICTURE : MAX_SOUND)) {
+    return answer(413, { error: 'Too large' });
+  }
   const kept = await keepFile(files, id, content, now);
   if (kept === 'kept') return answer(200, {});
   const [status, error] = refusals[kept];
@@ -86,7 +91,7 @@ export async function handleFiles(request: Request, files: FileStore, now = Date
       'Content-Type': file.httpMetadata?.contentType ?? 'application/octet-stream',
       // Only in the browser of whoever signed in, never in a shared store on the way.
       'Cache-Control': 'private, max-age=31536000, immutable',
-      // A picture stays a picture, even one made to look like a page.
+      // A file stays what it is, even one made to look like a page.
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
     },

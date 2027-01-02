@@ -1,6 +1,6 @@
-import { type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, memo, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentProps, type KeyboardEvent, type MouseEvent, type PointerEvent, memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { type Cinematic, type Span, soundPieces } from '../data/cinematic';
+import { type Cinematic, type Sound, type SoundClip, type Span, isOutdated, soundPieces } from '../data/cinematic';
 import { followPlayhead } from '../lib/follow';
 import { DEFAULT_SCALE, rulerStep, zoomBy } from '../lib/scale';
 import { scrub } from '../lib/scrub';
@@ -11,10 +11,14 @@ import { Icon } from '../parts/Icon';
 import { notBuilt } from '../parts/notBuilt';
 import { ShotPicture } from '../parts/ShotPicture';
 import { pictureOf } from '../pictures/pictures';
+import { barsOf } from '../sounds/listen';
+import { type SoundKind, type Target, lengthOf, soundOf } from '../sounds/sounds';
+import type { SoundMenuAt } from '../sounds/useChosenSound';
 import { type Place, type Scene, timeOf } from './shots';
 import css from './Timeline.module.css';
 import { EDGE, SHOT, useShotDrag } from './useShotDrag';
 import { nameOfChapter, numberOf } from './words';
+import { hints } from '../script/Rows';
 
 /** What a chapter's number says about itself: its place. */
 const CHAPTER = 'data-chapter';
@@ -25,6 +29,15 @@ const TIME_WIDTH = 50;
 const FLAG_WIDTH = 26;
 /** Shots touch, so each reaches over the border of the next. Otherwise the line would be double. */
 const SHARED_BORDER = 1;
+/** What a sound on the timeline says about itself: its kind and its place in its list. */
+const SOUND = 'data-sound';
+/** The same for the words of a line in the row below the voices. */
+const WORDS = 'data-words';
+/** One of the rows that get taller and thinner, with the kind of sound that can be added there. */
+const TRACK = 'data-track';
+/** A second press this soon and this near belongs to a double-click. In milliseconds and pixels. */
+const DOUBLE = { within: 500, near: 6 };
+
 /** From this width on, a shot also shows its title. */
 const ROOM_FOR_TITLE = 150;
 
@@ -52,10 +65,46 @@ interface TimelineProps {
   onMove: (shot: string, place: Place) => void;
   onStretch: (shot: string, length: number | undefined) => void;
   onLength: (shot: string, length: number) => void;
+  /** The chosen sound, and whether its words are being written. */
+  sound: Target | undefined;
+  writing: boolean;
+  /** A sound was clicked. `menu` says where its menu should open. */
+  onSound: (clicked: ClickedSound, menu?: SoundMenuAt) => void;
+  /** The free place of a row was clicked with the right button. */
+  onFree: (kind: SoundKind, menu: SoundMenuAt) => void;
+  onWrite: (clicked: ClickedSound) => void;
+  onWords: (words: string) => void;
+  onWritten: () => void;
+  onAddSound: (kind: SoundKind) => void;
+}
+
+export interface ClickedSound {
+  kind: SoundKind;
+  at: number;
+}
+
+/** What was hit: the sound itself, or the words of a line. */
+type Hit = ClickedSound & { words: boolean };
+
+/** The last press among the sounds: when and where, and what it hit. */
+interface Press {
+  at: number;
+  x: number;
+  y: number;
+  on?: Hit;
+  /** The second one of a double-click. */
+  second: boolean;
+}
+
+/** Which sound an element belongs to. */
+function soundAt(target: EventTarget): Hit | undefined {
+  const element = (target as Element).closest(`[${SOUND}]`);
+  const [kind, at] = element?.getAttribute(SOUND)?.split(' ') ?? [];
+  return element ? { kind: kind as SoundKind, at: Number(at), words: element.hasAttribute(WORDS) } : undefined;
 }
 
 export function Timeline(props: TimelineProps) {
-  const { cinematic, scenes, overlaps, playback, editable, shot, chapter, stretched } = props;
+  const { cinematic, scenes, overlaps, playback, editable, shot, chapter, stretched, sound } = props;
   const { time, playing, seek } = playback;
   const [scale, setScale] = useState(DEFAULT_SCALE);
   /** While a length is dragged the timeline gets no narrower, or it would slide under the pointer. */
@@ -111,15 +160,52 @@ export function Timeline(props: TimelineProps) {
     onStretch: props.onStretch,
     onLength: props.onLength,
   });
-  const scrubbing = scrub((x) => seek(x / scale));
+  const scrubbing = scrub((x) => seek(x / scale), { onHold: playback.hold, onRelease: playback.release });
+  /**
+   * The rows change their height when a sound is chosen, so the second click of a double-click can
+   * land on something else. It counts for what the first one hit.
+   */
+  const pressed = useRef<Press>(undefined);
+  const pressTrack = (event: PointerEvent): boolean => {
+    const last = pressed.current;
+    pressed.current = undefined;
+    if (!editable || event.button !== 0 || !(event.target as Element).closest(`[${TRACK}]`)) return false;
+    const { timeStamp: at, clientX: x, clientY: y } = event;
+    const again =
+      last && !last.second && at - last.at < DOUBLE.within && Math.hypot(x - last.x, y - last.y) < DOUBLE.near;
+    pressed.current = again ? { ...last, second: true } : { at, x, y, on: soundAt(event.target), second: false };
+    return again || pressed.current.on !== undefined;
+  };
+  /** Gives true when the click was on a sound. */
+  const clickSound = (event: MouseEvent, fromKeyboard: boolean): boolean => {
+    const press = pressed.current;
+    if (!fromKeyboard && press?.second) {
+      if (press.on?.words) props.onWrite(press.on);
+      return true;
+    }
+    const on = soundAt(event.target);
+    if (!on) return false;
+    const isChosen = sound?.kind === on.kind && sound.at === on.at;
+    if (fromKeyboard && on.words && isChosen) props.onWrite(on);
+    else props.onSound(on);
+    return true;
+  };
+  const menuAt = (event: MouseEvent) => {
+    const { left, bottom } = (event.target as Element).getBoundingClientRect();
+    // A key has no place, so the menu opens at the sound.
+    const [x, y] = event.clientX || event.clientY ? [event.clientX, event.clientY] : [left, bottom];
+    return { x, y, time: clamp(timeAt(x), 0, cinematic.duration) };
+  };
   const press = (event: PointerEvent<HTMLElement>) => {
     const onShot = hand.onPointerDown(event);
+    if (isField(event.target) || pressTrack(event)) return;
     if (editable && (onShot || (event.target as Element).closest(`[${CHAPTER}]`))) return;
     scrubbing.onPointerDown(event);
   };
   const click = (event: MouseEvent) => {
     const fromKeyboard = event.detail === 0;
-    if (!editable || (!fromKeyboard && wasDrag())) return;
+    if (!editable || isField(event.target) || (!fromKeyboard && wasDrag())) return;
+    if (clickSound(event, fromKeyboard)) return;
     const target = event.target as Element;
     const number = target.closest(`[${CHAPTER}]`);
     if (number) return props.onChapter(Number(number.getAttribute(CHAPTER)));
@@ -133,8 +219,10 @@ export function Timeline(props: TimelineProps) {
   const landing = carried?.place;
 
   return (
-    <section className={css.timeline} aria-label="Timeline">
+    <section className={`${css.timeline} ${sound ? css.soundChosen : ''}`} aria-label="Timeline">
       <Labels
+        tall={sound?.kind}
+        onAddSound={editable ? props.onAddSound : undefined}
         onAddShot={editable ? props.onAddShot : undefined}
         onAddChapter={editable ? props.onAddChapter : undefined}
       />
@@ -149,7 +237,17 @@ export function Timeline(props: TimelineProps) {
           }}
           onPointerUp={hand.onPointerUp}
           onPointerCancel={hand.onPointerCancel}
+          onLostPointerCapture={scrubbing.onLostPointerCapture}
           onClick={click}
+          onContextMenu={(event) => {
+            if (!editable || isField(event.target)) return;
+            const on = soundAt(event.target);
+            const row = (event.target as Element).closest(`[${TRACK}]`)?.getAttribute(TRACK);
+            if (!on && !row) return;
+            event.preventDefault();
+            if (on) props.onSound(on, menuAt(event));
+            else props.onFree(row as SoundKind, menuAt(event));
+          }}
         >
           <Lanes
             cinematic={cinematic}
@@ -162,7 +260,19 @@ export function Timeline(props: TimelineProps) {
             stretched={stretched}
             lifted={carried?.shot.key}
             dropOn={props.dropOn}
+            soundKind={sound?.kind}
+            soundAt={sound?.at}
           />
+          {sound && props.writing && (
+            <WordsField
+              key={`${sound.kind} ${sound.at}`}
+              target={sound}
+              left={sound.item.start * scale}
+              width={lengthOf(cinematic, sound) * scale}
+              onWords={props.onWords}
+              onDone={props.onWritten}
+            />
+          )}
           {landing && <div className={css.landing} style={{ left: timeOf(scenes, landing) * scale }} />}
           <div className={css.playhead} style={{ left: time * scale }} />
         </div>
@@ -181,25 +291,77 @@ export function Timeline(props: TimelineProps) {
   );
 }
 
+const isField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+
+interface WordsFieldProps {
+  target: Target;
+  left: number;
+  width: number;
+  onWords: (words: string) => void;
+  onDone: () => void;
+}
+
+/** Writes over a sound: what is said in a line, or the name of anything else. */
+function WordsField({ target: { kind, item }, left, width, onWords, onDone }: WordsFieldProps) {
+  const common = {
+    className: `${css.field} ${css[`field-${kind}`]}`,
+    style: { left, width },
+    autoComplete: 'off',
+    autoFocus: true,
+    onChange: ({ target: { value } }: { target: { value: string } }) => onWords(value),
+    onKeyDown(event: KeyboardEvent) {
+      // As in the script, Shift begins a new row.
+      if (event.key === 'Escape' || (event.key === 'Enter' && !event.shiftKey)) {
+        event.preventDefault();
+        onDone();
+      }
+    },
+    onBlur: onDone,
+  };
+  if (!('speaker' in item)) {
+    // A name is given anew, and in a sentence something is corrected.
+    return <input {...common} aria-label="Name" placeholder="Name" value={item.name} onFocus={(event) => event.target.select()} />;
+  }
+  return (
+    <textarea
+      {...common}
+      aria-label="Subtitle"
+      placeholder={hints.line}
+      rows={1}
+      value={item.text}
+      onFocus={({ target: field }) => field.setSelectionRange(field.value.length, field.value.length)}
+    />
+  );
+}
+
 interface LabelsProps {
+  /** The row of the chosen sound. */
+  tall: SoundKind | undefined;
+  onAddSound?: (kind: SoundKind) => void;
   /** Missing where nothing can be added. */
   onAddShot?: () => void;
   onAddChapter?: () => void;
 }
 
-function Labels({ onAddShot, onAddChapter }: LabelsProps) {
+function Labels({ tall, onAddShot, onAddChapter, onAddSound }: LabelsProps) {
+  const track = (kind: SoundKind) => ({
+    row: trackLook(kind, tall),
+    onAdd: onAddSound && (() => onAddSound(kind)),
+  });
   return (
     <div className={css.labels}>
       <Label row={css.ruler} add="Add chapter" onAdd={onAddChapter} />
       <Label row={css.shots} name="Shots" add="Add shot" onAdd={onAddShot} />
-      <Label row={css.track} name="Voices" add="Add voice clip" expandable />
+      <Label {...track('line')} name="Voices" add="Add line" expandable />
       <Label row={css.track} name="Subtitles" add="Add subtitle" />
-      <Label row={css.track} name="Music" add="Add music clip" />
-      <Label row={css.track} name="Ambience" add="Add ambience clip" />
-      <Label row={css.track} name="Effects" add="Add effect clip" />
+      <Label {...track('music')} name="Music" add="Add music" />
+      <Label {...track('ambience')} name="Ambience" add="Add ambience" />
+      <Label {...track('effect')} name="Effects" add="Add effect" />
     </div>
   );
 }
+
+const trackLook = (kind: SoundKind, tall: SoundKind | undefined) => `${css.track} ${kind === tall ? css.tall : ''}`;
 
 interface LabelProps {
   row: string | undefined;
@@ -238,19 +400,43 @@ interface LanesProps {
   /** The shot that is being carried to another place. */
   lifted: string | undefined;
   dropOn: string | undefined;
+  /** The chosen sound. */
+  soundKind: SoundKind | undefined;
+  soundAt: number | undefined;
 }
 
 /** Everything that stays still while the playhead moves, so it is not redrawn on every frame. */
 const Lanes = memo(function Lanes(props: LanesProps) {
-  const { cinematic, scenes, overlaps, scale, editable, shot: chosen, chapter, stretched, lifted, dropOn } = props;
+  const { cinematic, scenes, overlaps, scale, editable, shot: chosen, chapter, stretched, lifted, dropOn, soundKind } = props;
   const { lines, music, ambience, effects, duration, pictures } = cinematic;
   const place = (span: Span) => ({ left: span.start * scale, width: span.duration * scale });
   const shots = scenes.flatMap((scene) => scene.shots);
   // Music and ambience stay in place when the pictures before its end get fewer. What lies past the end waits.
-  const heard = <T extends Span>(clips: T[]) =>
+  const heard = <T extends Span & { at: number }>(clips: T[]) =>
     clips
       .filter(({ start }) => start < duration)
       .map((clip) => ({ ...clip, duration: Math.min(clip.duration, duration - clip.start) }));
+  const marked = (kind: SoundKind, at: number) => ({
+    marks: editable ? { [SOUND]: `${kind} ${at}` } : undefined,
+    chosen: kind === soundKind && at === props.soundAt,
+  });
+  const track = (kind: 'music' | 'ambience' | 'effect', clips: (SoundClip & { at: number })[], wave: string) => (
+    <div className={trackLook(kind, soundKind)} {...{ [TRACK]: kind }}>
+      {heard(clips).map((clip) => (
+        <Clip
+          key={clip.at}
+          look={css[kind]}
+          span={clip}
+          scale={scale}
+          drawn={editable ? undefined : wave}
+          sound={soundOf(cinematic, clip)}
+          {...marked(kind, clip.at)}
+        >
+          {clip.name}
+        </Clip>
+      ))}
+    </div>
+  );
   const step = rulerStep(scale);
   const marks = Array.from(
     { length: Math.ceil(duration / step.label) },
@@ -274,62 +460,58 @@ const Lanes = memo(function Lanes(props: LanesProps) {
 
       <div className={css.shots}>
         {shots.map((shot) => (
-          <ShotTile
+          <Tile
             key={shot.key}
             className={`${css.shot} ${shot.key === chosen ? css.current : ''} ${shot.key === lifted ? css.lifted : ''} ${shot.key === dropOn ? css.dropOn : ''}`}
             style={{ ...place(shot), width: shot.duration * scale + SHARED_BORDER }}
             title={`${shot.id} ${shot.title || 'Untitled'} · ${secondsOf(shot.duration)} s`}
-            {...(editable ? { [SHOT]: shot.key } : {})}
+            marks={editable ? { [SHOT]: shot.key } : undefined}
           >
             <ShotPicture palette={shot.palette} picture={pictureOf(pictures, shot)} className={css.thumbnail} />
             <span>{shot.id}</span>
             {shot.duration * scale > ROOM_FOR_TITLE && <span className={css.shotTitle}>{shot.title}</span>}
             {shot.key === stretched && <span className={css.length}>{secondsOf(shot.duration)} s</span>}
             {editable && <span className={css.edge} title="Drag to change the length" {...{ [EDGE]: '' }} />}
-          </ShotTile>
+          </Tile>
         ))}
       </div>
 
-      <div className={css.track}>
+      <div className={trackLook('line', soundKind)} {...{ [TRACK]: 'line' }}>
         {lines.map((line, index) => (
           <Clip
             key={index}
             look={`${css.voice} ${overlaps.has(index) ? css.overlapping : ''}`}
-            style={place(line)}
-            wave={speechWave}
+            span={line}
+            scale={scale}
+            drawn={editable ? undefined : speechWave}
+            sound={soundOf(cinematic, line)}
+            centred
+            outdated={isOutdated(line)}
+            {...marked('line', index)}
           >
             {line.speaker}
           </Clip>
         ))}
       </div>
-      <div className={css.track}>
-        {lines.map((line, index) => (
-          <Clip key={index} look={css.subtitle} style={place(line)}>
-            {line.text}
-          </Clip>
-        ))}
+      <div className={css.track} {...{ [TRACK]: 'line' }}>
+        {lines.map((line, index) => {
+          const { marks, chosen } = marked('line', index);
+          return (
+            <Tile
+              key={index}
+              className={`${css.clip} ${css.subtitle} ${chosen ? css.chosen : ''}`}
+              style={place(line)}
+              title={editable ? 'Double-click to edit' : undefined}
+              marks={marks && { ...marks, [WORDS]: '' }}
+            >
+              <span className={css.clipName}>{line.text}</span>
+            </Tile>
+          );
+        })}
       </div>
-      <div className={css.track}>
-        {heard(soundPieces(music)).map((clip, index) => (
-          <Clip key={index} look={css.music} style={place(clip)} wave={steadyWave}>
-            {clip.name}
-          </Clip>
-        ))}
-      </div>
-      <div className={css.track}>
-        {heard(soundPieces(ambience)).map((clip, index) => (
-          <Clip key={index} look={css.ambience} style={place(clip)} wave={steadyWave}>
-            {clip.name}
-          </Clip>
-        ))}
-      </div>
-      <div className={css.track}>
-        {heard(effects).map((clip, index) => (
-          <Clip key={index} look={css.effect} style={place(clip)} wave={hitWave}>
-            {clip.name}
-          </Clip>
-        ))}
-      </div>
+      {track('music', soundPieces(music), steadyWave)}
+      {track('ambience', soundPieces(ambience), steadyWave)}
+      {track('effect', effects.map((clip, at) => ({ ...clip, at })), hitWave)}
 
       {scenes.slice(1).map(({ start }, index) => (
         <span key={index} className={css.boundary} style={{ left: start * scale }} />
@@ -352,31 +534,83 @@ const Lanes = memo(function Lanes(props: LanesProps) {
   );
 });
 
-/** A button where it can be chosen, and only a picture of the shot in the sample. */
-function ShotTile({ children, ...rest }: ComponentProps<'button'>) {
-  return SHOT in rest ? (
-    <button type="button" {...rest}>
-      {children}
-    </button>
-  ) : (
-    <div className={rest.className} style={rest.style} title={rest.title}>
-      {children}
-    </div>
-  );
+interface TileProps extends Pick<ComponentProps<'button'>, 'className' | 'style' | 'title' | 'children'> {
+  /** What it says about itself. Missing in the sample, where it is only looked at. */
+  marks: Record<string, string> | undefined;
+}
+
+/** A button where it can be chosen, and only a picture of it in the sample. */
+function Tile({ marks, ...rest }: TileProps) {
+  return marks ? <button type="button" {...rest} {...marks} /> : <div {...rest} />;
 }
 
 interface ClipProps {
   look: string | undefined;
-  style: { left: number; width: number };
-  wave?: string;
-  children: ReactNode;
+  span: Span;
+  scale: number;
+  /** A pattern instead of a real sound, in the sample. */
+  drawn: string | undefined;
+  /** Missing while there is no file. */
+  sound: Sound | undefined;
+  centred?: boolean;
+  outdated?: boolean;
+  chosen: boolean;
+  marks: Record<string, string> | undefined;
+  children: string;
 }
 
-function Clip({ look, style, wave, children }: ClipProps) {
+function Clip({ look, span, scale, drawn, sound, centred = false, outdated = false, chosen, marks, children }: ClipProps) {
+  const width = span.duration * scale;
+  const missing = !drawn && !sound;
+  const about = [children || 'Without a name', missing ? 'no sound yet, right-click to upload' : sound?.name, outdated && 'out of date'];
   return (
-    <div className={`${css.clip} ${look}`} style={style}>
-      <span className={css.clipName}>{children}</span>
-      {wave && <span className={css.wave} style={{ maskImage: wave }} />}
-    </div>
+    <Tile
+      className={`${css.clip} ${look} ${missing ? css.missing : ''} ${chosen ? css.chosen : ''}`}
+      style={{ left: span.start * scale, width }}
+      title={marks && about.filter(Boolean).join(' · ')}
+      marks={marks}
+    >
+      {sound && <Shape sound={sound} seconds={span.duration} width={width} centred={centred} />}
+      <span className={css.clipName}>
+        {outdated && <i className={css.outdated} />}
+        {children}
+      </span>
+      {drawn && <span className={css.wave} style={{ maskImage: drawn }} />}
+    </Tile>
   );
 }
+
+/** In pixels. */
+const BAR_STEP = 4;
+const BAR_WIDTH = 2;
+/** More are not seen apart, and would make a long sound slow to draw. */
+const MAX_BARS = 6000;
+
+interface ShapeProps {
+  sound: Sound;
+  /** How much of it is heard. */
+  seconds: number;
+  width: number;
+  centred: boolean;
+}
+
+/** The real shape of a sound, in time with the ruler. */
+const Shape = memo(function Shape({ sound, seconds, width, centred }: ShapeProps) {
+  const path = useMemo(() => {
+    const bars = Math.max(1, Math.min(MAX_BARS, Math.floor(width / BAR_STEP)));
+    const step = width / bars;
+    return barsOf(sound, seconds, bars)
+      .map((level, bar) => {
+        // Of a hundred. What is very quiet is still seen, and what is silent is not.
+        const height = level > 0 ? Math.max(2, Math.round(level * 88)) : 0;
+        const top = centred ? 50 - height / 2 : 100 - height;
+        return height > 0 ? `M${(bar * step).toFixed(1)} ${top}h${BAR_WIDTH}v${height}h-${BAR_WIDTH}z` : '';
+      })
+      .join('');
+  }, [sound, seconds, width, centred]);
+  return (
+    <svg className={css.shape} viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" aria-hidden>
+      <path d={path} />
+    </svg>
+  );
+});

@@ -6,12 +6,21 @@ export interface MenuItem {
   name: string;
   /** Takes something away. */
   removes?: boolean;
+  /** What it is set to now. */
+  hint?: string;
+  /** A line above it, where another group begins. */
+  apart?: boolean;
   onPick: () => void;
 }
 
 interface ContextMenuProps {
   /** Where the mouse was clicked. */
   at: { x: number; y: number };
+  /** What was clicked, when that is not plain to see, with something short on its right side. */
+  title?: string;
+  aside?: string;
+  /** More about it, a line each. */
+  facts?: readonly string[];
   items: MenuItem[];
   onClose: () => void;
 }
@@ -19,7 +28,7 @@ interface ContextMenuProps {
 const GAP = 8;
 
 /** What the right mouse button opens. */
-export function ContextMenu({ at, items, onClose }: ContextMenuProps) {
+export function ContextMenu({ at, title, aside, facts = [], items, onClose }: ContextMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: at.x, top: at.y });
   const close = useRef(onClose);
@@ -71,18 +80,30 @@ export function ContextMenu({ at, items, onClose }: ContextMenuProps) {
 
   return (
     <div ref={menu} className={css.menu} role="menu" style={place} onContextMenu={(event) => event.preventDefault()}>
-      {items.map(({ name, removes, onPick }) => (
+      {title !== undefined && (
+        <div className={css.about}>
+          <p className={css.title}>
+            <b>{title}</b>
+            <span>{aside}</span>
+          </p>
+          {facts.map((fact) => (
+            <p key={fact}>{fact}</p>
+          ))}
+        </div>
+      )}
+      {items.map(({ name, removes, hint, apart, onPick }) => (
         <button
           key={name}
           type="button"
           role="menuitem"
-          className={removes ? css.removes : ''}
+          className={`${removes ? css.removes : ''} ${apart ? css.apart : ''}`}
           onClick={() => {
             onClose();
             onPick();
           }}
         >
           {name}
+          {hint && <span className={css.hint}>{hint}</span>}
         </button>
       ))}
     </div>

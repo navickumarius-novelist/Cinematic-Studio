@@ -13,9 +13,25 @@ import { isEmpty, nextEmpty } from '../pictures/pictures';
 import { useFileDrop } from '../pictures/useFileDrop';
 import { useUploads } from '../pictures/useUploads';
 import { keepsCursor } from '../script/OpenRow';
+import { SpeakerWindow } from '../script/SpeakerWindow';
 import { ScriptWindow, type ScriptView } from '../script/ScriptWindow';
+import { addLineAt, setSpeaker, setText } from '../script/edit';
 import { listEntries, toScript } from '../script/script';
 import { useEditing } from '../script/useEditing';
+import { FreeMenu, SoundMenu } from '../sounds/SoundMenu';
+import {
+  type SoundKind,
+  type Target,
+  cuesOf,
+  entryOf,
+  goalAt,
+  goalOf,
+  lengthOf,
+  removeSound,
+  targetAt,
+  targetOfEntry,
+} from '../sounds/sounds';
+import { type SoundMenuAt, useChosenSound } from '../sounds/useChosenSound';
 import { Sidebar } from '../parts/Sidebar';
 import { type Item, sameContent } from '../saving/studio';
 import { useHistory } from '../saving/useHistory';
@@ -25,7 +41,7 @@ import { Header } from './Header';
 import { Message } from './Message';
 import { Player } from './Player';
 import { ShotPanel } from './ShotPanel';
-import { Timeline } from './Timeline';
+import { type ClickedSound, Timeline } from './Timeline';
 import {
   type Changed,
   addChapter,
@@ -65,13 +81,17 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const [stretched, setStretched] = useState<{ shot: string; length: number }>();
   /** The shot or chapter that was just added and gets the cursor. */
   const [added, setAdded] = useState<string>();
-  const [message, setMessage] = useState<{ text: string; about: Cinematic; count: number }>();
+  const [message, setMessage] = useState<{ text: string; about: Cinematic; count: number; undo: boolean }>();
+  const sound = useChosenSound(item.data);
+  /** The menu of a free place on the timeline. */
+  const [free, setFree] = useState<{ kind: SoundKind; at: SoundMenuAt }>();
 
   const cinematic = useMemo(() => {
     const changed = stretched && setLength(item.data, stretched.shot, stretched.length);
     return changed?.cinematic ?? item.data;
   }, [item.data, stretched]);
-  const playback = usePlayback(cinematic.duration);
+  const cues = useMemo(() => cuesOf(cinematic), [cinematic]);
+  const playback = usePlayback(cinematic.duration, cues);
   const { time, seek, pause, toggle } = playback;
   const scenes = useMemo(() => scenesOf(cinematic), [cinematic]);
   const overlaps = useMemo(() => overlapping(cinematic.lines), [cinematic]);
@@ -86,7 +106,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
 
   // Undo in the message means this change, so the message goes when something else has changed.
   const said = useMemo(
-    () => (message && sameContent(message.about, item.data) ? message.text : undefined),
+    () => (message && sameContent(message.about, item.data) ? message : undefined),
     [message, item.data],
   );
 
@@ -105,6 +125,8 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const script = useEditing(item.data, history, mark);
   /** The chosen row of the script gives way to the moment that somebody goes to. */
   const leaveRow = () => script.setOpen(undefined);
+  const tell = (text: string, about: Cinematic, undo = true) =>
+    setMessage((last) => ({ text, about, undo, count: (last?.count ?? 0) + 1 }));
   /** The script stays open beside the timeline, and only goes along with it. */
   const openPanel = (next: Panel | undefined) => setPanel(scriptOpen ? 'script' : next);
 
@@ -120,7 +142,9 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     if (target && lastStarted(now.shots, time) !== target) seek(target.start, now.duration);
     leaveRow();
     openPanel(next);
-    setMessage((last) => (say ? { text: say, about: now, count: (last?.count ?? 0) + 1 } : undefined));
+    sound.choose(undefined);
+    if (say) tell(say, now);
+    else setMessage(undefined);
     return true;
   };
   const add = (changed: Changed | undefined, chapter = false) => {
@@ -144,6 +168,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   const look = (to: number) => {
     setAdded(undefined);
     leaveRow();
+    sound.choose(undefined);
     if (chapterAt !== undefined) setPanel('shot');
     seek(to);
   };
@@ -152,6 +177,7 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
     setAdded(undefined);
     leaveRow();
     openPanel(next);
+    sound.choose(undefined);
     seek(to);
   };
 
@@ -196,6 +222,50 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
   };
 
   const uploads = useUploads(item.id, item.data, make);
+
+  /** Everything about a sound is on the timeline, so the panel of a shot or chapter closes. */
+  const chooseSound = (target: Target | undefined, more?: { writing?: boolean; menu?: SoundMenuAt }, now = item.data) => {
+    if (!target) return;
+    pause();
+    setAdded(undefined);
+    leaveRow();
+    openPanel(undefined);
+    sound.choose(target, more, now);
+    const { start } = target.item;
+    if (time < start || time >= start + lengthOf(now, target)) seek(start, now.duration);
+  };
+  const clickSound = ({ kind, at }: ClickedSound, more?: { writing?: boolean; menu?: SoundMenuAt }) =>
+    chooseSound(targetAt(item.data, kind, at), more);
+  const uploadSound = (on: Target) => chooseFiles((files) => void uploads.upload(files, { sound: goalOf(on) }), false, 'sound');
+  const addSound = (kind: SoundKind, time: number) => {
+    pause();
+    if (kind === 'line') {
+      // A line stands under a shot, so the first one brings its own.
+      const ready = shots.length > 0 ? item.data : addShot(item.data, undefined)?.cinematic;
+      const line = ready && addLineAt(ready, time);
+      if (line?.at === undefined || !make(line.cinematic)) return;
+      chooseSound(targetOfEntry(line.cinematic, line.at), { writing: true }, line.cinematic);
+      return;
+    }
+    const goal = goalAt(item.data, kind, time);
+    if (!goal) {
+      const name = kind === 'music' ? 'Music' : 'Ambience';
+      return tell(`${name} begins here already. Replace it, or choose another place.`, item.data, false);
+    }
+    chooseFiles((files) => void uploads.upload(files, { sound: goal }), false, 'sound');
+  };
+  const writeSound = (words: string) => {
+    const { target } = sound;
+    const edited = target && setText(item.data, entryOf(item.data, target), words);
+    if (edited) make(edited.cinematic, `words ${target.kind} ${target.at}`);
+  };
+  const takeSound = (target: Target) => {
+    const next = removeSound(item.data, target);
+    if (!make(next)) return;
+    const name = 'name' in target.item && target.item.name ? `“${target.item.name}”` : 'The sound';
+    tell(target.kind === 'line' ? 'Voice removed. The line stays in the script.' : `${name} removed.`, next);
+  };
+  const silent = item.data.sounds?.filter(({ file }) => playback.silent.includes(file)) ?? [];
   const dragged = useFileDrop(
     editable
       ? (files, landing) => {
@@ -262,7 +332,10 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           onDetails={make}
         />
         {!picturesOpen && (
-          <Refused uploads={uploads} failed={uploads.uploads.filter((one) => one.failed && one !== arriving)} />
+          <Refused
+            uploads={uploads}
+            failed={[...uploads.uploads.filter((one) => one.failed && one !== arriving), ...uploads.failedSounds]}
+          />
         )}
         <div className={css.middle}>
           <Player
@@ -327,7 +400,23 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
             />
           )}
           {said && (
-            <Message key={message?.count} text={said} onUndo={undo} onClose={() => setMessage(undefined)} />
+            <Message
+              key={said.count}
+              text={said.text}
+              onUndo={said.undo ? undo : undefined}
+              onClose={() => setMessage(undefined)}
+            />
+          )}
+          {silent[0] && !said && (
+            <Message
+              key={silent.length}
+              text={
+                silent.length === 1
+                  ? `${silent[0].name} could not be loaded, so it is silent.`
+                  : `${silent.length} sounds could not be loaded, so they are silent.`
+              }
+              onClose={playback.heardOf}
+            />
           )}
         </div>
         <Timeline
@@ -351,7 +440,52 @@ export function Editor({ item, safe }: { item: Item; safe: boolean }) {
           onMove={(key, place) => act(moveShot(item.data, key, place), panel && 'shot')}
           onStretch={(key, length) => setStretched(length === undefined ? undefined : { shot: key, length })}
           onLength={(key, length) => act(setLength(item.data, key, length), panel && 'shot')}
+          sound={sound.target}
+          writing={sound.writing}
+          onSound={(clicked, menu) => clickSound(clicked, { menu })}
+          onWrite={(clicked) => clickSound(clicked, { writing: true })}
+          onWords={writeSound}
+          onWritten={() => {
+            sound.write(false);
+            history.stopWriting();
+          }}
+          onFree={(kind, at) => {
+            pause();
+            setFree({ kind, at });
+          }}
+          onAddSound={(kind) => addSound(kind, time)}
         />
+        {free && (
+          <FreeMenu {...free} onAdd={() => addSound(free.kind, free.at.time)} onClose={() => setFree(undefined)} />
+        )}
+        {sound.target && sound.menu && (
+          <SoundMenu
+            cinematic={item.data}
+            target={sound.target}
+            at={sound.menu}
+            onPlay={() => {
+              const { start } = sound.target!.item;
+              playback.playPart(start, start + lengthOf(item.data, sound.target!));
+            }}
+            onUpload={() => uploadSound(sound.target!)}
+            onSpeaker={() => sound.ask(true)}
+            onWrite={() => sound.write(true)}
+            onRemove={() => takeSound(sound.target!)}
+            onClose={sound.closeMenu}
+          />
+        )}
+        {sound.asking && sound.target && 'speaker' in sound.target.item && (
+          <SpeakerWindow
+            lines={item.data.lines}
+            speaker={sound.target.item.speaker}
+            onPick={(speaker) => {
+              const edited = setSpeaker(item.data, entryOf(item.data, sound.target!), speaker);
+              if (edited) make(edited.cinematic);
+              sound.ask(false);
+            }}
+            onClose={() => sound.ask(false)}
+          />
+        )}
         {picturesOpen && (
           <PicturesWindow
             id={item.id}

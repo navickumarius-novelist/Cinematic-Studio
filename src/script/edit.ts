@@ -1,5 +1,5 @@
 import { SLACK, latestStart, round } from '../data/belonging';
-import type { Cinematic } from '../data/cinematic';
+import type { Cinematic, Line } from '../data/cinematic';
 import {
   type Board,
   type BoardRow,
@@ -208,6 +208,19 @@ const settleCarried = (board: Board) =>
     if (first && first.start < carried - (first.over ?? 0) - SLACK) adapt(board, part, () => undefined);
   });
 
+/** Changes a line and how long it is. What comes after it keeps its distance, and its picture adapts. */
+function resize(board: Board, part: Part, row: Extract<BoardRow, { kind: 'line' }>, item: Line, duration: number) {
+  adapt(board, part, () => {
+    const end = endOf(row);
+    row.item = item;
+    row.duration = round(duration);
+    const moved = endOf(row) - end;
+    for (const later of part.rows.slice(part.rows.indexOf(row) + 1)) {
+      if (later.start >= end - SLACK) later.start = round(later.start + moved);
+    }
+  });
+}
+
 /** Changes the words of any row: a line, a cue, a description or a chapter's title. */
 export const setText = (cinematic: Cinematic, at: number, text: string) =>
   edit(cinematic, at, (board, target) => {
@@ -218,17 +231,10 @@ export const setText = (cinematic: Cinematic, at: number, text: string) =>
     else if (target.row.kind === 'line') {
       const { row } = target;
       const line = row.item;
-      adapt(board, part, () => {
-        const end = endOf(row);
-        // Only the difference counts, so a length that came from somewhere else is not lost.
-        const longer = speakingTime(text) - speakingTime(line.text);
-        row.item = { ...line, text };
-        row.duration = round(Math.max(SHORTEST_LINE, row.duration + longer));
-        const moved = endOf(row) - end;
-        for (const later of part.rows.slice(part.rows.indexOf(row) + 1)) {
-          if (later.start >= end - SLACK) later.start = round(later.start + moved);
-        }
-      });
+      // A voice is as long as it is, whatever is written. Otherwise only the difference counts, so a
+      // length that came from somewhere else is not lost.
+      const longer = line.voice ? 0 : speakingTime(text) - speakingTime(line.text);
+      resize(board, part, row, { ...line, text }, line.voice ? row.duration : Math.max(SHORTEST_LINE, row.duration + longer));
     } else if (isLong(target.row) && target.row.item.continues) return undefined;
     else target.row.item = { ...target.row.item, name: text };
     return target;
@@ -241,6 +247,38 @@ export const setSpeaker = (cinematic: Cinematic, at: number, speaker: string) =>
     target.row.item = { ...target.row.item, speaker };
     return target;
   });
+
+/** Gives a line a recording and its length. `said` is what it says there, when the line was changed since. */
+export const setVoice = (
+  cinematic: Cinematic,
+  at: number,
+  sound: string,
+  duration: number,
+  said?: Pick<Line, 'speaker' | 'text'>,
+) =>
+  edit(cinematic, at, (board, target) => {
+    if (target.kind !== 'row' || target.row.kind !== 'line') return undefined;
+    const { speaker, text } = said ?? target.row.item;
+    resize(board, target.part, target.row, { ...target.row.item, voice: { sound, speaker, text } }, duration);
+    return target;
+  });
+
+/** Adds an empty line at a moment, or after the one that is heard then. The script must have a picture. */
+export function addLineAt(cinematic: Cinematic, time: number): Edited | undefined {
+  return edit(cinematic, 0, (board) => {
+    const part = board.findLast(({ shot }) => shot.start <= time + SLACK) ?? board[0];
+    if (!part) return undefined;
+    const row = newRow(board, part, 'line');
+    // At the very end, it is still in the last picture.
+    const start = round(Math.max(0, Math.min(time - part.shot.start, latestStart(part.duration))));
+    adapt(board, part, () => {
+      row.start = start;
+      const next = part.rows.findIndex((other) => other.start > start);
+      part.rows.splice(next < 0 ? part.rows.length : next, 0, row);
+    });
+    return { kind: 'row', part, row };
+  });
+}
 
 /**
  * Lets the music or ambience before a row go on there, or another one start. What goes on takes its

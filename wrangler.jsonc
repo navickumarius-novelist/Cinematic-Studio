@@ -28,7 +28,7 @@
       "database_id": "ea48fcc3-98cc-4498-9ca5-a9e75ecaa9b8"
     }
   ],
-  // Pictures. The files have names that say nothing, and open only through the saving service.
+  // Pictures and sounds. The files have names that say nothing, and open only through the saving service.
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "cinematic-studio" }],
   // Makes small copies of pictures. On the free plan it stops after 5000 in a month, and costs nothing.
   "images": { "binding": "IMAGES" },
