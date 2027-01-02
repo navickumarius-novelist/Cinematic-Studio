@@ -7,7 +7,7 @@ import { type Target, clipsOf, lengthOf } from './sounds';
 export interface Snapping {
   /** How long it is, so that its end can catch too. */
   length: number;
-  /** The playhead, and where all other sounds begin and end, in every row. */
+  /** The playhead, and where all other sounds, in every row, and all shots begin and end. */
   places: readonly number[];
 }
 
@@ -22,19 +22,19 @@ export function snappingOf(cinematic: Cinematic, target: Target, playhead: numbe
     // Of two in one row that start together, the one in hand is known by its place.
     return clips.filter((clip, at) => kind !== target.kind || ('at' in clip ? clip.start !== own : at !== target.at));
   });
+  const ends = [...others, ...cinematic.shots].flatMap(({ start, duration }) => [start, start + duration]);
+  // The playhead was put there on purpose, so it comes first of two that are as near.
+  const places = new Set([playhead, ...ends].map(round));
   return {
     length: lengthOf(cinematic, target),
-    // The playhead was put there on purpose, so it comes first of two that are as near.
-    places: [playhead, ...others.flatMap(({ start, duration }) => [start, start + duration])]
-      .map(round)
-      // What plays on past the end of the cinematic is not seen to end.
-      .filter((place) => place <= cinematic.duration + SLACK),
+    // What plays on past the end of the cinematic is not seen to end.
+    places: [...places].filter((place) => place <= cinematic.duration + SLACK),
   };
 }
 
 /**
- * Lets what is dragged catch on the playhead or on another sound when it comes closer than `near`,
- * in seconds. Dragged further, it lets go again.
+ * Lets what is dragged catch on the playhead, another sound or the edge of a shot when it comes
+ * closer than `near`, in seconds. Dragged further, it lets go again.
  */
 export function snap(edge: Edge | undefined, time: number, { length, places }: Snapping, near: number): Drag {
   let found: Drag = { edge, time };

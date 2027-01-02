@@ -18,7 +18,7 @@ const put = (cinematic: Cinematic, kind: FileKind, time: number, duration: numbe
 };
 const target = (cinematic: Cinematic, kind: SoundKind, at = 0) => targetAt(cinematic, kind, at)!;
 
-/** An effect from 4 to 7.35, and music from 10 to 18. */
+/** An effect from 4 to 7.35, and music from 10 to 18. The shots are from 0 to 20 and from 20 to 30. */
 const some = put(put(story(), 'effect', 4, 3.35), 'music', 10, 8);
 const bell = (playhead = 0) => snappingOf(some, target(some, 'effect'), playhead);
 const music = snappingOf(some, target(some, 'music'), 0);
@@ -42,13 +42,23 @@ describe('snapping', () => {
     expect(snap(undefined, 6.5, bell(), 0.25)).toEqual({ time: 6.65, at: 10 });
   });
 
+  it('starts and ends a sound exactly where a shot does, and lets go when dragged further', () => {
+    expect(snap(undefined, 19.8, bell(), 0.25)).toEqual({ time: 20, at: 20 });
+    expect(snap(undefined, 16.5, bell(), 0.25)).toEqual({ time: 16.65, at: 20 });
+    expect(snap('end', 20.2, music, 0.25)).toEqual({ edge: 'end', time: 20, at: 20 });
+    expect(snap(undefined, 19.7, bell(), 0.25)).toEqual({ time: 19.7 });
+    expect(dragSound(some, target(some, 'effect'), { time: 20, at: 20 })?.target.item.start).toBe(20);
+    const ended = dragSound(some, target(some, 'effect'), { time: 16.65, at: 20 })!;
+    expect(ended.target.item.start + lengthOf(ended.cinematic, ended.target)).toBeCloseTo(20);
+  });
+
   it('takes the nearest, and the playhead when both are as near', () => {
     expect(snap('start', 9.9, bell(9.8), 0.25).at).toBe(9.8);
     expect(snap('start', 9.99, bell(9.8), 0.25).at).toBe(10);
   });
 
   it('does not catch on itself, but does on one that starts together with it', () => {
-    expect(bell().places).toEqual([0, 10, 18]);
+    expect(bell().places).toEqual([0, 10, 18, 20, 30]);
     const two = put(some, 'effect', 4, 2);
     expect(snappingOf(two, target(two, 'effect'), 0).places).toContain(4);
   });
@@ -68,6 +78,6 @@ describe('snapping', () => {
   it('does not catch on an end that is not seen', () => {
     const long = put(put(story(), 'effect', 4, 3), 'effect', 20, 60);
     const unseen = { ...long, effects: long.effects.map((clip) => (clip.start === 20 ? { ...clip, duration: 60 } : clip)) };
-    expect(snappingOf(unseen, target(unseen, 'effect'), 0).places).toEqual([0, 20]);
+    expect(snappingOf(unseen, target(unseen, 'effect'), 0).places).toEqual([0, 20, 30]);
   });
 });

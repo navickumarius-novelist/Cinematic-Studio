@@ -450,7 +450,7 @@ textarea.field {
   pointer-events: none;
 }
 
-/* Where the sound in hand caught on the playhead or on another sound. */
+/* Where the sound in hand caught on the playhead, another sound or the edge of a shot. */
 .caught {
   position: absolute;
   z-index: 3;
