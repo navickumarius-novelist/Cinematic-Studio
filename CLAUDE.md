@@ -67,7 +67,7 @@ git branch -vv
 3. **Mockups first** for anything new on a screen: show two or three different versions, and write no code until he picks one. Not for bug fixes or small polish.
 4. **Build.** Commit after each logical step, and push after each commit, so nothing exists only on this computer.
 5. **Check and review** (see below).
-6. **Pull request** into `main`: `Closes #<issue>`, what changed in plain words, and how to test it.
+6. **Pull request** into `main`: `Closes #<issue>`, what changed in plain words, and how to test it. When there is something to see, its first line is a link to `https://<branch>-cinematic-studio.mn-novelist.workers.dev`, which always shows the newest version: on his phone Marius opens previews only from GitHub.
 7. **Hand over** for testing. Fix his feedback on the same branch, and review substantial fixes again.
 8. **Ship** when he says so.
 
