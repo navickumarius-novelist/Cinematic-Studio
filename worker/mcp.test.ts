@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { getPlatformProxy, type PlatformProxy } from 'wrangler';
 
 import { type Cinematic, newCinematic } from '../src/data/cinematic';
-import { MAX_PICTURE, pictureSize } from '../src/data/files';
+import { MAX_PICTURE, MAX_SOUND, pictureSize } from '../src/data/files';
 import { sampleCinematic } from '../src/data/sample';
 import type { Stored } from '../src/saving/messages';
 import { handle } from './api';
@@ -190,6 +190,7 @@ describe('the tools', () => {
       ['edit_shots', false, false],
       ['look_at_pictures', true, false],
       ['put_picture', false, false],
+      ['put_sound', false, false],
       ['remove_parts', false, true],
     ]);
     for (const { inputSchema } of tools) expect(inputSchema.type).toBe('object');
@@ -573,5 +574,128 @@ describe('pictures from the chat', () => {
     expect(JSON.parse((await look([other])).result.content[0].text).pictures[0].prompt).toHaveLength(5000);
     expect((await look(['nothing'])).result).toMatchObject({ isError: true });
     expect((await look(Array(5).fill(picture))).result.content[0].text).toMatch('too many');
+  });
+});
+
+describe('sounds from the chat', () => {
+  const ADDRESS = 'https://files.oaiusercontent.com/file?sig=secret';
+  let id: string;
+  let asked: number;
+  /** Silence, as a WAV of 8000 bytes a second. */
+  const wav = (seconds: number, mark = 0) => {
+    const bytes = Buffer.alloc(44 + seconds * 8000, mark);
+    bytes.write('RIFF', 0);
+    bytes.write('WAVEfmt ', 8);
+    bytes.writeUInt32LE(16, 16);
+    bytes.writeUInt32LE(8000, 28);
+    bytes.write('data', 36);
+    bytes.writeUInt32LE(seconds * 8000, 40);
+    return new Uint8Array(bytes);
+  };
+  const chat = (content: () => Uint8Array<ArrayBuffer>) =>
+    vi.stubGlobal('fetch', async () => {
+      asked++;
+      return new Response(content());
+    });
+  const put = (row: string, revision = 1, more: object = {}) =>
+    call('put_sound', {
+      cinematic: id,
+      revision,
+      row,
+      file: { download_url: ADDRESS, file_id: 'file_1', file_name: 'take.wav', ...more },
+    });
+  beforeEach(async () => {
+    asked = 0;
+    room = 1_000_000_000;
+    await rows(db, 'DELETE FROM files');
+    chat(() => wav(9));
+    const shots = [
+      {
+        rows: [
+          { kind: 'music', text: 'Theme' },
+          { kind: 'line', speaker: 'Ona', text: 'Hello.' },
+          { kind: 'effect', text: 'Door' },
+          { kind: 'pause', text: 'Waits' },
+        ],
+      },
+      { rows: [{ kind: 'music', continues: true }, { kind: 'line', text: 'Later.' }] },
+    ];
+    // The same story sent again soon is not made twice.
+    id = (await call('create_cinematic', { name: `Sounds ${crypto.randomUUID()}`, chapters: [{ title: 'One', shots }] })).data.cinematic;
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+  const told = async () => (await call('read_cinematic', { cinematic: id })).data.chapters[0].shots;
+  const stored = async () => (await read(db, id))!.data;
+
+  it('go onto a line, whose shot becomes long enough', async () => {
+    const before = await told();
+    const row = before[0].rows.find(({ kind }: { kind: string }) => kind === 'line').row;
+    const { data } = await put(row);
+    expect(data).toMatchObject({ revision: 2, put_into: row, words: 'Hello.', sound_length: 9 });
+    const now = await stored();
+    expect(now.sounds).toEqual([expect.objectContaining({ name: 'take.wav', duration: 9, peaks: '', addedAt: NOW })]);
+    expect(now.lines[0]).toMatchObject({ duration: 9, voice: { sound: now.sounds![0]!.id, speaker: 'Ona', text: 'Hello.' } });
+    expect(now.lines[1]).not.toHaveProperty('voice');
+    expect(now.shots[0]!.duration).toBeGreaterThanOrEqual(9);
+    expect(await bucket.head(now.sounds![0]!.file)).not.toBeNull();
+    const [shot] = await told();
+    expect(shot.rows.find(({ kind }: { kind: string }) => kind === 'line')).toMatchObject({ sound: 'take.wav', text: 'Hello.' });
+    expect(data.changed_shots).toEqual([shot]);
+  });
+
+  it('are called outdated after the words change', async () => {
+    const line = async () => (await told())[0].rows.find(({ kind }: { kind: string }) => kind === 'line');
+    const { row } = await line();
+    await put(row);
+    expect(await line()).not.toHaveProperty('outdated');
+    await call('edit_script', { cinematic: id, revision: 2, change: [{ row: (await line()).row, text: 'Goodbye.' }] });
+    expect(await line()).toMatchObject({ text: 'Goodbye.', outdated: true });
+  });
+
+  it('go onto music and effects, and replace what was there', async () => {
+    const [{ rows: before }] = await told();
+    const rowOf = (kind: string) => before.find((one: { kind: string }) => one.kind === kind).row;
+    expect((await put(rowOf('effect'))).isError).toBe(false);
+    chat(() => wav(2, 1));
+    const [{ rows: after }] = await told();
+    await put(after.find((one: { kind: string }) => one.kind === 'effect').row, 2, { file_name: 'door.wav' });
+    await put(rowOf('music'), 3, { file_name: 'theme.wav' });
+    const now = await stored();
+    expect(now.effects).toEqual([expect.objectContaining({ name: 'Door', duration: 2 })]);
+    expect(now.sounds!.map(({ name }) => name).sort()).toEqual(['door.wav', 'theme.wav']);
+    // What goes on plays the same file, and says so by going on.
+    expect(new Set(now.music.map(({ sound }) => sound)).size).toBe(1);
+    const shots = await told();
+    expect(shots[0].rows.find((one: { kind: string }) => one.kind === 'music')).toMatchObject({ text: 'Theme', sound: 'theme.wav' });
+    expect(shots[1].rows.find((one: { kind: string }) => one.kind === 'music')).not.toHaveProperty('sound');
+  });
+
+  it('are refused where they cannot go, before anything is fetched', async () => {
+    const shots = await told();
+    const pause = shots[0].rows.find((one: { kind: string }) => one.kind === 'pause').row;
+    const goingOn = shots[1].rows.find((one: { kind: string }) => one.kind === 'music').row;
+    expect((await put(pause)).text).toMatch('cannot have a sound');
+    expect((await put(shots[0].shot)).text).toMatch('cannot have a sound');
+    expect((await put(goingOn)).text).toMatch('goes on from the music before it');
+    expect((await put('s9.9')).text).toMatch('no row "s9.9"');
+    expect((await put(goingOn, 7)).text).toMatch('has been changed');
+    expect((await put(goingOn, 1, { download_url: '/mnt/data/a.mp3' })).isError).toBe(true);
+    expect((await call('put_sound', { cinematic: id, revision: 1, row: goingOn })).text).toMatch('The sound did not arrive');
+    expect(asked).toBe(0);
+  });
+
+  it('are refused when they are no sounds, damaged, too large, or do not fit', async () => {
+    const line = (await told())[0].rows.find(({ kind }: { kind: string }) => kind === 'line').row;
+    chat(() => new TextEncoder().encode('<script>alert(1)</script>'));
+    expect((await put(line)).text).toMatch('not a sound');
+    chat(() => wav(1).slice(0, 30));
+    expect((await put(line)).text).toMatch('may be damaged');
+    chat(() => new Uint8Array(MAX_SOUND + 1));
+    expect((await put(line)).text).toMatch('The sound is too large: at most 30 MB');
+    chat(() => wav(9));
+    room = 1000;
+    expect((await put(line)).text).toMatch('room for pictures and sound is full');
+    expect(await rows(db, 'SELECT id FROM files')).toEqual([]);
+    expect((await read(db, id))!.rev).toBe(1);
   });
 });
