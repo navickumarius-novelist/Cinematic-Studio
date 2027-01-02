@@ -20,9 +20,11 @@ import {
   chaptersShape,
   fromStory,
   nameShape,
+  oneLine,
   rowWords,
   rowsShape,
   shotLength,
+  shotRef,
   shotWords,
   shotsShape,
   summaryShape,
@@ -30,8 +32,35 @@ import {
   withRefs,
   withoutRefs,
 } from '../src/story/story';
+import { type Picture, type Shot } from '../src/data/cinematic';
+import { MAX_NAME } from '../src/data/check';
+import { pictureSize, pictureType } from '../src/data/files';
+import { freeName, named } from '../src/pictures/names';
+import { MAX_PROMPT, bringIn, pictureOf, putInShot, setPrompt } from '../src/pictures/pictures';
 import { type Database, listSummaries, read, save } from './database';
+import { NOT_ARRIVED, fetchPicture } from './fetchPicture';
+import { type FileStore, keepFile } from './files';
 import { MAX_BYTES, sizeOf } from './http';
+import { CLOSE_LOOK, GLIMPSE, type Images, SMALL, shrink } from './shrink';
+
+/** Everything the tools work with. */
+export interface Studio extends FileStore {
+  images: Images;
+}
+
+/** A picture to look at, in base64. */
+interface Glimpse {
+  data: string;
+  mimeType: string;
+}
+
+/** An answer with pictures. */
+class Seen {
+  constructor(
+    readonly told: unknown,
+    readonly images: Glimpse[],
+  ) {}
+}
 
 /** What an assistant can do. Deleting a cinematic is left out on purpose. */
 interface Tool {
@@ -40,10 +69,14 @@ interface Tool {
   description: string;
   inputSchema: Shape;
   annotations: Record<'readOnlyHint' | 'destructiveHint' | 'idempotentHint' | 'openWorldHint', boolean>;
-  run: (given: never, db: Database, now: number) => Promise<unknown>;
+  /** What only some assistants read. */
+  _meta?: Record<string, unknown>;
+  /** Looks at what was sent before its shape is checked. */
+  prepare?: (given: unknown) => unknown;
+  run: (given: never, db: Database, now: number, studio: Studio) => Promise<unknown>;
 }
 
-export const instructions = `Cinematic Studio keeps cinematics: stories told with pictures, voices, music and sound on one timeline. Here you write and edit the story in words. Pictures and audio cannot be added here, and cinematics cannot be deleted.
+export const instructions = `Cinematic Studio keeps cinematics: stories told with pictures, voices, music and sound on one timeline. Here you write and edit the story in words, and put pictures from the chat into its shots. Audio cannot be added here, and neither pictures nor cinematics can be deleted.
 
 A cinematic has chapters. A chapter has shots, and each shot is one picture. Under a shot stand the rows of the script, in order: spoken lines, pauses, music, ambience and effects. The studio works out all timing from the words.
 
@@ -52,6 +85,10 @@ To write a new story, send all of it with create_cinematic in one call. To chang
 Things are called by names such as "c2" (chapter), "s5" (shot) and "s5.3" (row). A shot keeps its name when it moves. Chapters and the rows under a shot are counted again after each change. Under a shot that is not in the answer, the rows kept their names. The number of a shot is only its place: "02A" is the first shot of the second chapter.
 
 Music and ambience belong to the shot they stand under, like everything else there. One that continues goes on from whatever comes before it of its kind.
+
+A shot without "picture" still waits for its picture. Only when the person asks for pictures, make them from the descriptions of the shots, in a wide 16:9 format and in one style, and put each in with put_picture, one at a time.
+
+To check or redo pictures, take them one by one: look at one alone with look_at_pictures, say what is wrong, make a new one from its prompt with that corrected, and put it with put_picture into every shot that shows the old one. Go on with the next until all that the person asked for are done. If you cannot see a picture, say so and do not guess what is in it.
 
 Write story text in the language the person is using for the story.`;
 
@@ -77,7 +114,8 @@ const revision: Shape = {
   minimum: 1,
   description: 'The revision this change is made to, from the latest answer about this cinematic.',
 };
-const edits = (changes: Record<string, Shape>) => fields({ cinematic, revision, ...changes }, ['cinematic', 'revision']);
+const edits = (changes: Record<string, Shape>, needed: string[] = []) =>
+  fields({ cinematic, revision, ...changes }, ['cinematic', 'revision', ...needed]);
 
 const row = ref('A row, such as "s5.3".');
 const shot = ref('A shot, such as "s5".');
@@ -121,6 +159,10 @@ async function store(db: Database, id: string, baseRev: number, data: Cinematic,
   return save(db, id, { baseRev, saveId: crypto.randomUUID(), data, keepReplaced: true }, now);
 }
 
+const unknownPicture = (picture: string): never => {
+  throw new Refused(`There is no picture "${picture}". Read the cinematic for those it has now.`);
+};
+
 const changedMeanwhile = () =>
   new Refused(
     'Nothing was saved: this cinematic has been changed since you read it. Call read_cinematic again, and make the change to what it says now.',
@@ -153,6 +195,117 @@ const needsSome = (given: object) => {
   if (Object.keys(given).length === 0) throw new Refused('Nothing to change: send at least one list of changes.');
 };
 
+const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const;
+
+/** In bytes. */
+const ENDS = 512 * 1024;
+
+/**
+ * The name of a file made from what is in it, so that the same picture sent again is not stored
+ * twice. Its size, beginning and end are enough to tell: all of a large one would take the service
+ * more time than it has.
+ */
+async function nameOf(content: ArrayBuffer): Promise<string> {
+  const parts = [new TextEncoder().encode(`${content.byteLength} `), content.slice(0, ENDS), content.slice(-ENDS)];
+  const told = await new Blob(parts).arrayBuffer();
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', told)).slice(0, 16);
+  const text = [...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return text.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
+interface ChatFile {
+  download_url: string;
+  file_id: string;
+  file_name?: string;
+}
+
+/** A file below this is small enough by itself. In bytes. */
+const WORTH_IT = 150 * 1024;
+
+/** Stores a small copy, so that a long script does not load every picture whole. Gives its name. */
+async function keepSmall(studio: Studio, content: ArrayBuffer, now: number): Promise<{ small?: string }> {
+  if (content.byteLength < WORTH_IT) return {};
+  try {
+    const small = await shrink(studio.images, new Blob([content]).stream(), SMALL);
+    if (!small || small.byteLength >= content.byteLength) return {};
+    const name = await nameOf(small);
+    return (await keepFile(studio, name, small, now)) === 'kept' ? { small: name } : {};
+  } catch (error) {
+    // The picture itself is stored by now, and works without one.
+    console.error('A small copy was not stored', error);
+    return {};
+  }
+}
+
+/** In parts, because a call takes only so many letters. */
+function toBase64(content: ArrayBuffer): string {
+  const bytes = new Uint8Array(content);
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192));
+  return btoa(text);
+}
+
+/** How much of a prompt is told with several pictures, in letters. Some are pages long. */
+const MAX_TOLD = 600;
+
+/** A picture for an assistant to see. The stored small copy does when no other can be made. */
+async function glimpseOf({ bucket, images }: Studio, { file, small }: Picture, close: boolean): Promise<Glimpse | undefined> {
+  const how = close ? CLOSE_LOOK : GLIMPSE;
+  const stored = await bucket.get(close ? file : (small ?? file));
+  const made = stored && (await shrink(images, stored.body, how));
+  if (made) return { data: toBase64(made), mimeType: how.format };
+  const copy = small === undefined ? null : await bucket.get(small);
+  const mimeType = copy?.httpMetadata?.contentType;
+  return copy && mimeType ? { data: toBase64(await new Response(copy.body).arrayBuffer()), mimeType } : undefined;
+}
+
+/** Fetches a picture out of the chat and stores it. */
+async function takePicture(studio: Studio, file: ChatFile, shot: Shot, taken: readonly Picture[], now: number): Promise<Picture> {
+  const content = await fetchPicture(file.download_url);
+  const bytes = new Uint8Array(content);
+  const type = pictureType(bytes);
+  const size = pictureSize(bytes);
+  if (!type || !size) throw new Refused('This is not a picture that the studio can open. It takes JPG, PNG and WebP.');
+  const stored = await nameOf(content);
+  const same = taken.find((one) => one.file === stored);
+  if (same) return same;
+  const kept = await keepFile(studio, stored, content, now);
+  if (kept === 'full') throw new Refused('The room for pictures and sound is full, so the picture was not stored. Tell the person.');
+  if (kept !== 'kept') throw new Error(`A picture was not stored: ${kept}`);
+  const given = oneLine(file.file_name ?? '').slice(0, MAX_NAME);
+  const name = given || `${shot.title || shot.id}.${extensions[type]}`.slice(-MAX_NAME);
+  return {
+    id: crypto.randomUUID(),
+    file: stored,
+    ...(await keepSmall(studio, content, now)),
+    name: named(taken, name).length > 0 ? freeName(name, taken.map((one) => one.name)) : name,
+    size: content.byteLength,
+    ...size,
+    addedAt: now,
+  };
+}
+
+interface PutPicture extends Edit {
+  shot: string;
+  file?: ChatFile;
+  picture?: string;
+  prompt?: string;
+}
+
+const isText = (value: unknown) => typeof value === 'string';
+
+/** A file comes with more about it than is needed, or as a mere path when handing it over failed. */
+function prepareFile(given: unknown): unknown {
+  if (typeof given !== 'object' || given === null || !('file' in given)) return given;
+  const { file, ...rest } = given;
+  // With a picture that is there already, no file is a fair way to say so.
+  if (file === null && 'picture' in rest) return rest;
+  const { download_url, file_id, mime_type, file_name } = (file ?? {}) as Record<string, unknown>;
+  if (!isText(download_url)) throw new Refused(NOT_ARRIVED);
+  const known = Object.entries({ file_id, mime_type, file_name }).filter(([, value]) => isText(value));
+  return { ...given, file: { download_url, file_id: '', ...Object.fromEntries(known) } };
+}
+
 const all: Tool[] = [
   {
     name: 'list_cinematics',
@@ -175,13 +328,14 @@ const all: Tool[] = [
     name: 'read_cinematic',
     title: 'Read a cinematic',
     description:
-      'Reads the story of a cinematic: its chapters, their shots with title, picture description, note and length in seconds, and the rows of the script under each shot. Also gives the revision that every change needs. Of a long one, a single chapter can be read.',
+      'Reads the story of a cinematic: its chapters, their shots with title, picture description, note and length in seconds, and the rows of the script under each shot. A shot without "picture" has none yet. Also gives the names of all pictures, and the revision that every change needs. Of a long one, a single chapter can be read.',
     inputSchema: fields({ cinematic, chapter: ref('Read only this chapter in full, such as "c2".') }, ['cinematic']),
     annotations: reads,
     run: async ({ cinematic: id, chapter: only }: { cinematic: string; chapter?: string }, db) => {
       const stored = await find(db, id);
       const chapters = toStory(withRefs(stored.data));
-      const about = { ...facts(stored), description: stored.data.description };
+      const pictures = (stored.data.pictures ?? []).map(({ id: picture, name }) => ({ picture, name }));
+      const about = { ...facts(stored), description: stored.data.description, pictures };
       if (only === undefined) return { ...about, chapters };
       const wanted = chapters.find((told) => told.chapter === only);
       if (!wanted) throw new Refused(`There is no chapter "${only}". There are ${chapters.length}, called "c1" and on.`);
@@ -268,6 +422,90 @@ const all: Tool[] = [
     },
   },
   {
+    name: 'look_at_pictures',
+    title: 'Look at pictures',
+    description:
+      'Shows pictures of a cinematic with their names and the prompts they were made with: one alone large and with its whole prompt, to find what is wrong in it or to make it again, or up to 4 in small, such as to match their style. Use it only when it matters how they look: read_cinematic already tells which shots have one.',
+    inputSchema: fields(
+      { cinematic, pictures: { ...list('The ids of pictures that read_cinematic told.', ref('A picture.')), maxItems: 4 } },
+      ['cinematic', 'pictures'],
+    ),
+    annotations: reads,
+    run: async ({ cinematic: id, pictures: wanted }: { cinematic: string; pictures: string[] }, db, _, studio) => {
+      const { data } = await find(db, id);
+      const found = [...new Set(wanted)].map((picture) => pictureOf(data.pictures, { picture }) ?? unknownPicture(picture));
+      const images: Glimpse[] = [];
+      const told = [];
+      // One alone is looked at closely, to find what is wrong in it or to make it again.
+      const close = found.length === 1;
+      for (const one of found) {
+        const { id: picture, name, prompt } = one;
+        const glimpse = await glimpseOf(studio, one, close);
+        if (glimpse) images.push(glimpse);
+        const words = !close && prompt && prompt.length > MAX_TOLD ? `${prompt.slice(0, MAX_TOLD)}…` : prompt;
+        told.push({ picture, name, prompt: words, image: glimpse ? images.length : 'It cannot be shown now.' });
+      }
+      return new Seen({ pictures: told }, images);
+    },
+  },
+  {
+    name: 'put_picture',
+    title: 'Put a picture into a shot',
+    description:
+      'Puts one picture into one shot: a picture file of this chat, made here or attached by the person, as "file", or one that is in the cinematic already as "picture". Send one of the two. The picture that the shot had before stays in the cinematic.',
+    // ChatGPT reads here which field takes a file, and hands it over as an address.
+    _meta: { 'openai/fileParams': ['file'] },
+    inputSchema: edits({
+      shot,
+      file: {
+        type: 'object',
+        description: 'The picture file of this chat itself. JPG, PNG or WebP, up to 14 MB.',
+        properties: {
+          download_url: { type: 'string' },
+          file_id: { type: 'string' },
+          mime_type: { type: 'string' },
+          file_name: { type: 'string' },
+        },
+        required: ['download_url', 'file_id'],
+      },
+      picture: ref('The id of a picture that read_cinematic told.'),
+      prompt: {
+        type: 'string',
+        maxLength: MAX_PROMPT,
+        description:
+          'Only with "file". Always send it for a picture made in this chat: the whole prompt it was made with, word for word, so that it can be made again. Leave it out for a picture that the person attached, unless they told the prompt.',
+      },
+    }, ['shot']),
+    annotations: adds,
+    prepare: prepareFile,
+    run: async ({ cinematic: id, revision, shot: wanted, file, picture, prompt }: PutPicture, db, now, studio) => {
+      if ((file === undefined) === (picture === undefined)) {
+        throw new Refused(file ? 'Send either "file" or "picture", not both.' : NOT_ARRIVED);
+      }
+      if (picture !== undefined && prompt !== undefined) throw new Refused('Send "prompt" only with "file".');
+      // Before anything is fetched and takes room.
+      const { rev, data } = await find(db, id);
+      if (rev !== revision) throw changedMeanwhile();
+      const into = withRefs(data).shots.find((one) => shotRef(one.key) === wanted);
+      if (!into?.key) throw new Refused(`There is no shot "${wanted}". Read the cinematic for the names it has now.`);
+      const { key } = into;
+      if (picture !== undefined && !pictureOf(data.pictures, { picture })) {
+        unknownPicture(picture);
+      }
+      const added = file && (await takePicture(studio, file, into, data.pictures ?? [], now));
+      const answered = await edit(db, { cinematic: id, revision }, now, (original) => {
+        const now = withoutRefs(withRefs(original));
+        if (!added) return putInShot(now, key, picture);
+        const brought = bringIn(now, added, { shot: key, was: into.picture });
+        const shown = pictureOf(brought.pictures, brought.shots.find((one) => one.key === key) ?? {});
+        // One that was there already may have words that the person wrote.
+        return prompt?.trim() && shown && !shown.prompt ? setPrompt(brought, shown.id, prompt.trim()) : brought;
+      });
+      // Nothing else is different, and with many pictures the rest would be told again for each.
+      return { revision: answered.revision, ...('saved' in answered ? { saved: answered.saved } : { put_into: wanted }) };
+    },
+  },
+  {
     name: 'remove_parts',
     title: 'Remove rows, shots or chapters',
     description:
@@ -286,31 +524,37 @@ const all: Tool[] = [
 ];
 
 /** As an assistant sees them. */
-export const tools = all.map(({ name, title, description, inputSchema, annotations }) => ({
+export const tools = all.map(({ name, title, description, inputSchema, annotations, _meta }) => ({
   name,
   title,
   description,
   inputSchema,
   annotations,
+  ...(_meta && { _meta }),
 }));
 
 export interface ToolResult {
   text: string;
+  images: Glimpse[];
   isError: boolean;
 }
 
 /** Undefined when there is no such tool. What went wrong is told in words, for the assistant to act on. */
-export async function callTool(name: string, given: unknown, db: Database, now: number): Promise<ToolResult | undefined> {
+export async function callTool(name: string, given: unknown, studio: Studio, now: number): Promise<ToolResult | undefined> {
   const tool = all.find((one) => one.name === name);
   if (!tool) return undefined;
   try {
-    checkShape(given, tool.inputSchema, 'arguments');
-    return { text: JSON.stringify(await tool.run(given as never, db, now)), isError: false };
+    const sent = tool.prepare ? tool.prepare(given) : given;
+    checkShape(sent, tool.inputSchema, 'arguments');
+    const result = await tool.run(sent as never, studio.db, now, studio);
+    const { told, images } = result instanceof Seen ? result : new Seen(result, []);
+    return { text: JSON.stringify(told), images, isError: false };
   } catch (error) {
-    if (error instanceof Refused) return { text: error.message, isError: true };
+    if (error instanceof Refused) return { text: error.message, images: [], isError: true };
     console.error(error);
     return {
       text: 'The studio is not available right now. The change may or may not be saved: read before you try again.',
+      images: [],
       isError: true,
     };
   }

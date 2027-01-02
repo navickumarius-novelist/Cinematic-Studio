@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { Mixer } from '../sounds/mixer';
+import type { Cue } from '../sounds/sounds';
 import * as clocks from './clock';
 
 export interface Playback extends clocks.Clock {
@@ -7,33 +9,102 @@ export interface Playback extends clocks.Clock {
   pause: () => void;
   /** `length` is for a cinematic that gets another length at the same moment. */
   seek: (time: number, length?: number) => void;
+  /** While the playhead is held, all waits with it, and goes on from where it is let go. */
+  hold: () => void;
+  release: () => void;
+  /** Plays only from one moment to another, and then goes back to where it began. */
+  playPart: (from: number, until: number) => void;
+  /** The file of a sound that could not be opened, until `heardOf`. */
+  silent: string | undefined;
+  heardOf: () => void;
 }
 
-/** The clock of the editor. It only counts time; there is no sound to follow yet. */
-export function usePlayback(duration: number): Playback {
+/** How long the playhead has to rest before the sounds there are opened, in milliseconds. */
+const RESTS = 300;
+
+const NO_CUES: readonly Cue[] = [];
+
+/** The clock of the editor. It follows the sound, and counts by itself where there is none. */
+export function usePlayback(duration: number, cues = NO_CUES): Playback {
   const [clock, setClock] = useState<clocks.Clock>({ time: 0, playing: false });
-  const { playing } = clock;
+  /** The newest clock, as several things can happen before the next redraw. */
+  const now = useRef(clock);
+  const held = useRef(false);
+  const part = useRef<{ from: number; until: number }>(undefined);
+  const [silent, setSilent] = useState<string>();
+  const [mixer] = useState(() => new Mixer(setSilent));
+  const { time, playing } = clock;
+
+  const set = useCallback((next: clocks.Clock) => {
+    now.current = next;
+    setClock(next);
+  }, []);
+  /** Moves the clock because somebody did, and the sound with it. */
+  const move = useCallback(
+    (next: clocks.Clock) => {
+      part.current = undefined;
+      set(next);
+      if (next.playing && !held.current) mixer.start(next.time);
+      else mixer.stop();
+    },
+    [mixer, set],
+  );
+
+  useEffect(() => {
+    mixer.set(cues);
+    // The first sound arrived while all was silent, so there is nothing yet that plays.
+    if (now.current.playing && !held.current && mixer.position() === undefined) mixer.start(now.current.time);
+  }, [mixer, cues]);
+  useEffect(() => {
+    if (playing) return;
+    const timer = setTimeout(() => mixer.prepare(time), RESTS);
+    return () => clearTimeout(timer);
+  }, [mixer, cues, playing, time]);
+  useEffect(() => () => mixer.stop(), [mixer]);
 
   useEffect(() => {
     if (!playing) return;
     let previous = performance.now();
-    let frame = requestAnimationFrame(function step(now) {
-      const passed = Math.max(0, now - previous) / 1000;
-      previous = now;
-      setClock((current) => clocks.tick(current, passed, duration));
+    let frame = requestAnimationFrame(function step(moment) {
+      const passed = Math.max(0, moment - previous) / 1000;
+      previous = moment;
       frame = requestAnimationFrame(step);
+      if (held.current || !now.current.playing) return;
+      const heard = mixer.position();
+      const next = clocks.tick(now.current, heard === undefined ? passed : heard - now.current.time, duration);
+      const only = part.current;
+      if (only && next.time >= only.until) return move({ time: only.from, playing: false });
+      set(next);
+      if (!next.playing) mixer.stop();
     });
     return () => cancelAnimationFrame(frame);
-  }, [playing, duration]);
+  }, [mixer, move, set, playing, duration]);
 
-  const toggle = useCallback(() => setClock((now) => clocks.toggle(now, duration)), [duration]);
-  const seek = useCallback(
-    (target: number, length = duration) => setClock((now) => clocks.seek(now, target, length)),
-    [duration],
+  const actions = useMemo(
+    () => ({
+      toggle: () => move(clocks.toggle(now.current, duration)),
+      seek: (target: number, length = duration) => move(clocks.seek(now.current, target, length)),
+      pause() {
+        if (now.current.playing) move({ ...now.current, playing: false });
+      },
+      hold() {
+        held.current = true;
+        mixer.stop();
+      },
+      release() {
+        if (!held.current) return;
+        held.current = false;
+        if (now.current.playing) mixer.start(now.current.time);
+      },
+      playPart(from: number, until: number) {
+        move({ time: from, playing: from < duration });
+        part.current = { from, until };
+      },
+      heardOf: () => setSilent(undefined),
+    }),
+    [mixer, move, duration],
   );
 
-  const pause = useCallback(() => setClock((now) => (now.playing ? { ...now, playing: false } : now)), []);
-
   // It may have become shorter than where the clock stands.
-  return { ...clock, time: Math.min(clock.time, duration), toggle, pause, seek };
+  return { ...clock, time: Math.min(time, duration), ...actions, silent };
 }
