@@ -34,6 +34,8 @@ interface ListProps<Row> {
   /** The filters it opens with. Reset takes them off as well. */
   startFilters?: Filters;
   view: ListView;
+  /** For a phone: the rows of the table have no columns, but the words of a tile. Only one can be chosen. */
+  compact?: boolean;
   /** Missing where there is only one view. */
   onView?: (view: ListView) => void;
   /** The picture that stands first in a row and on top of a tile. */
@@ -54,7 +56,8 @@ interface ListProps<Row> {
 
 /** Every list of the studio: search, filters and order work the same everywhere. */
 export function List<Row>(props: ListProps<Row>) {
-  const { what, columns, idOf, view, onView, picture, tile, chosen, onChoose, several = false, menu, before } = props;
+  const { what, columns, idOf, view, compact = false, onView, picture, tile, chosen, onChoose } = props;
+  const { several = false, menu, before } = props;
   const list = useList(props.rows, columns, idOf, props.start, props.startFilters);
   const [open, setOpen] = useState<{ key: string; button: HTMLElement }>();
   const opened = columns.find(({ key }) => key === open?.key);
@@ -63,7 +66,8 @@ export function List<Row>(props: ListProps<Row>) {
   const toggle = (key: string, button: HTMLElement) =>
     setOpen((now) => (now?.key === key ? undefined : { key, button }));
   const textOf = ({ text, values }: ListColumn<Row>, row: Row) => (text ? text(row) : values(row).join(', '));
-  const table = view === 'table';
+  const table = view === 'table' && !compact;
+  const slim = view === 'table' && compact;
   const grid = { gridTemplateColumns: `${several ? '16px ' : ''}72px ${columns.map(({ width }) => width).join(' ')}` };
   /** The place that was clicked last, where a run with Shift begins. */
   const [since, setSince] = useState(() => (chosen[0] === undefined ? undefined : { id: chosen[0], place: chosen[0] }));
@@ -161,9 +165,9 @@ export function List<Row>(props: ListProps<Row>) {
       </div>
     ) : (
       <div key={idOf(row)} {...placeProps(row, group)} className={css.place}>
-        <button {...rowProps(row, group)} className={css.tile}>
-          <span className={css.large}>{picture(row)}</span>
-          {tile(row)}
+        <button {...rowProps(row, group)} className={slim ? css.slim : css.tile}>
+          <span className={slim ? css.small : css.large}>{picture(row)}</span>
+          <span className={css.words}>{tile(row)}</span>
         </button>
         {tick(row, group)}
       </div>
@@ -222,7 +226,10 @@ export function List<Row>(props: ListProps<Row>) {
         )}
         {groupable.length > 0 && (
           <label className={`${css.button} ${css.by} ${list.groupBy ? css.on : ''}`}>
-            {list.groupBy ? `Group by: ${list.groupBy.name}` : 'Group by'}
+            <span>
+              {list.groupBy && <span className={css.byWords}>Group by: </span>}
+              {list.groupBy?.name ?? 'Group by'}
+            </span>
             <Icon name="more" size={12} />
             <select
               aria-label="Group by"
@@ -248,7 +255,7 @@ export function List<Row>(props: ListProps<Row>) {
             name="View"
             views={[
               { view: 'grid', icon: 'covers', label: 'Grid' },
-              { view: 'table', icon: 'list', label: 'Table' },
+              { view: 'table', icon: 'list', label: compact ? 'List' : 'Table' },
             ]}
             chosen={view}
             onChoose={(next) => {
@@ -283,7 +290,7 @@ export function List<Row>(props: ListProps<Row>) {
             ))}
           </div>
         )}
-        <div className={table ? css.rows : css.tiles}>
+        <div className={table ? css.rows : slim ? '' : css.tiles}>
           {before}
           {list.groups
             ? list.groups.map(({ value, name, rows, folded }) => (

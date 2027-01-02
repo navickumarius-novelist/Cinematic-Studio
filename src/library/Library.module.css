@@ -220,22 +220,6 @@
     height: var(--phone-bar);
   }
 
-  /* Under the thumb, and always there while the list moves behind it. */
-  .new {
-    position: fixed;
-    right: var(--phone-gutter);
-    bottom: var(--phone-gutter);
-    z-index: 1;
-    width: var(--round);
-    height: var(--round);
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    background: var(--mint);
-    color: var(--ink);
-    box-shadow: var(--window-shadow);
-  }
-
   .notice {
     padding-inline: var(--phone-gutter);
   }

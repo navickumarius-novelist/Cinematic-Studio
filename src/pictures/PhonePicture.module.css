@@ -25,15 +25,14 @@
   visibility: hidden;
 }
 
-.upload {
-  flex: none;
-  padding: 16px var(--phone-gutter) 0;
-}
-
-.upload button {
-  width: 100%;
-  height: 48px;
-  font-size: var(--text-phone);
+.choosing {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  /* So that the last picture can be moved clear of the round button. */
+  --list-end: calc(var(--round) + 2 * var(--phone-gutter));
 }
 
 .shown {

@@ -21,6 +21,8 @@ interface PictureListProps {
   everywhere?: boolean;
   uploads: Uploads;
   view: ListView;
+  /** For a phone. */
+  compact?: boolean;
   onView?: (view: ListView) => void;
   chosen: readonly string[];
   onChoose: (ids: string[]) => void;
@@ -54,7 +56,7 @@ export function PictureList({ cinematic, all, everywhere = false, uploads, view,
           </span>
         </>
       )}
-      before={uploads.uploads.length > 0 && <UploadTiles uploads={uploads} view={view} />}
+      before={uploads.uploads.length > 0 && <UploadTiles uploads={uploads} view={view} compact={rest.compact} />}
     />
   );
 }

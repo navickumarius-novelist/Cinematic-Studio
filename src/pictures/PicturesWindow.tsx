@@ -10,7 +10,6 @@ import { LargeWindow } from '../parts/LargeWindow';
 import { Photo } from '../parts/Photo';
 import { ShotPicture } from '../parts/ShotPicture';
 import { Window } from '../parts/Window';
-import type { ListView } from '../parts/list/List';
 import details from './Details.module.css';
 import { PictureList } from './PictureList';
 import css from './PicturesWindow.module.css';
@@ -20,10 +19,10 @@ import { chooseFiles } from './chooseFiles';
 import { type Used, takeInto } from './columns';
 import { isEmpty, pictureOf, putInShot, removePictures, setPrompt, shotsWith, shotsWithAny } from './pictures';
 import { useAllPictures } from './useAllPictures';
+import { usePictureView } from './usePictureView';
 import type { Uploads } from './useUploads';
 import { aboutShot, factsOf, listed } from './words';
 
-const VIEW = 'studio.pictures';
 const NONE: Used[] = [];
 
 interface PicturesWindowProps {
@@ -53,7 +52,7 @@ interface PicturesWindowProps {
 export function PicturesWindow(props: PicturesWindowProps) {
   const { cinematic, editable, shot, uploads, dropping, onChange, onUndo, onClose } = props;
   const { pictures = [], shots } = cinematic;
-  const [view, setView] = useState<ListView>(() => (localStorage.getItem(VIEW) === 'table' ? 'table' : 'grid'));
+  const [view, show] = usePictureView();
   const all = useAllPictures(props.id, cinematic);
   const [chosen, setChosen] = useState<string[]>(() => (shot?.picture === undefined ? [] : [shot.picture]));
   const [removing, setRemoving] = useState<string[]>([]);
@@ -62,14 +61,6 @@ export function PicturesWindow(props: PicturesWindowProps) {
   const asked = pictures.filter(({ id }) => removing.includes(id));
   const waiting = shots.filter((one) => isEmpty(pictures, one)).length;
 
-  const show = (next: ListView) => {
-    setView(next);
-    try {
-      localStorage.setItem(VIEW, next);
-    } catch {
-      // Only the choice of view is forgotten.
-    }
-  };
   const ownOf = (ids: readonly string[]) => pictures.filter(({ id }) => ids.includes(id)).map(({ id }) => id);
   const remove = (ids: string[]) => {
     setRemoving([]);

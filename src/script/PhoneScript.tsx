@@ -7,6 +7,7 @@ import { ALL_CINEMATICS } from '../lib/address';
 import { useVisibleArea } from '../lib/visibleArea';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
+import { RoundButton } from '../parts/RoundButton';
 import { SaveStatus } from '../parts/SaveStatus';
 import { PhonePicture } from '../pictures/PhonePicture';
 import { Refused } from '../pictures/Refused';
@@ -240,9 +241,7 @@ export function PhoneScript({ item, safe }: { item: Item; safe: boolean }) {
         </main>
       )}
       {editing && scenes.length > 0 && !writing && !question && carried === undefined && (
-        <button type="button" className={css.add} aria-label="Add" onClick={addHere}>
-          <Icon name="plus" size={22} />
-        </button>
+        <RoundButton icon="plus" label="Add" onClick={addHere} />
       )}
       <Questions rows={rows} lines={cinematic.lines} />
       {shot && (

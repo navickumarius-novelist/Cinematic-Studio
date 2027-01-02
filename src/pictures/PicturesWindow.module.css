@@ -156,7 +156,6 @@
 }
 
 .name {
-  margin-top: 6px;
   font-size: var(--text-label);
   font-weight: 600;
 }

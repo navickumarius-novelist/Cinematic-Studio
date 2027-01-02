@@ -80,6 +80,37 @@
   gap: 12px;
 }
 
+/* On a phone, with the words under each other. */
+.slim {
+  min-height: 62px;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: 12px;
+  padding: 8px var(--phone-gutter);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.slim .picture,
+.slim > button {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+
+.slim > button {
+  grid-column: 3;
+}
+
+.slim .name {
+  margin: 0;
+}
+
+.slim .note {
+  grid-column: 2;
+  justify-content: flex-start;
+  gap: 12px;
+}
+
 @media (max-width: 700px) {
   .name {
     font-size: var(--text);

@@ -160,21 +160,6 @@
   content: '';
 }
 
-.add {
-  position: absolute;
-  z-index: 1;
-  right: var(--phone-gutter);
-  bottom: var(--phone-gutter);
-  width: var(--round);
-  height: var(--round);
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--mint);
-  color: var(--ink);
-  box-shadow: var(--window-shadow);
-}
-
 .empty {
   flex: 1;
   min-height: 0;

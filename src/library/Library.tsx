@@ -7,6 +7,7 @@ import { usePhone, useTouch } from '../lib/usePhone';
 import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { Logo } from '../parts/Logo';
+import { RoundButton } from '../parts/RoundButton';
 import { SaveStatus } from '../parts/SaveStatus';
 import { ShotPicture } from '../parts/ShotPicture';
 import { Sidebar } from '../parts/Sidebar';
@@ -104,11 +105,7 @@ export function Library() {
         ) : (
           <div className={css.covers}>{entries}</div>
         )}
-        {phone && (
-          <button type="button" className={css.new} aria-label="New cinematic" onClick={create}>
-            <Icon name="plus" size={22} />
-          </button>
-        )}
+        {phone && <RoundButton icon="plus" label="New cinematic" fixed onClick={create} />}
       </main>
       {open?.window === 'new' && <DetailsForm onClose={close} />}
       {open?.window === 'details' && item && <DetailsForm item={item} onClose={close} />}

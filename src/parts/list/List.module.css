@@ -111,6 +111,8 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
+  /* Room for what stands over its end. */
+  padding-bottom: var(--list-end, 0);
 }
 
 /* A frame can be drawn over it, which would mark the words as well. */
@@ -247,9 +249,31 @@
   text-align: left;
 }
 
+/* A row without columns. */
+.slim {
+  width: 100%;
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px var(--phone-gutter);
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+}
+
+.slim .small {
+  flex: none;
+}
+
+.words {
+  min-width: 0;
+  display: block;
+}
+
 .large {
   position: relative;
   display: block;
+  margin-bottom: 6px;
   aspect-ratio: 16 / 9;
 }
 
@@ -341,7 +365,8 @@
   background: var(--line-soft);
 }
 
-.row[aria-pressed='true'] {
+.row[aria-pressed='true'],
+.slim[aria-pressed='true'] {
   background: var(--fill-neutral);
   box-shadow: inset 3px 0 0 var(--rose);
 }
@@ -374,10 +399,17 @@
     gap: 12px 8px;
     padding: 12px var(--phone-gutter);
     border: 0;
+    --switch: var(--touch);
   }
 
-  .search {
-    flex-basis: 100%;
+  /* The search, the grouping and the view in one line, the filters in the next, and what is there
+     only at times last. */
+  .by {
+    order: 1;
+  }
+
+  .tools > [role='group'] {
+    order: 2;
   }
 
   .search input,
@@ -386,14 +418,19 @@
     height: var(--touch);
   }
 
-  /* After the search, which has a line of its own. */
+  .reset {
+    order: 5;
+  }
+
   .foldAll {
-    order: 1;
+    order: 4;
     width: var(--touch);
     height: var(--touch);
   }
 
   .buttons {
+    order: 3;
+    flex: 1 0 100%;
     flex-wrap: wrap;
     gap: 6px;
   }
@@ -401,6 +438,19 @@
   .button {
     padding: 0 8px;
     font-size: var(--text);
+  }
+
+  /* From one edge to the other, however many fit. */
+  .buttons .button {
+    flex: 1 0 auto;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  /* Its arrow and colour tell it, and the search needs the room. */
+  .byWords {
+    display: none;
   }
 
   .tiles {

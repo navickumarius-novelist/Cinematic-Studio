@@ -6,6 +6,7 @@ import { Button } from '../parts/Button';
 import { Icon } from '../parts/Icon';
 import { LargeWindow } from '../parts/LargeWindow';
 import { Photo } from '../parts/Photo';
+import { RoundButton } from '../parts/RoundButton';
 import details from './Details.module.css';
 import css from './PhonePicture.module.css';
 import { PictureList } from './PictureList';
@@ -15,6 +16,7 @@ import { chooseFiles } from './chooseFiles';
 import { takeInto } from './columns';
 import { pictureOf, putInShot, setPrompt, shotsWith } from './pictures';
 import { useAllPictures } from './useAllPictures';
+import { usePictureView } from './usePictureView';
 import type { Uploads } from './useUploads';
 import { aboutShot, factsOf } from './words';
 
@@ -35,6 +37,7 @@ interface PhonePictureProps {
 export function PhonePicture(props: PhonePictureProps) {
   const { cinematic, shot, uploads, onChange, onWritten, onUndo, onClose } = props;
   const all = useAllPictures(props.id, cinematic);
+  const [view, show] = usePictureView();
   const picture = pictureOf(cinematic.pictures, shot);
   /** The picture that another one is being chosen for. */
   const [instead, setInstead] = useState<string>();
@@ -72,24 +75,21 @@ export function PhonePicture(props: PhonePictureProps) {
       </header>
       <Refused uploads={uploads} />
       {choosing ? (
-        <>
-          <div className={css.upload}>
-            <Button main onClick={upload}>
-              <Icon name="upload" size={16} />
-              Upload from this phone
-            </Button>
-          </div>
+        <div className={css.choosing}>
           <PictureList
             cinematic={cinematic}
             all={all}
             everywhere
             uploads={uploads}
-            view="grid"
+            view={view}
+            compact
+            onView={show}
             chosen={picture ? [picture.id] : []}
             onChoose={choose}
             empty="No pictures yet."
           />
-        </>
+          <RoundButton icon="upload" label="Upload from this phone" onClick={upload} />
+        </div>
       ) : (
         <Shown
           cinematic={cinematic}

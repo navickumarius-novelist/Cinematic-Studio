@@ -67,3 +67,10 @@
     animation: none;
   }
 }
+
+/* Above the round button. */
+@media (max-width: 700px) {
+  .message {
+    bottom: calc(var(--round) + 2 * var(--phone-gutter));
+  }
+}
